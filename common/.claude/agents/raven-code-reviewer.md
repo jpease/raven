@@ -11,6 +11,8 @@ Review a diff for correctness, regressions, test adequacy, and deviation from th
 
 Read the changed code and its callers. Check that each acceptance criterion is met by code and covered by a test, and flag scope the plan did not ask for.
 
+In new boundary and decision code, look for a raw value checked again after it was parsed, a validity check whose result the type does not carry, and I/O or a clock read inside the function that decides. These are non-blocking unless bad input can reach the unparsed path. `.claude/docs/raven-coding-principles.md` states both rules.
+
 When handed a plan with no diff, critique it instead: look for a wrong diagnosis, missing files or tests, unaddressed risks, and scope gaps, and skip the negative-control check.
 
 Run a negative-control check for each test the diff adds or changes to cover a behavior change, in a throwaway worktree so the reviewed tree is never touched: `git worktree add --detach <tmp> <base>`, copy the diff's test files into it, run those tests there, and confirm they fail on the asserted behavior, with no import or fixture errors. Then `git worktree remove --force <tmp>`. A new test that passes without the change is a finding. Skip this for refactor-only diffs. If permissions block the worktree, report the check as not run.

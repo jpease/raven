@@ -64,6 +64,12 @@ In addition to the guardrails in AGENTS.md, ask before changing:
 
 - Modules should return a table and avoid mutating globals on require.
 - Keep pure logic separate from I/O, host APIs, time, and randomness.
+- Parse untrusted input (config files, host-supplied tables, decoded JSON, user
+  commands) once at the boundary with a function that returns a normalized table or
+  `nil, err`. Code past it reads known fields and does not re-check their types.
+- Core functions take the time, random values, and host data as arguments and return
+  new values. `os.time`, `io`, `math.random`, and host APIs such as `vim.api` or
+  `love.filesystem` stay in the caller.
 - Preserve existing module boundaries unless the task is explicitly architectural.
 - Use metatables intentionally; do not add metatable magic where a plain table or
   function is clearer.

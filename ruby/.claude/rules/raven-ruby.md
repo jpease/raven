@@ -47,6 +47,8 @@ In addition to the guardrails in AGENTS.md, ask before changing:
 ## Architecture
 
 - Keep pure business logic separate from I/O, network calls, time, randomness, and framework integration (service objects/POROs over fat models).
+- Parse untrusted input at the boundary into a value object: `Data.define`, a frozen `Struct`, or a PORO built by a `.parse` class method that raises or returns an error. Past the boundary, methods take that object and do not reach into `params` or a raw `Hash`.
+- Core methods take `now:`, settings, and loaded records as arguments and return values. `Time.now`, `ENV`, `rand`, ActiveRecord queries, and HTTP calls stay in the caller.
 - Preserve existing module and gem boundaries unless the task is explicitly architectural.
 - Prefer dependency injection (constructor arguments) over reaching for singletons or global state in business logic.
 - Do not create circular `require`/`require_relative` dependencies between sibling files.

@@ -32,12 +32,13 @@ In addition to the guardrails in AGENTS.md, ask before changing:
 ## TypeScript Safety
 
 - Maintain `strict: true` and do not weaken TypeScript configuration.
-- `any` is forbidden in application and domain code. Use `unknown` and validate/narrow.
-- Avoid `as SomeType` casts except at validated boundaries. Prefer `satisfies` for configuration objects.
+- `any` is forbidden in application and domain code. Use `unknown` and parse it into a typed value.
+- Avoid `as SomeType` casts outside the one function that parses or brands a value. Prefer `satisfies` for configuration objects.
 - Do not use `// @ts-ignore`. Use `// @ts-expect-error` only with a reason comment.
 - Prefer `import type { ... }` for type-only imports.
 - Use discriminated unions over boolean flags for multi-state values.
 - Use branded types for domain identifiers where mixing raw primitives would create bugs.
+- Parse untrusted input once, with the project's schema library or a function returning the typed value or an error. Downstream signatures take the inferred or branded type. The compiler does not check a type predicate (`x is User`) against its body, so treat one as a cast and test it.
 
 ## Error Handling
 
@@ -48,6 +49,7 @@ In addition to the guardrails in AGENTS.md, ask before changing:
 
 - Preserve existing module and package boundaries unless the task is explicitly architectural.
 - Keep pure domain logic separate from I/O, network calls, time, and randomness.
+- Domain functions take `now`, generated IDs, config, and fetched data as parameters and return new values. `Date.now()`, `Math.random()`, `process.env`, and `fetch` stay in the layer that calls them.
 - Prefer `import type` boundaries between packages when only types cross the boundary.
 
 ## Async And Concurrency

@@ -21,6 +21,9 @@ For changes that touch security-sensitive boundaries, run the `raven-security-re
 - Avoid generic `Utils`, `Manager`, and `Handler` modules when a domain-specific name is clearer.
 - Use small composable functions and pattern matching rather than broad conditional control flow.
 - Do not introduce cross-context calls that create cycles or hidden coupling without checking local architecture.
+- Parse at the edge: controller params, LiveView events, job args, and webhook payloads become structs or applied changeset data before a context's rules see them. `Ecto.Changeset.apply_action/2` on an embedded schema returns `{:ok, struct}` or `{:error, changeset}` without touching the database.
+- Split a context function into a pure step and an effect step: build the changeset or `Ecto.Multi` from data, then run it with `Repo`. The builder is testable with `async: true` and no sandbox.
+- For a GenServer, put state transitions in a plain module that maps state and event to a new state plus the effects to perform, and let the callbacks perform them. The transition tests need no process.
 
 ## Return Values And Errors
 

@@ -34,6 +34,7 @@ In addition to the guardrails in AGENTS.md, ask before changing:
 - Avoid `unwrap`, `expect`, `panic`, and `todo` in production paths. Use typed errors, `?`, or carefully justified `expect` messages where the invariant is local and obvious.
 - Avoid unchecked `as` casts where truncation, sign changes, precision loss, or overflow are possible. Prefer `From`, `TryFrom`, explicit bounds checks, or domain-specific conversion helpers.
 - Use newtypes for domain identifiers, units, and values where plain primitives make invalid states easy to represent.
+- Parse at the boundary with `FromStr`, `TryFrom`, or a fallible constructor on a type with private fields, so holding the type proves the check ran. A `fn is_valid(&T) -> bool` beside a public field proves nothing to the next caller.
 - Prefer explicit lifetimes, ownership, and borrowing over cloning to satisfy the compiler without understanding ownership.
 
 ## Error Handling
@@ -46,6 +47,7 @@ In addition to the guardrails in AGENTS.md, ask before changing:
 
 - Preserve existing crate and module boundaries unless the task is explicitly architectural.
 - Keep pure logic separate from I/O, time, randomness, process execution, and network calls.
+- Core functions take the current time, an RNG, and loaded data as arguments and return values or `Result`. `&mut self` and local `mut` bindings are fine there; `SystemTime::now()`, `std::env`, files, and sockets belong to the caller.
 - Add `#[must_use]` to pure helpers or builder-like APIs when ignoring the result is likely a bug.
 
 ## Async And Concurrency

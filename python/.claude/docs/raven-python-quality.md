@@ -18,7 +18,7 @@ For changes that touch security-sensitive boundaries, run the `raven-security-re
 
 - Use type hints on all new functions and classes in typed codebases.
 - Do not weaken `mypy` or `pyright` configuration to satisfy a type error. Fix the code instead. `raven assess` reports a `typecheck` gate configured below the template's floor, so a lowered `typeCheckingMode` shows up in the report rather than only in review.
-- Avoid `Any`; use `object` or a narrower type. Parse and validate before narrowing.
+- Avoid `Any`; use `object` or a narrower type. Parse into the narrower type at the boundary, before the value is used.
 - Use `TypedDict`, `dataclass`, or a validation library (e.g., Pydantic, attrs) for structured data. Avoid raw `dict[str, Any]` as a domain object.
 - Use `NewType` or single-field dataclasses for important domain identifiers where mixing raw primitives would create bugs.
 - Use discriminated unions or tagged data structures for multi-state values rather than optional fields and booleans.
@@ -45,6 +45,12 @@ Keep business logic pure and testable. Separate:
 
 Domain code must not import infrastructure modules. Violations make the domain untestable without real infrastructure.
 
+Idioms that keep the split cheap:
+
+- A parser is a function or classmethod such as `Order.parse(raw: Mapping[str, object]) -> Order` that raises a domain error or returns the frozen object. `__post_init__` holds the invariants every construction path has to meet.
+- Core functions read no module-level state. `def is_due(invoice: Invoice, today: date) -> bool` is tested with two literals; the same function calling `date.today()` needs a patch.
+- Comprehensions, generators, and a local list built and returned are fine in the core. Use `sorted(xs)` over `xs.sort()` when `xs` came from the caller.
+
 ### Dependency Injection
 
 - Pass collaborators (repositories, clients, config) into functions and classes rather than importing singletons directly.
@@ -53,7 +59,7 @@ Domain code must not import infrastructure modules. Violations make the domain u
 
 ### Module Boundaries
 
-- Validate untrusted input at the boundary — HTTP requests, CLI arguments, env config, file contents, external API responses. Pass typed domain values internally.
+- Parse untrusted input at the boundary — HTTP requests, CLI arguments, env config, file contents, external API responses — into domain types. Pass only those types internally.
 - Do not create circular imports. Reorganize modules or introduce an interface layer rather than working around the cycle.
 
 ## Async And Concurrency

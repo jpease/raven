@@ -13,6 +13,7 @@ description: Use for renames, shared abstraction changes, API changes, moved cod
 ## Required Constraints
 
 - Do not combine refactor and behavior change unless asked.
+- Extracting a pure function from code that mixes I/O and decisions is a refactor only while the shell performs the same effects in the same order and reports the same errors. Moving a check to the boundary so input is rejected earlier changes behavior; make it a separate change.
 - Capture reference or dependency evidence before editing public or shared symbols.
 - Before editing a shared constant or list, also check for an import-free guarded duplicate: a call graph only walks CALLS/IMPORTS/EXTENDS edges, so a copy kept in sync by convention and a test — not an import, because the two files can't import each other — has no edge for it to find. Grep near the symbol for duplicate-language markers (`mirrors`, `duplicates`, `pinned against`, `guarded against drift`), and `rg` its literal *value* rather than its name, since the copy rarely reuses the name.
 - Use syntax-aware tools for broad mechanical changes when available.

@@ -58,6 +58,17 @@ security, or dependency policy -- not for routine edits already covered by
 - Prefer keyword arguments for methods with more than one or two parameters,
   especially booleans -- `discount(order, apply_tax: true)` reads better and
   is harder to misuse than positional booleans.
+- `Data.define` gives a frozen value object with keyword construction. Put the
+  checks in a `.parse` class method or in `initialize` so an instance cannot
+  exist unchecked; a `valid?` method on a mutable object can be skipped and
+  the object used anyway.
+- Rails strong parameters filter keys and leave values unparsed. Convert the
+  permitted hash to a value object or form object before it reaches domain
+  code.
+- Keep rule methods free of `Time.now`, `ENV`, and queries by passing those
+  values in: `overdue?(invoice, today:)`. Prefer returning a new object with
+  `with(...)` to mutating an argument; a local `each_with_object` accumulator
+  is fine.
 
 ## Performance
 

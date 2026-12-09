@@ -34,6 +34,7 @@ In addition to the guardrails in AGENTS.md, ask before changing:
 - Check and return errors with context. Do not discard errors with `_ =` unless the operation is intentionally best-effort and that intent is clear.
 - Keep interfaces small and consumer-owned. Do not add broad interfaces just to mock a concrete type.
 - Avoid `unsafe` and cgo unless the project already permits them and the change includes clear safety constraints.
+- Parse untrusted input into a named type through a constructor such as `ParseOrderID(s string) (OrderID, error)`, and take that type in signatures past the boundary. Keep fields unexported where a struct literal would skip the check.
 
 ## Error Handling
 
@@ -45,6 +46,7 @@ In addition to the guardrails in AGENTS.md, ask before changing:
 
 - Preserve existing module and package boundaries unless the task is explicitly architectural.
 - Keep pure logic separate from I/O, time, randomness, process execution, and network calls.
+- Decision functions take `now time.Time`, config, and loaded values as arguments and return values and `error`. `time.Now()`, `os.Getenv`, `math/rand`, and file or network calls stay in `main`, handlers, and adapters.
 - Keep package APIs cohesive. Avoid dumping unrelated helpers into broad utility packages.
 - Use `context.Context` at API boundaries that perform I/O, blocking work, or cancellation-sensitive operations.
 

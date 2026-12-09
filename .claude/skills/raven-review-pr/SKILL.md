@@ -17,6 +17,8 @@ description: Use when reviewing a diff, branch, or proposed patch for correctnes
 - Do not report style-only issues unless they violate documented conventions.
 - Do not invent risk. If evidence is weak, state it as an open question instead of a finding.
 - Do not over-compress semantic diffs when reviewing correctness.
+- Read new boundary and decision code against Parse, Don't Validate and Functional Core, Imperative Shell in `.claude/docs/raven-coding-principles.md`. The findings are a raw value checked again past its parser, a check whose result the type does not carry, and I/O or a clock read inside the function that decides. Rate them maintainability unless bad input can reach the unparsed path, which is correctness. Code the diff does not touch is out of scope.
+- In user-facing strings the diff adds, flag implementation detail the user has no use for: the tech stack, the architecture, or wording carried over from the task brief. User-Facing Quality in the same doc has the rule.
 
 ## Process
 

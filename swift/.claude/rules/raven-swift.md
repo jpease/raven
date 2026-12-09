@@ -62,6 +62,11 @@ In addition to the guardrails in AGENTS.md, ask before changing:
 - Keep view code focused on presentation. Move persistence, sync, and service logic into existing service layers.
 - Prefer native controls, SF Symbols, and Apple platform conventions.
 
+## Architecture
+
+- Parse untrusted input into a value type through a failable or throwing initializer, and pass that type on in place of the raw `String` or `[String: Any]`.
+- Keep decisions in `struct` and `enum` methods that take `now: Date`, settings, and fetched data as parameters; `mutating` is fine. `Date()`, `UserDefaults`, `ModelContext`, and network calls stay in the calling service layer.
+
 ## Testing
 
 - Prefer Swift Testing for new tests: `@Suite`, `@Test`, `#expect`, and `#require`.
