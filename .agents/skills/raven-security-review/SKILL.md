@@ -57,7 +57,7 @@ Use this skill when a change touches:
 1. Identify changed files and the security-sensitive boundaries they touch.
 2. Run a Semgrep scan on the changed files first, using the MCP or CLI invocation described under Required Constraints.
 3. Triage Semgrep results: confirmed issue, false positive, or needs human judgment.
-4. Manually review untrusted input paths: validation, normalization, encoding, and trust-boundary crossing.
+4. Manually review untrusted input paths: where each is parsed into a type, normalization, encoding, and trust-boundary crossing. A raw string or map that reaches a query, command, path, or template past the boundary is a finding; so is a validity check whose caller goes on using the unchecked value. `.claude/docs/raven-coding-principles.md` describes the parse.
 5. Manually review auth/authz: identity source, permission checks, tenant or ownership isolation, and bypass paths.
 6. Manually review file, shell, database, network, and parser operations for injection, traversal, confused-deputy behavior, unsafe defaults, and destructive side effects.
 7. Manually review secrets and error disclosure: hardcoded values, logs, telemetry, stack traces, user-facing messages, and storage. Where a redaction step is what keeps a secret out of a report, read what it emits rather than what it strips — a rule that fires on a `password` field leaves the same value sitting in a breadcrumb or a nested `extra` dict. `raven-write-tests` carries the assertion shape that catches it.

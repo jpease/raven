@@ -33,6 +33,8 @@ AGENTS.md Retrieval Discipline and Verification State already govern batching, v
    - the acceptance criteria you will verify against
    - the scope ceiling: what you will not touch, build, or generalize
    - when the change hand-rolls something in a category with a standard solution (crypto, auth, date/time arithmetic, parsing, retry and backoff), one sentence on why not the library. This is a stated reason, not an approval gate — adding a dependency stays gated by AGENTS.md Pause And Ask, and the point is that hand-rolling stops being the silent default.
+   - when the change takes untrusted input or adds a decision: the type its boundary parser returns and the function that decides without I/O or the clock, per `.claude/docs/raven-coding-principles.md`, which limits both to code the task changes
+   - when the change adds a command, flag, config key, or public function: the invocation a user types for the common case and what happens with no configuration, per Interfaces People Use in the same doc
    - what the change adds to maintain: new files, config keys, dependencies, generated or duplicated code, and what keeps each current
 6. Add or update tests for the behavior change before implementing, per `raven-write-tests`.
 7. Run them and confirm they fail for the behavior they assert, per `raven-write-tests`.

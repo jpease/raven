@@ -103,9 +103,9 @@ import type { TaskId } from './types';
 import { createTask } from './task';
 ```
 
-## Boundary Validation
+## Boundary Parsing
 
-Validate all untrusted input at the system boundary. After validation, internal code operates on typed domain values.
+Parse all untrusted input at the system boundary. Past it, internal code takes the parsed types and never `unknown` or a raw payload.
 
 Boundaries include:
 - HTTP request bodies, query params, and route params
@@ -116,7 +116,7 @@ Boundaries include:
 
 Rule: parse once at the boundary, pass typed values everywhere else.
 
-Use a consistent schema validation library (Zod or Valibot are common choices). Do not use ad-hoc casting instead of validation.
+Use one schema library across the codebase (Zod or Valibot are common choices) and derive the static type from the schema, so the type and the check cannot drift. A cast in place of a parse is a defect. A branded type gets its brand in one function, the one that checks the value.
 
 ## Error Design
 
@@ -164,6 +164,12 @@ Keep business logic pure and testable. Separate:
 
 Domain code must not import infrastructure modules. Violations make the domain untestable without real infrastructure.
 
+Idioms that keep the core pure:
+
+- Pass `now`, generated IDs, and config as parameters. A domain function that reads `Date.now()`, `crypto.randomUUID()`, or `process.env` answers differently on each call.
+- Return a new object or array (spread, `map`, `filter`) and type inputs as `Readonly<T>` or `readonly T[]` so the compiler rejects mutation of the caller's data. A `let` or a `push` on an array created inside the function is fine.
+- Reducers and selectors are core. Effects, fetches, and storage writes live in the handlers and hooks that call them.
+
 ### Frontend Layering (React)
 
 For React applications, enforce module boundaries:
@@ -191,6 +197,13 @@ Separate server state (durable domain data) from UI state (ephemeral interaction
 - Server state comes from a single client data abstraction, not ad-hoc fetches.
 - Shared UI state (selection, filters, open dialogs) uses a small explicit store with stable selectors.
 - `useEffect` is for integration glue (subscriptions, event listeners, DOM measurement) — not data fetching or state derivation.
+
+### Interface Restraint (React)
+
+- Style from the project's tokens or theme: CSS variables, the Tailwind config, the component library's theme. A hex value or one-off gradient inside a component starts a second palette.
+- Reuse the component library's primitives before writing a new `Card` or `Badge`, and nest containers only where the content is nested.
+- Keep user-facing strings where the project keeps them (an i18n catalog or strings module) so copy can be reviewed apart from markup. A label rendered straight from an enum or API field shows users an internal name.
+- Any animation that stays honors `prefers-reduced-motion`.
 
 ## Async And Concurrency
 

@@ -18,6 +18,9 @@ For changes that touch security-sensitive boundaries, run the `raven-security-re
 - Use the type system to encode domain rules where it improves correctness.
 - Prefer named types for identifiers, units, and validated values when plain primitives are ambiguous.
 - Keep constructors and parsers responsible for validation so invalid states are hard to create.
+- A named type over a primitive (`type Email string`) can be produced by conversion from any package. Where that matters, use a struct with an unexported field and export only the parsing constructor.
+- The zero value is always obtainable (`var e Email`). Make it valid or detectably unset, and say which in the doc comment.
+- Implement `encoding.TextUnmarshaler` or `json.Unmarshaler` on a parsed type so decoding runs the same constructor.
 - Document invariants on public types and unsafe/cgo-adjacent abstractions.
 
 ## Error Design
@@ -26,6 +29,13 @@ For changes that touch security-sensitive boundaries, run the `raven-security-re
 - Binaries can add human-oriented context at the boundary where errors are reported.
 - Preserve error chains with `%w` when wrapping errors.
 - Avoid panics in reusable code unless violating the invariant means the caller already broke the API contract.
+
+## Architecture
+
+- Keep decisions in functions over plain values and structs. `main`, HTTP handlers, and adapter packages read files, the network, `time.Now()`, and the environment, then call them.
+- Pass `time.Time` and config values in before reaching for an interface. A one-method `Clock` interface earns its place only when the core has to ask for the time repeatedly.
+- A function that fills and returns its own slice or map is pure to its caller. Mutating a slice or map argument is an effect the caller can see, so return a new value or name the function for the mutation.
+- Table-driven tests over the core need no fakes; a test double is for the adapter layer.
 
 ## Unsafe, Cgo, And FFI
 
@@ -73,7 +83,7 @@ For changes that touch security-sensitive boundaries, run the `raven-security-re
 ## Security
 
 - Treat command execution, filesystem writes/deletes, path handling, deserialization, network calls, auth/authz, cryptography, and secret handling as high-risk areas.
-- Validate untrusted input before it reaches filesystem, shell, network, parser, or persistence boundaries.
+- Parse untrusted input into a checked type before it reaches filesystem, shell, network, or persistence boundaries.
 - Do not log secrets, tokens, private paths, or user-derived identifiers unless the project explicitly permits it.
 - Use dependency audit tooling configured by the repository. Accepted findings should have documented rationale and a review date.
 

@@ -41,6 +41,19 @@ version-specific features.
 - Avoid monkey-patching standard library tables in library code; it leaks across the
   whole VM.
 
+## Boundaries And Pure Logic
+
+- Lua has no static types, so the parser's output is the contract: a fresh table with
+  every field present and of the documented type, defaults filled in, and unknown keys
+  dropped or rejected. Document its shape with LuaLS `---@class` annotations where the
+  project uses them.
+- Signal a failed parse with `nil, err`; keep `error()` for a caller passing something
+  the API never accepts.
+- Keep modules that decide free of upvalue state and host calls. A function that takes
+  `now` and a table and returns a table runs under plain `busted` with no host stub.
+- Mutating a table argument is visible to the caller. Return a new table, or name the
+  function for the mutation it performs.
+
 ## Metatables And OOP
 
 - Use metatables deliberately: `__index` for prototype lookup, `__eq`/`__lt` for

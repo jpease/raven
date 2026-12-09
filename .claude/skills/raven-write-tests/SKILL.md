@@ -13,17 +13,16 @@ description: Use when adding, fixing, or reviewing tests.
 ## Required Constraints
 
 - Inspect nearby tests before adding a new pattern.
-- Keep tests behavior-focused: protect observable contracts so refactors can change internals without needless rewrites.
+- Keep tests behavior-focused: they fail when observable behavior breaks, and a refactor of internals leaves them green.
 - Test names should describe the scenario and expected outcome, not the implementation.
-- Tests should fail when observable behavior breaks; do not couple them to safe-refactor internals.
 - Mock only true external boundaries: time, randomness, network, filesystem, process state, expensive services, unavailable platform APIs, or hard-to-trigger failure modes. Do not use mocks that merely restate implementation.
+- A decision that needs a mock, fake clock, or temp directory to test has an effect inside it. When the task already changes that function, pass the value in and test with plain arguments. Test a parser on each input it rejects.
 - Separate behavior changes from refactors: existing tests must be green before starting a refactor; add or update tests for behavior changes before changing the implementation.
 - Run the new or changed test before the implementation lands and confirm it fails for the behavior it asserts — not from a compile, import, collection, or fixture error. A test never run red may have passed anyway.
 - When a change adds or changes a required member on a shared interface, protocol, or abstract base, search the repo for all implementers. The break can surface outside your test target — as a compile error, an import-time failure, or another package's suite.
 - If a shared test double's fidelity gap blocks an assertion, prefer asserting on the observable call sequence over widening the double, which changes behavior for every test that uses it.
 - A test that stands up a fixture must assert the fixture held. A spawned server, thread, or process that dies mid-test makes the assertion blame the code under test. Record what the fixture did and assert that premise before the conclusion.
-- Run only the new or changed tests first.
-- Broaden test scope only after narrow tests pass.
+- Run only the new or changed tests first; broaden scope once they pass.
 - Do not delete, weaken, or over-mock tests just to make a change pass. Deletion and weakening each have an observable form: a diff ending with fewer test functions in a file than it started with, and an unconditional skip (`@pytest.mark.skip`, `@unittest.skip`, `self.skipTest`). A conditional `skipif`/`skipUnless` is different in kind — it states the environment in which the test does not apply.
 
 ## Rationalization Check

@@ -20,7 +20,10 @@ For changes that touch security-sensitive boundaries, run the `raven-security-re
 - Prefer value types (`struct`, `enum`) for domain data and state transfer where mutation is not required.
 - Use protocols and dependency injection to keep business logic testable without real infrastructure.
 - Keep SwiftUI views focused on presentation. Move persistence, sync, and service logic into dedicated service or model layers.
-- Validate input at the boundary — network responses, file contents, user input, CloudKit records. Pass typed domain values internally.
+- Parse input at the boundary — network responses, file contents, user input, CloudKit records — into domain types. Pass only those types internally.
+- A synthesized `Decodable` conformance checks shape only. Where a type has invariants (a non-empty name, a range, two fields that have to agree), write `init(from:)` or decode a raw DTO and convert it with a throwing initializer.
+- A `mutating func` on a value type changes only the caller's own copy, so it belongs in the core. Reference types (`class`, `actor`, `@Model`, `@Observable`) are shell: compute the next value in the core and assign it there.
+- Pass `Date`, `Calendar`, `Locale`, and random values in. A domain function that reads `Date()` or `Calendar.current` makes its tests depend on the machine.
 - Avoid global mutable state. Prefer passing dependencies explicitly or through the SwiftUI environment.
 
 ## Error Design
@@ -85,6 +88,10 @@ For changes that touch security-sensitive boundaries, run the `raven-security-re
 - Use SF Symbols where they fit the UI.
 - Support Dark Mode and Dynamic Type unless the project explicitly scopes them out.
 - Account for right-to-left layout when building reusable UI or user-facing flows.
+- Use semantic colors and text styles (`Color.primary`, `.tint`, `.font(.headline)`). A hard-coded color or point size opts out of Dark Mode, Dynamic Type, and Increase Contrast at once.
+- Prefer standard containers (`List`, `Form`, `Section`, `LabeledContent`) to hand-built cards; they carry platform spacing and behavior.
+- Gate non-essential animation on `accessibilityReduceMotion`, and keep motion for a change of state.
+- A label built from an enum's `rawValue` shows users an internal name. Give the case a localized display string.
 
 ## Accessibility
 

@@ -40,6 +40,8 @@ In addition to the guardrails in AGENTS.md, ask before changing:
 - For changesets, use `Ecto.Changeset.get_field/2` instead of treating the changeset like a map.
 - Predicate function names should end in `?`; reserve `is_*` names for guards.
 - Keep one top-level module per file unless the repository has a narrow local convention for internal helper modules.
+- Parse external input (params, decoded JSON, env, external messages) at the boundary into a struct: an embedded-schema changeset finished with `Ecto.Changeset.apply_action/2`, or a `new/1` returning `{:ok, struct}` or `{:error, reason}`. Match on the struct past the boundary; keep raw string-keyed maps out of contexts.
+- Keep business rules in functions that take data and return data. `Repo`, `DateTime.utc_now/0`, `Application.get_env/3`, HTTP clients, and message sends belong to the caller, which passes their results in.
 
 ## OTP And Concurrency
 
@@ -47,6 +49,7 @@ In addition to the guardrails in AGENTS.md, ask before changing:
 - Use `start_supervised!/1` in tests for supervised processes so cleanup is automatic.
 - Avoid `Process.sleep/1` in tests; prefer monitors, messages, or `assert_receive`.
 - Do not introduce unbounded processes, queues, tasks, or retries without backpressure.
+- Keep GenServer callbacks thin: compute the next state and replies in a plain module function of state and message, and do sends, `Repo` calls, and timers in the callback.
 
 ## Ecto And Persistence
 

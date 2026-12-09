@@ -29,6 +29,7 @@ description: Use when tests, builds, runtime commands, or user-reported behavior
 7. Patch minimally.
 8. Re-run the narrowest failing test.
 9. Only then run broader tests.
+10. Name the cheapest check that would have caught this class of failure earlier: a narrower type, a test, a lint rule, an assertion. Add it when it falls inside the task; otherwise record it per `raven-triage-discovery`.
 
 ## CI Failures
 
@@ -47,4 +48,4 @@ Stop when the failing signal has been captured but targeted retrieval cannot ide
 
 ## Output
 
-Summarize root cause, changed files, verification command, and remaining risk.
+Summarize root cause, changed files, verification command, the check from step 10 or why none fits, and remaining risk.

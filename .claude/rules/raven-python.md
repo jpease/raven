@@ -34,9 +34,10 @@ In addition to the guardrails in AGENTS.md, ask before changing:
 
 - Use type hints consistently with surrounding code. Do not introduce untyped signatures into typed codebases.
 - Do not weaken mypy or pyright configuration to satisfy a type error. Fix the code instead. `raven assess` reports a `typecheck` gate whose config sits below the template's floor — `typeCheckingMode` at `basic` or `off`, or mypy's `ignore_errors` turned on.
-- Avoid `Any` in typed codebases. Use `object` or a narrower type; parse/validate before narrowing.
+- Avoid `Any` in typed codebases. Take `object` at the boundary and parse it into a narrower type before use.
 - Prefer `T | None` over `Optional[T]` in codebases already using modern syntax.
 - Use `TypedDict`, `dataclass`, or `pydantic`-style models for structured data rather than raw `dict[str, Any]`.
+- Parse untrusted input once into a frozen `dataclass`, `NewType`, or `pydantic`-style model, raising on bad input, and annotate that type past the boundary. A `TypedDict` names a shape without checking it.
 - Do not use mutable default arguments (`def f(x=[]):`).
 
 ## Error Handling
@@ -50,6 +51,7 @@ In addition to the guardrails in AGENTS.md, ask before changing:
 
 - Preserve existing module and package boundaries unless the task is explicitly architectural.
 - Keep pure business logic separate from I/O, network calls, time, randomness, and framework integration.
+- Decision functions take the current time, random values, settings, and loaded data as arguments and return a value. Keep `datetime.now()`, `os.environ`, `open`, and network calls in the caller.
 - Prefer dependency injection over importing singletons or globals directly in business logic.
 - Do not import from sibling packages in ways that create circular dependencies.
 

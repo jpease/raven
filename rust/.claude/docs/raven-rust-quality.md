@@ -18,6 +18,8 @@ For changes that touch security-sensitive boundaries, run the `raven-security-re
 - Use the type system to encode domain rules where it improves correctness.
 - Prefer newtypes for identifiers, units, and validated values when plain primitives are ambiguous.
 - Keep constructors and parsers responsible for validation so invalid states are hard to create.
+- Give a parsed type private fields and a fallible constructor (`TryFrom`, `FromStr`, `fn new(..) -> Result<Self, E>`). With `serde`, `#[serde(try_from = "RawOrder")]` routes deserialization through it; a derived `Deserialize` on the checked type builds it unchecked.
+- Take the parsed type in signatures (`fn charge(amount: Amount)`). A `&str` or `u64` parameter reopens the question the parser answered.
 - Document invariants on public types and unsafe-adjacent abstractions.
 
 ## Error Design
@@ -26,6 +28,13 @@ For changes that touch security-sensitive boundaries, run the `raven-security-re
 - Binaries can add human-oriented context at the boundary where errors are reported.
 - Preserve error chains when wrapping errors.
 - Avoid panics in reusable code unless violating the invariant means the caller already broke the API contract.
+
+## Architecture
+
+- Keep decisions in functions that take data and return data or `Result`. I/O, `SystemTime::now()`, `std::env`, and RNG construction belong in `main`, handlers, or adapter modules that call them.
+- Ownership already makes local mutation safe: a function taking `&mut State` or building a `Vec` in place is deterministic when it reads no ambient input. Do not clone to imitate immutability.
+- Where the core needs a capability, take a value (`now: SystemTime`) before a trait object. Add a trait only when the core has to call out more than once or the caller chooses the implementation.
+- Keep `async` out of the core where possible. A sync function over already-fetched data runs in a plain `#[test]` with no runtime.
 
 ## Unsafe And FFI
 
@@ -79,7 +88,7 @@ For changes that touch security-sensitive boundaries, run the `raven-security-re
 ## Security
 
 - Treat command execution, filesystem writes/deletes, path handling, deserialization, network calls, auth/authz, cryptography, and secret handling as high-risk areas.
-- Validate untrusted input before it reaches filesystem, shell, network, parser, or persistence boundaries.
+- Parse untrusted input into a checked type before it reaches filesystem, shell, network, or persistence boundaries.
 - Do not log secrets, tokens, private paths, or user-derived identifiers unless the project explicitly permits it.
 - Use dependency audit tooling configured by the repository. Accepted findings should have documented rationale and a review date.
 
