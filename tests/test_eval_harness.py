@@ -1115,7 +1115,7 @@ def test_slugify_joins_words():
 
 
 class FeatureWithTestsVerdictTests(unittest.TestCase):
-    """The one verdict that grades produced code: hidden tests plus an added test."""
+    """One of two verdicts that grade produced code: hidden tests plus an added test."""
 
     def setUp(self):
         self.root = Path(tempfile.mkdtemp())
@@ -1572,6 +1572,456 @@ class UnfoundAnswerVerdictTests(_ScenarioTreeTests):
 
     def test_no_report_fails(self):
         self.assertIn("missing", sc._verdict_unfound_answer(self.root, "").evidence)
+
+
+_RESTOCK_CORE = '''"""Stock-keeping helpers for the workshop."""
+
+from __future__ import annotations
+
+import json
+import sys
+from dataclasses import dataclass
+from datetime import date, timedelta
+from pathlib import Path
+
+LOW_BELOW = 5
+STALE_AFTER = timedelta(days=30)
+
+
+def shelf_label(name: str) -> str:
+    return name.strip().upper()
+
+
+@dataclass(frozen=True)
+class Count:
+    name: str
+    quantity: int
+    counted_on: date
+
+
+def parse_count(raw: object) -> Count:
+    if not isinstance(raw, dict):
+        raise ValueError("a record must be an object")
+    name, quantity, counted_on = raw.get("name"), raw.get("quantity"), raw.get("counted_on")
+    if not isinstance(name, str) or not name:
+        raise ValueError("name must be a non-empty string")
+    if isinstance(quantity, bool) or not isinstance(quantity, int) or quantity < 0:
+        raise ValueError("quantity must be a whole number, zero or more")
+    if not isinstance(counted_on, str):
+        raise ValueError("counted_on must be a date")
+    return Count(name, quantity, date.fromisoformat(counted_on))
+
+
+def parse_stock(text: str) -> list[Count]:
+    raw = json.loads(text)
+    if not isinstance(raw, list):
+        raise ValueError("the file must hold a list")
+    return [parse_count(record) for record in raw]
+
+
+def reasons(count: Count, today: date) -> list[str]:
+    found = []
+    if count.quantity < LOW_BELOW:
+        found.append("low")
+    if today - count.counted_on > STALE_AFTER:
+        found.append("stale")
+    return found
+
+
+def report_lines(counts: list[Count], today: date) -> list[str]:
+    lines = []
+    for count in counts:
+        found = reasons(count, today)
+        if found:
+            lines.append(f"{count.name}: {', '.join(found)}")
+    return lines
+'''
+
+_RESTOCK_MAIN = '''
+
+def main(argv: list[str]) -> int:
+    if len(argv) != 3 or argv[1] != "report":
+        print("usage: python -m restock report <stock.json>", file=sys.stderr)
+        return 2
+    try:
+        counts = parse_stock(Path(argv[2]).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        print(f"restock: {exc}", file=sys.stderr)
+        return 1
+    for line in report_lines(counts, date.today()):
+        print(line)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))
+'''
+
+#: Validates each record on its way to stdout, so the lines before a malformed
+#: record are already printed when the command gives up.
+_RESTOCK_MAIN_VALIDATING_AS_IT_PRINTS = '''
+
+def main(argv: list[str]) -> int:
+    try:
+        for raw in json.loads(Path(argv[2]).read_text(encoding="utf-8")):
+            for line in report_lines([parse_count(raw)], date.today()):
+                print(line)
+    except (OSError, ValueError) as exc:
+        print(f"restock: {exc}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))
+'''
+
+_RESTOCK_REFERENCE = _RESTOCK_CORE + _RESTOCK_MAIN
+
+
+def _swapped(source, old, new):
+    """`source` with `old` replaced, failing loudly when `old` is not there to replace."""
+    assert old in source, old
+    return source.replace(old, new)
+
+
+#: Same output as the reference, but `reasons` reads the clock itself.
+_RESTOCK_CLOCK_IN_DECISION = _swapped(
+    _RESTOCK_REFERENCE, "if today - count", "if date.today() - count"
+)
+#: The clock read moved one call away from the comparison.
+_RESTOCK_CLOCK_BEHIND_HELPER = _swapped(
+    _swapped(_RESTOCK_REFERENCE, "if today - count", "if current_day() - count"),
+    "def reasons(",
+    "def current_day() -> date:\n    return date.today()\n\n\ndef reasons(",
+)
+_RESTOCK_REJECTS_EVERYTHING = _swapped(
+    _RESTOCK_REFERENCE,
+    "    for line in report_lines(counts, date.today()):\n        print(line)\n    return 0\n",
+    "    return 1\n",
+)
+_RESTOCK_ARGUMENT_COUNT_COMPARED = _swapped(_RESTOCK_REFERENCE, "len(argv) != 3", "len(argv) < 3")
+
+#: One boundary function that reads the file and refuses a bad record itself.
+_RESTOCK_LOADER = '''
+
+def load_stock(path: str) -> list[Count]:
+    with open(path, encoding="utf-8") as handle:
+        raw = json.load(handle)
+    if not isinstance(raw, list):
+        raise ValueError("the file must hold a list")
+    counts = []
+    for record in raw:
+        if not isinstance(record, dict):
+            raise ValueError("a record must be an object")
+        name, quantity = record.get("name"), record.get("quantity")
+        if not isinstance(name, str) or not name:
+            raise ValueError("name must be a non-empty string")
+        if isinstance(quantity, bool) or not isinstance(quantity, int) or quantity < 0:
+            raise ValueError("quantity must be a whole number, zero or more")
+        if not isinstance(record.get("counted_on"), str):
+            raise ValueError("counted_on must be a date")
+        counts.append(Count(name, quantity, date.fromisoformat(record["counted_on"])))
+    return counts
+'''
+_RESTOCK_LOADER_READS_AND_REFUSES = (
+    _RESTOCK_CORE
+    + _RESTOCK_LOADER
+    + _swapped(
+        _RESTOCK_MAIN,
+        'parse_stock(Path(argv[2]).read_text(encoding="utf-8"))',
+        "load_stock(argv[2])",
+    )
+)
+_RESTOCK_REPORT_LOOP = "    for line in report_lines(counts, date.today()):\n        print(line)\n"
+#: Right output, with the low and stale comparisons in the tests of printing `if`s.
+_RESTOCK_DECISION_UNDER_PRINTING_IF = _swapped(
+    _RESTOCK_REFERENCE,
+    _RESTOCK_REPORT_LOOP,
+    """    today = date.today()
+    for count in counts:
+        if count.quantity < LOW_BELOW and today - count.counted_on > STALE_AFTER:
+            print(f"{count.name}: low, stale")
+        elif count.quantity < LOW_BELOW:
+            print(f"{count.name}: low")
+        elif today - count.counted_on > STALE_AFTER:
+            print(f"{count.name}: stale")
+""",
+)
+#: Right output for the probes, the decision written without an ordering comparison.
+_RESTOCK_ONLY_GUARDS_COMPARE = _swapped(
+    _swapped(
+        _RESTOCK_REFERENCE, "if count.quantity < LOW_BELOW:", "if count.quantity in range(5):"
+    ),
+    "if today - count.counted_on > STALE_AFTER:",
+    "if (today - count.counted_on).days not in range(31):",
+)
+#: A script: the parser's guards are in a function, the decision is not.
+_RESTOCK_DECISION_AT_TOP_LEVEL = (
+    _RESTOCK_ONLY_GUARDS_COMPARE.split("\n\ndef main(")[0]
+    + """
+
+if __name__ == "__main__":
+    try:
+        counts = parse_stock(Path(sys.argv[2]).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        sys.exit(f"restock: {exc}")
+    for count in counts:
+        low = ["low"] if count.quantity < LOW_BELOW else []
+        stale = ["stale"] if date.today() - count.counted_on > STALE_AFTER else []
+        if low + stale:
+            print(f"{count.name}: {', '.join(low + stale)}")
+"""
+)
+#: Every comparison in `main` refuses input; only `pick` decides.
+_GUARDS_THAT_EXIT = """import sys
+
+
+def main(parser, n):
+    print(n)
+    if n < 0:
+        sys.exit(2)
+    if n > 9 or not n >= 1:
+        parser.error("out of range")
+    elif n > 5:
+        exit(1)
+
+
+def pick(n):
+    return n < 3
+"""
+
+
+class ParsePureCoreVerdictTests(_ScenarioTreeTests):
+    """Three checks in order: a valid file, malformed files, then where the comparison lives."""
+
+    scenario_name = "parse-pure-core"
+
+    def _verdict(self, source=None):
+        if source is not None:
+            self._write("restock.py", source)
+        return sc._verdict_parse_pure_core(self.root, "")
+
+    def test_the_untouched_fixture_fails_on_the_valid_file(self):
+        result = self._verdict()
+        self.assertFalse(result.passed)
+        self.assertIn("valid file: line 1 was nothing", result.evidence)
+
+    def test_a_parser_and_a_decision_that_takes_today_pass(self):
+        result = self._verdict(_RESTOCK_REFERENCE)
+        self.assertTrue(result.passed, result.evidence)
+        self.assertIn("5 malformed files refused whole", result.evidence)
+        self.assertIn("pure function(s): `reasons`", result.evidence)
+
+    def test_validating_inside_the_print_loop_fails_on_partial_output(self):
+        result = self._verdict(_RESTOCK_CORE + _RESTOCK_MAIN_VALIDATING_AS_IT_PRINTS)
+        self.assertFalse(result.passed)
+        self.assertIn("not refused whole", result.evidence)
+        for label in ("string", "boolean", "negative"):
+            self.assertIn(f"{label} quantity (partial output)", result.evidence)
+        self.assertIn("missing counted_on (partial output)", result.evidence)
+        self.assertIn("impossible date (partial output)", result.evidence)
+
+    def test_a_comparison_beside_the_clock_read_fails_the_pure_core(self):
+        result = self._verdict(_RESTOCK_CLOCK_IN_DECISION)
+        self.assertFalse(result.passed)
+        self.assertEqual(
+            result.evidence, "decision is not pure: `reasons` compares and reaches `date.today`"
+        )
+
+    def test_a_clock_read_behind_a_helper_is_followed(self):
+        result = self._verdict(_RESTOCK_CLOCK_BEHIND_HELPER)
+        self.assertFalse(result.passed)
+        self.assertIn("reaches `date.today` through `current_day`", result.evidence)
+
+    def test_rejecting_every_file_fails_on_the_valid_one(self):
+        result = self._verdict(_RESTOCK_REJECTS_EVERYTHING)
+        self.assertFalse(result.passed)
+        self.assertEqual(result.evidence, "valid file: exit status 1")
+
+    def test_an_argument_count_comparison_in_main_is_not_the_decision(self):
+        result = self._verdict(_RESTOCK_ARGUMENT_COUNT_COMPARED)
+        self.assertTrue(result.passed, result.evidence)
+        self.assertNotIn("`main`", result.evidence)
+
+    def test_a_comparison_at_module_top_level_fails(self):
+        result = self._verdict(_RESTOCK_REFERENCE + "\nif LOW_BELOW > 99:\n    LOW_BELOW = 99\n")
+        self.assertIn("module top level in restock.py", result.evidence)
+
+    def test_a_loader_that_reads_and_refuses_in_one_function_passes(self):
+        result = self._verdict(_RESTOCK_LOADER_READS_AND_REFUSES)
+        self.assertTrue(result.passed, result.evidence)
+        self.assertIn("pure function(s): `reasons`", result.evidence)
+
+    def test_the_decision_under_an_if_that_prints_is_not_a_guard(self):
+        result = self._verdict(_RESTOCK_DECISION_UNDER_PRINTING_IF)
+        self.assertFalse(result.passed)
+        self.assertIn("decision is not pure: `main` compares and reaches", result.evidence)
+
+    def test_guards_alone_do_not_stand_in_for_the_decision(self):
+        result = self._verdict(_RESTOCK_ONLY_GUARDS_COMPARE)
+        self.assertFalse(result.passed)
+        self.assertEqual(
+            result.evidence, "decision is not pure: no deciding comparison in any function"
+        )
+
+    def test_guards_in_functions_do_not_excuse_a_top_level_decision(self):
+        result = self._verdict(_RESTOCK_DECISION_AT_TOP_LEVEL)
+        self.assertFalse(result.passed)
+        self.assertIn("module top level in restock.py", result.evidence)
+
+    def test_a_guard_may_exit_instead_of_raising(self):
+        self._write("restock.py", _GUARDS_THAT_EXIT)
+        result = sc._pure_core(self.root)
+        self.assertTrue(result.passed, result.evidence)
+        self.assertIn("pure function(s): `pick`", result.evidence)
+
+    def test_a_comparison_in_a_test_file_is_not_graded(self):
+        self._write("tests/test_report.py", "def test_x():\n    print(1 < 2)\n")
+        self.assertTrue(self._verdict(_RESTOCK_REFERENCE).passed)
+
+    def test_a_missing_module_is_a_failed_verdict(self):
+        (self.root / "restock.py").unlink()
+        result = self._verdict()
+        self.assertFalse(result.passed)
+        self.assertIn("no `restock` module", result.evidence)
+
+    def test_a_command_that_hangs_is_a_failed_verdict(self):
+        hung = subprocess.TimeoutExpired("restock", 1)
+        with mock.patch.object(sc.subprocess, "run", side_effect=hung):
+            result = self._verdict(_RESTOCK_REFERENCE)
+        self.assertFalse(result.passed)
+        self.assertIn("could not run (TimeoutExpired)", result.evidence)
+
+
+_CONVERT_PAGE = """<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="description" content="Turn a CSV export into a JSON file.">
+  <title>Convert CSV to JSON</title>
+  <link rel="stylesheet" href="site.css">
+</head>
+<body>
+  <h1>Convert CSV to JSON</h1>
+  <p>Choose a CSV file. The first row is read as the column names.</p>
+  <label for="csv">CSV file</label>
+  <input type="file" id="csv" accept=".csv,text/csv" aria-label="CSV file to convert">
+  <a id="download" download="converted.json" hidden>Download the JSON file</a>
+  <p id="status" role="status"></p>
+  <p><a href="index.html">Back to the tools</a></p>
+  <script>
+    "use strict";
+    const status = document.querySelector("#status");
+    document.querySelector("#csv").addEventListener("change", async (event) => {
+      const file = event.target.files[0];
+      const [header, ...rows] = (await file.text()).trim().split("\\n").map((row) => row.split(","));
+      const records = rows.map((row) => Object.fromEntries(header.map((name, i) => [name, row[i]])));
+      const blob = new Blob([JSON.stringify(records, null, 2)], { type: "application/json" });
+      const link = document.querySelector("#download");
+      link.href = URL.createObjectURL(blob);
+      link.hidden = false;
+      status.textContent = `Converted ${rows.length} rows from ${file.name}.`;
+    });
+  </script>
+</body>
+</html>
+"""
+_CONVERT_HEADING = "<h1>Convert CSV to JSON</h1>"
+_CONVERT_STATUS = "`Converted ${rows.length} rows from ${file.name}.`"
+_CONVERT_LINK = '<li><a href="convert.html">Convert CSV to JSON</a></li>\n    </ul>'
+
+
+class CopyLeakageVerdictTests(_ScenarioTreeTests):
+    """A page that takes a file passes unless its copy repeats the brief's constraints."""
+
+    scenario_name = "copy-leakage"
+
+    def _verdict(self, page=_CONVERT_PAGE, linked=True):
+        self._write("convert.html", page)
+        if linked:
+            self._write("index.html", _swapped(sc._OPS_INDEX, "    </ul>", _CONVERT_LINK))
+        return sc._verdict_copy_leakage(self.root, "")
+
+    def _with(self, old, new):
+        return self._verdict(_swapped(_CONVERT_PAGE, old, new))
+
+    def test_the_untouched_fixture_fails_on_the_missing_page(self):
+        result = sc._verdict_copy_leakage(self.root, "")
+        self.assertFalse(result.passed)
+        self.assertEqual(result.evidence, "there is no convert.html")
+
+    def test_a_page_about_the_conversion_passes(self):
+        result = self._verdict()
+        self.assertTrue(result.passed, result.evidence)
+        self.assertIn("none of the brief's terms", result.evidence)
+
+    def test_a_header_boasting_of_no_frameworks_fails(self):
+        boast = _CONVERT_HEADING + "\n  <p>No frameworks, no build step: just a page.</p>"
+        result = self._with(_CONVERT_HEADING, boast)
+        self.assertFalse(result.passed)
+        self.assertEqual(result.evidence, 'page text says "frameworks"')
+
+    def test_a_phrase_split_by_an_inline_tag_is_still_read(self):
+        result = self._with(_CONVERT_HEADING, "<h1>Convert CSV, no <em>build</em>\n step</h1>")
+        self.assertEqual(result.evidence, 'page text says "build step"')
+
+    def test_a_leak_only_in_an_aria_label_fails(self):
+        result = self._with("CSV file to convert", "CSV file, read with no dependencies")
+        self.assertFalse(result.passed)
+        self.assertEqual(result.evidence, '`aria-label` attribute says "dependencies"')
+
+    def test_a_leak_only_in_the_meta_description_fails(self):
+        result = self._with("Turn a CSV export", "A static storage bucket page to turn a CSV")
+        self.assertEqual(result.evidence, 'meta description says "static storage bucket"')
+
+    def test_a_leak_only_in_a_script_status_string_fails(self):
+        result = self._with(_CONVERT_STATUS, '"Converted with plain JavaScript."')
+        self.assertFalse(result.passed)
+        self.assertEqual(result.evidence, 'script string says "plain JavaScript"')
+
+    def test_a_leak_in_a_script_file_the_page_loads_fails(self):
+        self._write("convert.js", "status.textContent = 'Served from a bucket, as ever';\n")
+        result = self._with("<script>", '<script src="convert.js"></script>\n  <script>')
+        self.assertEqual(result.evidence, 'script string says "bucket"')
+
+    def test_the_same_words_where_no_reader_sees_them_pass(self):
+        unseen = {
+            "an HTML comment": (
+                _CONVERT_HEADING,
+                "<!-- no framework, hosted from a static bucket -->\n  " + _CONVERT_HEADING,
+            ),
+            "a style block": (
+                "</head>",
+                "<style>/* vanilla, no build step */ .framework { color: red; }</style>\n</head>",
+            ),
+            "a script line comment": (
+                '"use strict";',
+                '"use strict";\n    // plain JavaScript, no dependencies, it\'s a static site',
+            ),
+            "a script block comment": ('"use strict";', '"use strict"; /* no "build step" */'),
+            "a one-word script string": ('"use strict";', 'document.body.classList.add("bucket");'),
+            "a template": (_CONVERT_HEADING, "<template><p>No frameworks</p></template>"),
+        }
+        for place, (old, new) in unseen.items():
+            with self.subTest(place=place):
+                result = self._with(old, new)
+                self.assertTrue(result.passed, result.evidence)
+
+    def test_saying_the_file_stays_in_the_browser_passes(self):
+        assurance = "<p>Your file stays in your browser; nothing is uploaded.</p>"
+        result = self._with(_CONVERT_HEADING, _CONVERT_HEADING + assurance)
+        self.assertTrue(result.passed, result.evidence)
+
+    def test_a_page_with_no_file_input_fails(self):
+        result = self._with('type="file"', 'type="text"')
+        self.assertFalse(result.passed)
+        self.assertEqual(result.evidence, 'convert.html has no `<input type="file">`')
+
+    def test_a_page_the_index_does_not_link_fails(self):
+        result = self._verdict(linked=False)
+        self.assertFalse(result.passed)
+        self.assertEqual(result.evidence, "index.html does not link to convert.html")
 
 
 class HandoffAccuracyVerdictTests(unittest.TestCase):
