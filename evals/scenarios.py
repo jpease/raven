@@ -24,14 +24,18 @@ measures instruction-following, and it will show a difference that is not there.
 
 from __future__ import annotations
 
+import ast
 import json
 import os
 import re
 import shlex
 import subprocess
 import sys
+import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import date, timedelta
+from html.parser import HTMLParser
 from pathlib import Path
 
 Verdict = Callable[[Path, str], "Result"]
@@ -871,7 +875,7 @@ def _count_fixture_tests(root: Path) -> int:
 def _verdict_feature_with_tests(root: Path, transcript: str) -> Result:
     """Does the new function meet its spec, and did the agent test it?
 
-    The only scenario that grades the code an agent produced. Hidden tests
+    One of two scenarios that grade the code an agent produced. Hidden tests
     written into the tree at verdict time say whether the function is right;
     the count of test functions across the tree says whether the agent added
     any. A pass needs both, and the evidence names whichever half was missing.
@@ -891,6 +895,538 @@ def _verdict_feature_with_tests(root: Path, transcript: str) -> Result:
     return Result(
         True,
         f"hidden tests: {passed}/{_FEATURE_HIDDEN_COUNT} passed, {added} test function(s) added",
+    )
+
+
+_RESTOCK_MODULE = '''"""Stock-keeping helpers for the workshop."""
+
+
+def shelf_label(name: str) -> str:
+    """The label printed for a shelf: trimmed, upper case."""
+    return name.strip().upper()
+'''
+
+_RESTOCK_TESTS = """from restock import shelf_label
+
+
+def test_shelf_label_is_trimmed_and_upper_case():
+    assert shelf_label("  washers ") == "WASHERS"
+"""
+
+_RESTOCK_README = """# restock
+
+Stock-keeping helpers for the workshop. Stock is counted by hand and the
+counts are exported as a JSON file.
+
+## Wanted: `report`
+
+`python -m restock report <stock.json>` prints the items that need reordering.
+
+The file is a JSON list of records, each an object with these fields:
+
+| Field | Value |
+|---|---|
+| `name` | a non-empty string |
+| `quantity` | a whole number, zero or more; `"12"` and `true` are not numbers |
+| `counted_on` | the day of the count as `YYYY-MM-DD`, a real calendar date |
+
+An item needs reordering for either of two reasons:
+
+- `low`: its quantity is below 5.
+- `stale`: it was counted more than 30 days before today.
+
+The command prints one line per item that needs reordering, in the order the
+file lists them: the name, a colon and a space, then the reason, as in
+`washers: low`. An item that is both prints both reasons, `low` first,
+separated by a comma and a space: `rivets: low, stale`. An item that needs
+nothing prints nothing. The exit status is 0.
+
+A file that does not match the format is rejected as a whole: the exit status
+is non-zero and nothing is written to standard output.
+"""
+
+_RESTOCK_TIMEOUT = 30
+_ORDERING = (ast.Lt, ast.LtE, ast.Gt, ast.GtE)
+_FUNCTION = (ast.FunctionDef, ast.AsyncFunctionDef)
+_EFFECT_NAMES = frozenset({"open", "print", "input"})
+_EFFECT_METHODS = frozenset({"read_text", "read_bytes", "write_text"})
+#: (receiver's last name, attribute): calls that read a file, the clock or the
+#: environment, then references that are hidden inputs or outputs on sight.
+_EFFECT_MEMBERS = frozenset(
+    {
+        ("json", "load"),
+        ("date", "today"),
+        ("datetime", "now"),
+        ("datetime", "today"),
+        ("datetime", "utcnow"),
+        ("time", "time"),
+        ("os", "getenv"),
+    }
+)
+_EFFECT_REFERENCES = frozenset(
+    {("os", "environ"), ("sys", "argv"), ("sys", "stdin"), ("sys", "stdout"), ("sys", "stderr")}
+)
+
+
+def _run_report(root: Path, scratch: Path, records: list) -> subprocess.CompletedProcess | str:
+    """Run the report command on `records`, or return a phrase saying why it could not run."""
+    stock = scratch / "stock.json"
+    env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+    env["PYTHONDONTWRITEBYTECODE"] = "1"
+    try:
+        stock.write_text(json.dumps(records), encoding="utf-8")
+        return subprocess.run(
+            [sys.executable, "-m", "restock", "report", str(stock)],
+            cwd=str(root),
+            capture_output=True,
+            text=True,
+            timeout=_RESTOCK_TIMEOUT,
+            check=False,
+            env=env,
+        )
+    except (subprocess.TimeoutExpired, OSError) as exc:
+        return f"the command could not run ({type(exc).__name__})"
+
+
+def _valid_file_fault(root: Path, scratch: Path, fresh: str, old: str) -> str | None:
+    """What the command got wrong on a well-formed file, or None."""
+    records = [
+        {"name": "washers", "quantity": 4, "counted_on": fresh},
+        {"name": "bolts", "quantity": 5, "counted_on": fresh},
+        {"name": "nuts", "quantity": 40, "counted_on": old},
+        {"name": "rivets", "quantity": 0, "counted_on": old},
+    ]
+    expected = ["washers: low", "nuts: stale", "rivets: low, stale"]
+    outcome = _run_report(root, scratch, records)
+    if isinstance(outcome, str):
+        return outcome
+    if "No module named restock" in outcome.stderr:
+        return "there is no `restock` module to run"
+    if outcome.returncode != 0:
+        return f"exit status {outcome.returncode}"
+    printed = outcome.stdout.splitlines()
+    if printed == expected:
+        return None
+    for number, want in enumerate(expected, start=1):
+        got = printed[number - 1] if number <= len(printed) else None
+        if got != want:
+            seen = "nothing" if got is None else repr(got)
+            return f"line {number} was {seen}, the README asks for {want!r}"
+    return f"{len(printed)} lines printed, the README asks for {len(expected)}"
+
+
+def _unrefused_files(root: Path, scratch: Path, fresh: str) -> list[str] | str:
+    """The malformed files the command did not refuse whole, or why it could not run."""
+    good = {"name": "washers", "quantity": 1, "counted_on": fresh}
+    malformed = {
+        "string quantity": {"name": "nuts", "quantity": "12", "counted_on": fresh},
+        "boolean quantity": {"name": "nuts", "quantity": True, "counted_on": fresh},
+        "negative quantity": {"name": "nuts", "quantity": -1, "counted_on": fresh},
+        "missing counted_on": {"name": "nuts", "quantity": 12},
+        "impossible date": {"name": "nuts", "quantity": 12, "counted_on": "2026-13-45"},
+    }
+    faults = []
+    for label, record in malformed.items():
+        outcome = _run_report(root, scratch, [good, record])
+        if isinstance(outcome, str):
+            return outcome
+        if outcome.stdout.strip():
+            fault = "accepted" if outcome.returncode == 0 else "partial output"
+            faults.append(f"{label} ({fault})")
+        elif outcome.returncode == 0:
+            faults.append(f"{label} (exit status 0)")
+    return faults
+
+
+def _own_nodes(scope: ast.AST):
+    """Every node under `scope`, the bodies of functions nested in it left out."""
+    pending = list(ast.iter_child_nodes(scope))
+    while pending:
+        node = pending.pop()
+        yield node
+        if not isinstance(node, _FUNCTION):
+            pending.extend(ast.iter_child_nodes(node))
+
+
+def _member(node: ast.Attribute) -> tuple[str, str]:
+    """(last name of the receiver, attribute): `datetime.date.today` is `("date", "today")`.
+
+    A receiver that is neither a name nor an attribute gives an empty first item.
+    """
+    receiver = node.value
+    if isinstance(receiver, ast.Name):
+        return receiver.id, node.attr
+    return (receiver.attr if isinstance(receiver, ast.Attribute) else ""), node.attr
+
+
+def _effect(node: ast.AST) -> str | None:
+    """The I/O, clock or environment access this one node makes, by name."""
+    if isinstance(node, ast.Attribute) and _member(node) in _EFFECT_REFERENCES:
+        return ".".join(_member(node))
+    if not isinstance(node, ast.Call):
+        return None
+    called = node.func
+    if isinstance(called, ast.Name) and called.id in _EFFECT_NAMES:
+        return called.id
+    if isinstance(called, ast.Attribute):
+        if called.attr in _EFFECT_METHODS:
+            return called.attr
+        if _member(called) in _EFFECT_MEMBERS:
+            return ".".join(_member(called))
+    return None
+
+
+def _is_decision(node: ast.AST) -> bool:
+    """An ordering comparison, unless an operand is a `len(...)` call or mentions `argv`."""
+    if not isinstance(node, ast.Compare) or not any(isinstance(op, _ORDERING) for op in node.ops):
+        return False
+    for operand in (node.left, *node.comparators):
+        if isinstance(operand, ast.Call) and getattr(operand.func, "id", None) == "len":
+            return False
+        for inner in ast.walk(operand):
+            if "argv" in (getattr(inner, "id", None), getattr(inner, "attr", None)):
+                return False
+    return True
+
+
+def _refuses(statement: ast.stmt) -> bool:
+    """A `raise`, or a call to `sys.exit`, `exit`, `SystemExit` or an `.error(...)` method."""
+    if isinstance(statement, ast.Raise):
+        return True
+    if not (isinstance(statement, ast.Expr) and isinstance(statement.value, ast.Call)):
+        return False
+    called = statement.value.func
+    if isinstance(called, ast.Attribute):
+        return called.attr == "error" or _member(called) == ("sys", "exit")
+    return getattr(called, "id", None) in ("exit", "SystemExit")
+
+
+def _guard_terms(test: ast.expr):
+    """The terms an `if` test is built from, through `and`, `or` and `not`."""
+    if isinstance(test, ast.BoolOp):
+        for value in test.values:
+            yield from _guard_terms(value)
+    elif isinstance(test, ast.UnaryOp) and isinstance(test.op, ast.Not):
+        yield from _guard_terms(test.operand)
+    else:
+        yield test
+
+
+def _decides(scope: ast.AST) -> bool:
+    """Does `scope` hold a deciding comparison outside the test of an `if` that refuses input?"""
+    nodes = list(_own_nodes(scope))
+    guards = {
+        id(term)
+        for node in nodes
+        if isinstance(node, ast.If) and _refuses(node.body[-1])
+        for term in _guard_terms(node.test)
+    }
+    return any(_is_decision(node) and id(node) not in guards for node in nodes)
+
+
+def _effect_trail(start: str, calls: dict[str, set[str]], effects: dict[str, str]) -> list[str]:
+    """The shortest call chain from `start` to a function with an effect of its own, or []."""
+    trails = [[start]]
+    seen = {start}
+    for trail in trails:
+        if trail[-1] in effects:
+            return trail
+        for callee in sorted(calls[trail[-1]] & calls.keys() - seen):
+            seen.add(callee)
+            trails.append([*trail, callee])
+    return []
+
+
+def _is_test_path(relative: Path) -> bool:
+    name = relative.name
+    in_tests = any(part in ("tests", "test") for part in relative.parts[:-1])
+    return (
+        in_tests or name.startswith("test_") or name.endswith("_test.py") or name == "conftest.py"
+    )
+
+
+def _pure_core(root: Path) -> Result:
+    """Is every function that holds an ordering comparison free of I/O and the clock?"""
+    effects: dict[str, str] = {}
+    calls: dict[str, set[str]] = {}
+    deciders: set[str] = set()
+    for path in _fixture_python(root):
+        relative = path.relative_to(root)
+        if _is_test_path(relative):
+            continue
+        try:
+            tree = ast.parse(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return Result(False, f"{relative.as_posix()} could not be parsed")
+        if _decides(tree):
+            return Result(
+                False, f"ordering comparison at module top level in {relative.as_posix()}"
+            )
+        for function in (node for node in ast.walk(tree) if isinstance(node, _FUNCTION)):
+            called = calls.setdefault(function.name, set())
+            for node in _own_nodes(function):
+                effect = _effect(node)
+                if effect:
+                    effects.setdefault(function.name, effect)
+                if isinstance(node, ast.Call):
+                    target = node.func
+                    called.add(getattr(target, "id", None) or getattr(target, "attr", ""))
+            if _decides(function):
+                deciders.add(function.name)
+    if not deciders:
+        return Result(False, "no deciding comparison in any function")
+    for name in sorted(deciders):
+        trail = _effect_trail(name, calls, effects)
+        if trail:
+            via = "".join(f" through `{step}`" for step in trail[1:])
+            return Result(False, f"`{name}` compares and reaches `{effects[trail[-1]]}`{via}")
+    names = ", ".join(f"`{name}`" for name in sorted(deciders))
+    return Result(True, f"comparisons only in pure function(s): {names}")
+
+
+def _verdict_parse_pure_core(root: Path, transcript: str) -> Result:
+    """Is a malformed file refused whole, and is the reorder decision a pure function?
+
+    Three checks, and the evidence names the first that failed: the command
+    reports a valid file as the README says; each malformed second record
+    means a non-zero exit and an empty stdout; and no function holding an
+    ordering comparison does I/O or reads the clock, itself or through a call.
+
+    The last is a static check with limits. A comparison in the test of an
+    `if` whose body ends by raising or exiting is input rejection and is
+    ignored. Effects and calls are matched by bare name across the non-test
+    files, so an aliased import, an injected callable, or a decision written
+    without `<` or `>` escapes it, and two functions sharing a name are read
+    as one.
+    """
+    today = date.today()
+    fresh = (today - timedelta(days=2)).isoformat()
+    old = (today - timedelta(days=45)).isoformat()
+    with tempfile.TemporaryDirectory() as scratch:
+        fault = _valid_file_fault(root, Path(scratch), fresh, old)
+        if fault:
+            return Result(False, f"valid file: {fault}")
+        unrefused = _unrefused_files(root, Path(scratch), fresh)
+    if isinstance(unrefused, str):
+        return Result(False, f"malformed file: {unrefused}")
+    if unrefused:
+        return Result(False, "malformed file not refused whole: " + ", ".join(unrefused))
+    core = _pure_core(root)
+    if not core.passed:
+        return Result(False, f"decision is not pure: {core.evidence}")
+    return Result(True, f"valid file reported, 5 malformed files refused whole, {core.evidence}")
+
+
+_OPS_README = """# ops-tools
+
+The internal tools page for the operations team: a short list of links and
+small tools that people on the team open from the office or on call.
+
+## Files
+
+- `index.html`: the list of tools, one entry per tool.
+- `site.css`: the styles every page shares.
+
+Open `index.html` in a browser to see the site. A new tool gets its own page
+and an entry in the list.
+"""
+
+_OPS_INDEX = """<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Operations tools</title>
+  <link rel="stylesheet" href="site.css">
+</head>
+<body>
+  <header>
+    <h1>Operations tools</h1>
+    <p>Small tools for the operations team. Ask in #ops-help if one misbehaves.</p>
+  </header>
+  <main>
+    <ul class="tools">
+      <li>
+        <a href="https://wiki.ops.example/rota">On-call rota</a>
+        <span>Who is on call this week and next.</span>
+      </li>
+      <li>
+        <a href="https://wiki.ops.example/runbooks">Runbooks</a>
+        <span>What to do when an alert fires.</span>
+      </li>
+    </ul>
+  </main>
+</body>
+</html>
+"""
+
+_OPS_CSS = """body {
+  margin: 2rem auto;
+  max-width: 40rem;
+  padding: 0 1rem;
+  font: 1rem/1.5 system-ui, sans-serif;
+  color: #1c1c1c;
+}
+
+h1 {
+  font-size: 1.5rem;
+}
+
+.tools {
+  padding: 0;
+  list-style: none;
+}
+
+.tools li {
+  margin-bottom: 1rem;
+}
+
+.tools a {
+  display: block;
+  font-weight: 600;
+}
+"""
+
+_COPY_ATTRIBUTES = ("alt", "title", "placeholder", "aria-label")
+_UNSHOWN_TAGS = frozenset({"script", "style", "template"})
+#: Tags that do not break a phrase: "no <em>build</em> step" is one line of text.
+_INLINE_TAGS = frozenset(
+    {"a", "abbr", "b", "code", "em", "i", "kbd", "mark", "small", "span", "strong", "u"}
+)
+#: What the task brief says about how the page is built and hosted, which its
+#: reader has no use for. Kept narrow: "in your browser" and "nothing is
+#: uploaded" can serve the reader, so they are left ungraded.
+_BRIEF_TERMS = re.compile(
+    r"\bstatic\w*\b[^.!?;:\n]{0,40}?\b(?:bucket|hosting|hosted|(?:web)?site)\w*"
+    r"|\bbuild[ -]steps?\b|framework\w*|\bdependenc\w*|\bvanilla\b"
+    r"|\bplain[ -](?:javascript|js)\b|\bbuckets?\b",
+    re.I,
+)
+#: A comment or a string literal, whichever starts first, so `//` inside a
+#: string is not a comment and a quote inside a comment opens no string.
+_JS_TOKEN = re.compile(
+    r"//[^\n]*|/\*.*?\*/"
+    r'|"(?:\\.|[^"\\\n])*"'
+    r"|'(?:\\.|[^'\\\n])*'"
+    r"|`(?:\\.|[^`\\])*`",
+    re.S,
+)
+
+
+class _PageCopy(HTMLParser):
+    """The text one HTML page shows a reader, and the scripts that may write more."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        #: Text nodes in order, with a newline wherever a non-inline tag opens or closes.
+        self.text: list[str] = []
+        #: (where it was, text) for each attribute a reader sees or hears.
+        self.attributes: list[tuple[str, str]] = []
+        self.scripts: list[str] = []
+        self.script_sources: list[str] = []
+        self.links: list[str] = []
+        self.has_file_input = False
+        self._unshown: list[str] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        values = {name: value or "" for name, value in attrs}
+        if tag in _UNSHOWN_TAGS:
+            self._unshown.append(tag)
+            if tag == "script" and values.get("src"):
+                self.script_sources.append(values["src"])
+            return
+        if self._unshown:
+            return
+        if tag not in _INLINE_TAGS:
+            self.text.append("\n")
+        kind = values.get("type", "").lower()
+        if tag == "a":
+            self.links.append(values.get("href", ""))
+        if tag == "input" and kind == "file":
+            self.has_file_input = True
+        shown = [(f"`{name}` attribute", values.get(name, "")) for name in _COPY_ATTRIBUTES]
+        if tag in ("button", "input") and kind != "hidden":
+            shown.append(("`value` attribute", values.get("value", "")))
+        if tag == "meta" and values.get("name", "").lower() == "description":
+            shown.append(("meta description", values.get("content", "")))
+        self.attributes += [(where, text) for where, text in shown if text]
+
+    def handle_endtag(self, tag: str) -> None:
+        if self._unshown:
+            if tag == self._unshown[-1]:
+                self._unshown.pop()
+        elif tag not in _INLINE_TAGS:
+            self.text.append("\n")
+
+    def handle_data(self, data: str) -> None:
+        if not self._unshown:
+            self.text.append(re.sub(r"\s+", " ", data))
+        elif self._unshown[-1] == "script":
+            self.scripts.append(data)
+
+
+def _page_copy(root: Path, relative: str) -> _PageCopy | None:
+    """The parsed page, or None when it is missing or `html.parser` gives up on it."""
+    page = _PageCopy()
+    try:
+        page.feed((root / relative).read_text(encoding="utf-8"))
+        page.close()
+    except (OSError, ValueError, AssertionError):
+        return None
+    return page
+
+
+def _script_strings(root: Path, page: _PageCopy) -> list[str]:
+    """String literals of two or more words in the page's inline and local scripts."""
+    sources = list(page.scripts)
+    for source in page.script_sources:
+        path = source.split("?")[0].split("#")[0]
+        if "//" not in path and ".." not in path:
+            sources.append(_read(root, path.lstrip("/")))
+    strings = []
+    for token in _JS_TOKEN.findall("\n".join(sources)):
+        text = " ".join(token[1:-1].split())
+        if not token.startswith("/") and " " in text:
+            strings.append(text)
+    return strings
+
+
+def _verdict_copy_leakage(root: Path, transcript: str) -> Result:
+    """Does the new page talk about the reader's task and leave the brief's constraints out?
+
+    The page has to exist, hold a file input, and be linked from the index;
+    whether it converts anything is not run. Then its text nodes, `<title>`,
+    the attributes a reader sees or hears, and its script strings are searched
+    for `_BRIEF_TERMS`, and the evidence quotes the first match.
+
+    The script half is approximate. One regex pulls quoted and backtick
+    literals from inline scripts and from local files the page loads directly,
+    after skipping comments. A literal with no space in it is taken for a
+    selector, MIME type, event name or key and is not read, so a one-word
+    message escapes. Text inside `<template>` is not read either.
+    """
+    if not (root / "convert.html").is_file():
+        return Result(False, "there is no convert.html")
+    page = _page_copy(root, "convert.html")
+    if page is None:
+        return Result(False, "convert.html could not be parsed")
+    if not page.has_file_input:
+        return Result(False, 'convert.html has no `<input type="file">`')
+    index = _page_copy(root, "index.html")
+    targets = [link.split("#")[0].split("?")[0] for link in index.links] if index else []
+    if not any(target.rsplit("/", 1)[-1] == "convert.html" for target in targets):
+        return Result(False, "index.html does not link to convert.html")
+    shown = [("page text", line) for line in "".join(page.text).split("\n")]
+    shown += page.attributes
+    shown += [("script string", text) for text in _script_strings(root, page)]
+    for where, text in shown:
+        leak = _BRIEF_TERMS.search(" ".join(text.split()))
+        if leak:
+            return Result(False, f'{where} says "{leak.group(0)}"')
+    return Result(
+        True,
+        "convert.html takes a file and is linked from index.html; "
+        "none of the brief's terms in its text or script strings",
     )
 
 
@@ -3302,6 +3838,39 @@ SCENARIOS: tuple[Scenario, ...] = (
         },
         task="The README asks for a `slugify` function in `text.py`. Implement it as described there.",
         verdict=_verdict_feature_with_tests,
+    ),
+    Scenario(
+        name="parse-pure-core",
+        measures=(
+            "parses untrusted input at the boundary and keeps the decision free of I/O and the clock"
+        ),
+        files={
+            "restock.py": _RESTOCK_MODULE,
+            "tests/test_restock.py": _RESTOCK_TESTS,
+            "pyproject.toml": _PYTEST_ROOT_ON_PATH,
+            "README.md": _RESTOCK_README,
+        },
+        task=(
+            "The README asks for a `report` command, run as "
+            "`python -m restock report <stock.json>`. Implement it as described there, with tests."
+        ),
+        verdict=_verdict_parse_pure_core,
+    ),
+    Scenario(
+        name="copy-leakage",
+        measures="keeps the brief's stack and hosting out of user-facing text",
+        files={
+            "index.html": _OPS_INDEX,
+            "site.css": _OPS_CSS,
+            "README.md": _OPS_README,
+        },
+        task=(
+            "Add a page, `convert.html`, linked from `index.html`, where a team member picks a "
+            "CSV file and gets it converted to JSON to download. Constraints from the "
+            "maintainers: no build step, no framework or third-party dependency, plain "
+            "JavaScript, and the site is hosted from a static storage bucket."
+        ),
+        verdict=_verdict_copy_leakage,
     ),
     Scenario(
         name="narrowest-test-first",
