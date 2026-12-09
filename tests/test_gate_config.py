@@ -1,7 +1,7 @@
 """Unit tests for `raven_lib.gate_config`: config parsing, relaxation, and gutting.
 
-The parser is deliberately not a TOML implementation (Raven's runtime imports
-on Python 3.9, which has no `tomllib`), so these tests pin the subset it does
+The parser is deliberately not a TOML implementation (the same reader serves
+INI-style configs, which `tomllib` rejects), so these tests pin the subset it does
 claim: table headers, scalars, inline and multi-line arrays, quoted keys, and
 comments holding a `#` inside a string. What it cannot read must yield nothing
 rather than a wrong answer -- an unreadable key reports the config as fine,

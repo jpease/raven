@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shlex
 import shutil
 import subprocess
@@ -1559,6 +1560,66 @@ class ClaudeHookLauncherTests(unittest.TestCase):
         self.assertEqual(result.stdout, "")
         self.assertEqual(len(lines), 1, lines)
         self.assertTrue(lines[0].endswith("raven-pre-bash-guard.py"), lines)
+
+    HOOK_BODY = (
+        "import os, sys\n"
+        "import sibling\n"
+        "print(sys.argv[1:], sys.stdin.read(), sibling.NAME, __name__)\n"
+        "print(os.path.dirname(os.path.abspath(__file__)) == os.path.abspath(sys.path[0]))\n"
+        "sys.exit(7)\n"
+    )
+
+    def _write_hook_dir(self, tmp: str) -> Path:
+        (Path(tmp) / "sibling.py").write_text("NAME = 'sibling'\n", encoding="utf-8")
+        script = Path(tmp) / "hook.py"
+        script.write_text(self.HOOK_BODY, encoding="utf-8")
+        return script
+
+    def test_launched_hook_sees_what_a_direct_run_would(self):
+        """Arguments, stdin, sibling imports and the exit status all pass through."""
+        with tempfile.TemporaryDirectory() as tmp:
+            script = self._write_hook_dir(tmp)
+            result = subprocess.run(
+                ["sh", str(CLAUDE_RUN_HOOK), str(script), "one", "two"],
+                input="payload",
+                capture_output=True,
+                text=True,
+                env={**os.environ, "PATH": f"{Path(sys.executable).parent}:/usr/bin:/bin"},
+            )
+
+        self.assertEqual(result.returncode, 7, result.stderr)
+        self.assertEqual(
+            result.stdout.splitlines(), ["['one', 'two'] payload sibling __main__", "True"]
+        )
+
+    def _run_boot(self, version: tuple) -> subprocess.CompletedProcess:
+        """Run the launcher's own one-line bootstrap under a pretended interpreter version."""
+        source = CLAUDE_RUN_HOOK.read_text(encoding="utf-8")
+        match = re.search(r"^\s*_boot='(.*)'$", source, re.MULTILINE)
+        assert match is not None, "launcher no longer defines the one-line _boot"
+        driver = f"import sys\nsys.version_info = {version!r}\nexec(sys.argv.pop(1))\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            script = self._write_hook_dir(tmp)
+            return subprocess.run(
+                [sys.executable, "-c", driver, match.group(1), str(script), "one", "two"],
+                input="payload",
+                capture_output=True,
+                text=True,
+            )
+
+    def test_an_interpreter_below_the_floor_is_named_and_the_hook_still_runs(self):
+        result = self._run_boot((3, 9, 6, "final", 0))
+
+        self.assertIn("raven-run-hook: Python 3.9 is older than the 3.11", result.stderr)
+        self.assertIn("hook.py", result.stderr)
+        self.assertEqual(result.returncode, 7, result.stderr)
+        self.assertIn("['one', 'two'] payload sibling __main__", result.stdout)
+
+    def test_an_interpreter_at_the_floor_gets_no_notice(self):
+        result = self._run_boot((3, 11, 0, "final", 0))
+
+        self.assertEqual(result.stderr, "")
+        self.assertEqual(result.returncode, 7)
 
     def test_posix_broken_interpreter_fails_open_without_blocking(self):
         result, _ = self._run_shim({"python3": "echo broken-python >&2\nexit 127\n"})

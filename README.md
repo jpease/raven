@@ -17,6 +17,11 @@ is a fast-moving space, so treat any "best practice" here as a moving target.
 
 ## Quick Start
 
+Raven needs Python 3.11 or later, both for the installer and for the hooks it
+installs. The system `python3` on macOS is older; install a current Python and
+put it first on `PATH`. An older interpreter gets a one-line notice from the
+hook launchers, and its hooks can stop working without further warning.
+
 Clone this repository somewhere and note where you put it. Then, from the
 repository you want Raven installed into:
 

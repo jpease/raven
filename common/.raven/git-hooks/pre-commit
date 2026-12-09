@@ -20,6 +20,14 @@ unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR \
 repo_root=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0
 cd "$repo_root" || exit 0
 
+# Raven's hook scripts are written for Python 3.11 or later. An older python3
+# runs them until one uses newer syntax, then fails with a traceback that does
+# not say why. Name the cause first; the checks below still run.
+if command -v python3 >/dev/null 2>&1 &&
+    ! python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))' >/dev/null 2>&1; then
+    echo "raven: python3 is older than the 3.11 that Raven's git hooks need; a check below may fail for that reason" >&2
+fi
+
 # Run the fast static checks (lint + format) when the task runner is available;
 # a failure blocks the commit. The slower type-check and test suite run once in
 # pre-push, not here, to keep the commit loop quick. If `just` is not installed,

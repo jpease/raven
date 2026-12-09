@@ -483,7 +483,7 @@ def drop_agents_sections(root: Path, headings: list[str]) -> None:
     starts = [i for i, line in enumerate(lines) if line.startswith("## ")]
     spans = {
         lines[start][3:].strip(): (start, end)
-        for start, end in zip(starts, [*starts[1:], len(lines)])
+        for start, end in zip(starts, [*starts[1:], len(lines)], strict=True)
     }
     missing = [heading for heading in headings if heading not in spans]
     if missing:
@@ -1302,9 +1302,8 @@ def main() -> int:
     try:
         out_dir.mkdir(parents=True, exist_ok=True)
         path.write_text(report, encoding="utf-8")
-        # Bytes, not write_text(newline=""): that keyword needs Python 3.10 and the
-        # floor is 3.9. Writing bytes keeps the csv module's line endings untranslated.
-        csv_path.write_bytes(trials_csv.encode("utf-8"))
+        # newline="" keeps the csv module's line endings untranslated.
+        csv_path.write_text(trials_csv, encoding="utf-8", newline="")
     except OSError as exc:
         print(f"error: could not write results: {exc}", file=sys.stderr)
         # Falling back to stdout rather than returning: losing the report is the

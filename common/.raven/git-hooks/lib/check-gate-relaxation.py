@@ -64,8 +64,8 @@ smaller parser:
   rules at all, in that module or here, is ESLint (a JS file, not a static
   config) and whichever of the other six templates' gate config is YAML
   (``.golangci.yml``, ``.swiftlint.yml``, ``.rubocop.yml``) or executable
-  source (``.credo.exs``, ``.luacheckrc``); a stdlib-only runtime on a 3.9
-  floor cannot read the first without a dependency or a parser whose failure
+  source (``.credo.exs``, ``.luacheckrc``); a stdlib-only runtime
+  cannot read the first without a dependency or a parser whose failure
   mode is a false accusation, and the second means running it.
 * **No test-deletion detector.** ``def test_`` is Python. The equivalent for
   eight toolchains is its own piece of work.

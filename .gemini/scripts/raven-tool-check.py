@@ -17,7 +17,7 @@ import shutil
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from functools import cache, lru_cache
 from importlib.machinery import SourceFileLoader
 from pathlib import Path
@@ -1021,7 +1021,7 @@ Cache location:
     args = parser.parse_args()
 
     current_os = os_key()
-    checked_at = datetime.now(timezone.utc).isoformat()
+    checked_at = datetime.now(UTC).isoformat()
     memory = load_memory()
     memory.setdefault("tools", {})
     memory.setdefault("preferences", {})

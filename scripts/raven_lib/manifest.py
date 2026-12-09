@@ -12,7 +12,7 @@ import json
 import subprocess
 import sys
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal
 
@@ -213,7 +213,7 @@ def update_manifest(
     if spec is not None:
         manifest["gateTools"] = list(spec.tools)
     manifest["ravenVersion"] = git_ref()
-    manifest["updatedAt"] = datetime.now(timezone.utc).isoformat()
+    manifest["updatedAt"] = datetime.now(UTC).isoformat()
     manifest.setdefault("files", {})
 
     if entries is None:

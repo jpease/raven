@@ -494,7 +494,7 @@ def validate_aggregate_budget() -> None:
 def _parse_frontmatter_description(text: str) -> str | None:
     """Return the `description:` value from a SKILL.md's leading `---` block.
 
-    Stdlib-only, Python 3.9+: a simple line-prefix parse over the frontmatter
+    Stdlib-only: a simple line-prefix parse over the frontmatter
     (the block between the first two `---` lines), not a YAML dependency. Raven
     skill descriptions are single-line, which this assumes.
     """
@@ -864,10 +864,10 @@ def run_type_check() -> None:
     order here is why this runs after ruff and before the unit tests below.
 
     Not made mandatory: `.github/workflows/ci.yml`'s `checks` matrix job
-    already runs pyright across the full Python 3.9-3.14 matrix, while the
+    already runs pyright across the full Python 3.11-3.14 matrix, while the
     separate `self-check` job installs only ruff+pytest. Requiring pyright
     here would break that job for no new signal the matrix job doesn't
-    already give across six interpreters. So: run it when available, and
+    already give across four interpreters. So: run it when available, and
     when it is not, say so loudly rather than silently passing -- matching
     this repo's own precedent for optional tools (`gate_run._recipe_finding`'s
     "gate could not run: command not found" WARN, and the justfile `audit`
@@ -876,7 +876,7 @@ def run_type_check() -> None:
     if shutil.which("pyright") is None:
         print("==> type check (skipped: pyright not found on PATH)")
         print("    Type coverage is expected from CI's `checks` job (pyright across")
-        print("    the Python 3.9-3.14 matrix). Install pyright to check it locally too:")
+        print("    the Python 3.11-3.14 matrix). Install pyright to check it locally too:")
         print("    https://microsoft.github.io/pyright/#/installation")
         return
     run("pyright", ["pyright"])
