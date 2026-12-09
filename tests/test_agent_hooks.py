@@ -1204,7 +1204,10 @@ class CodexApplyPatchEditGuardTests(unittest.TestCase):
 # forces the inline expression instead of a single shared script; this
 # guard exists so a missed copy fails loudly instead of silently.
 CANONICAL_CODEX_LAUNCHER = (
-    'python -c "import io,json,runpy,sys; from pathlib import Path; '
+    'python -c "import io,json,runpy,sys; '
+    "sys.version_info<(3,11) and sys.stderr.write('raven: Python '"
+    "+'.'.join(map(str,sys.version_info[:2]))+' is older than the 3.11 that Raven hooks need; '"
+    "+sys.argv[1]+' may stop working'+chr(10)); from pathlib import Path; "
     "payload=sys.stdin.read(); relative=sys.argv[1]; "
     "cwd=Path(json.loads(payload)['cwd']).resolve(); "
     "root=next((path for path in (cwd,*cwd.parents) if (path/'.git').exists() "
@@ -1407,6 +1410,39 @@ class CodexHookLauncherRealFileTests(unittest.TestCase):
             )
 
         self.assertNotEqual(result.returncode, 2, result.stderr)
+
+    def _run_launcher_as(self, version: tuple) -> subprocess.CompletedProcess:
+        """Run the canonical launcher expression under a pretended interpreter version."""
+        code = CANONICAL_CODEX_LAUNCHER[len('python -c "') : -len('" ')]
+        driver = f"import sys\nsys.version_info = {version!r}\nexec(sys.argv.pop(1))\n"
+        with tempfile.TemporaryDirectory() as root:
+            (Path(root) / ".raven").mkdir()
+            (Path(root) / "hook.py").write_text(
+                "import sys\nprint(sys.stdin.read() != '', 'ran')\n", encoding="utf-8"
+            )
+            return subprocess.run(
+                [sys.executable, "-c", driver, code, "hook.py"],
+                input=json.dumps({"cwd": root}),
+                capture_output=True,
+                text=True,
+            )
+
+    def test_codex_launcher_names_an_interpreter_below_the_floor_and_still_runs(self):
+        result = self._run_launcher_as((3, 10, 4, "final", 0))
+
+        self.assertEqual(
+            result.stderr,
+            "raven: Python 3.10 is older than the 3.11 that Raven hooks need; "
+            "hook.py may stop working\n",
+        )
+        self.assertEqual(result.stdout, "True ran\n")
+        self.assertEqual(result.returncode, 0)
+
+    def test_codex_launcher_says_nothing_at_the_floor(self):
+        result = self._run_launcher_as((3, 11, 0, "final", 0))
+
+        self.assertEqual(result.stderr, "")
+        self.assertEqual(result.stdout, "True ran\n")
 
 
 # --- Claude hook interpreter resolution ----------------------------------

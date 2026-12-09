@@ -2132,5 +2132,86 @@ class DoctorPlatformCoherenceTests(RavenTestCase):
         self.assertIsNone(self._finding())
 
 
+def _python_runner(versions, calls=None):
+    """A runner whose interpreters report `versions[name]`; a missing name is not found.
+
+    Each launched name is appended to `calls` when a list is given.
+    """
+
+    def runner(command, cwd):
+        if calls is not None:
+            calls.append(command[0])
+        stdout = versions.get(command[0])
+        if stdout is None:
+            return RunResult(ok=False, code=127, stdout="", stderr="", found=False, timed_out=False)
+        return RunResult(ok=True, code=0, stdout=stdout, stderr="", found=True, timed_out=False)
+
+    return runner
+
+
+class DoctorHookInterpreterTests(RavenTestCase):
+    def _install_markers(self, *relatives):
+        for relative in relatives:
+            path = self.destination / relative
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("", encoding="utf-8")
+
+    def _findings(self, versions):
+        from raven_lib.doctor import hook_interpreter_findings
+
+        calls: list[str] = []
+        runner = _python_runner(versions, calls)
+        return hook_interpreter_findings(self.destination, runner), calls
+
+    def test_python3_below_the_floor_is_a_warning_naming_the_version(self):
+        self._install_markers(".claude/hooks/raven-run-hook.sh")
+
+        findings, _ = self._findings({"python3": "3 9\n"})
+
+        self.assertEqual([f.id for f in findings], ["doctor.python.python3"])
+        self.assertEqual(findings[0].severity, Severity.WARN)
+        self.assertIn("Python 3.9", findings[0].title)
+        self.assertIn("3.11", findings[0].title)
+
+    def test_an_interpreter_at_or_above_the_floor_reports_nothing(self):
+        self._install_markers(".raven/git-hooks/pre-commit", ".codex/hooks.json")
+
+        findings, calls = self._findings({"python3": "3 11\n", "python": "3 14\n"})
+
+        self.assertEqual(findings, [])
+        self.assertEqual(calls, ["python3", "python"])
+
+    def test_python_is_probed_only_when_codex_hooks_are_installed(self):
+        self._install_markers(".raven/git-hooks/pre-commit")
+
+        findings, calls = self._findings({"python3": "3 12\n", "python": "2 7\n"})
+
+        self.assertEqual(findings, [])
+        self.assertEqual(calls, ["python3"])
+
+    def test_codex_python_below_the_floor_is_reported_separately(self):
+        self._install_markers(".codex/hooks.json")
+
+        findings, _ = self._findings({"python": "2 7\n"})
+
+        self.assertEqual([f.id for f in findings], ["doctor.python.python"])
+        self.assertIn("Codex", findings[0].detail)
+
+    def test_a_missing_interpreter_or_unreadable_version_reports_nothing(self):
+        self._install_markers(".raven/git-hooks/pre-commit", ".codex/hooks.json")
+
+        findings, _ = self._findings({"python": "Python 3.9.6\n"})
+
+        self.assertEqual(findings, [])
+
+    def test_doctor_includes_the_interpreter_warning(self):
+        (self.destination / ".raven").mkdir()
+        self._install_markers(".raven/git-hooks/pre-commit")
+
+        findings = build_doctor_findings(self.destination, _python_runner({"python3": "3 9\n"}))
+
+        self.assertIn("doctor.python.python3", [f.id for f in findings])
+
+
 if __name__ == "__main__":
     unittest.main()

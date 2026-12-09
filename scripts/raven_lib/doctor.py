@@ -1107,6 +1107,57 @@ def toolchain_findings(destination: Path, runner: Runner = probe_runner) -> list
     return findings
 
 
+#: The oldest Python Raven's installed hooks are written for.
+PYTHON_FLOOR = (3, 11)
+_VERSION_PROBE = "import sys; print(sys.version_info[0], sys.version_info[1])"
+#: Interpreter name -> (paths whose presence means a hook launches it, who launches it).
+_HOOK_INTERPRETERS = {
+    "python3": (
+        (".raven/git-hooks", ".claude/hooks/raven-run-hook.sh", ".gemini/hooks/raven-run-hook.sh"),
+        "the git hooks and the Claude Code and Gemini CLI hooks",
+    ),
+    "python": ((".codex/hooks.json",), "the Codex hooks"),
+}
+
+
+def _parse_python_version(stdout: str) -> tuple[int, int] | None:
+    """`(major, minor)` from the version probe's output, or None when it is anything else."""
+    parts = stdout.split()
+    if len(parts) != 2 or not all(part.isdigit() for part in parts):
+        return None
+    return int(parts[0]), int(parts[1])
+
+
+def hook_interpreter_findings(destination: Path, runner: Runner = probe_runner) -> list[Finding]:
+    """WARN for each interpreter name the installed hooks launch that is below the floor.
+
+    The hooks are fail-open, so on an older interpreter they stop working with
+    no signal a user sees; this is the durable place that says so. A name that
+    is missing, or whose version cannot be read, yields nothing here.
+    """
+    floor = ".".join(map(str, PYTHON_FLOOR))
+    findings: list[Finding] = []
+    for name, (markers, users) in _HOOK_INTERPRETERS.items():
+        if not any((destination / marker).exists() for marker in markers):
+            continue
+        probe = runner([name, "-c", _VERSION_PROBE], destination)
+        version = _parse_python_version(probe.stdout) if probe.found and probe.ok else None
+        if version is None or version >= PYTHON_FLOOR:
+            continue
+        found = ".".join(map(str, version))
+        findings.append(
+            Finding(
+                id=f"doctor.python.{name}",
+                severity=Severity.WARN,
+                category=_TOOLCHAIN,
+                title=f"`{name}` is Python {found}, below the {floor} Raven's hooks need",
+                detail=f"{users} run under `{name}` and can stop working without an error",
+                fix=f"put Python {floor} or later first on PATH as `{name}`",
+            )
+        )
+    return findings
+
+
 def hook_manager_findings(destination: Path) -> list[Finding]:
     """INFO when a hook manager owns the hooks dir, so Raven's hooks are not installed."""
     manager = detect_hook_manager(destination)
@@ -1882,6 +1933,7 @@ def build_doctor_findings(destination: Path, runner: Runner = probe_runner) -> l
             )
         ]
     findings = toolchain_findings(destination, runner)
+    findings.extend(hook_interpreter_findings(destination, runner))
     integrity = integrity_findings(destination)
     findings.extend(integrity)
     findings.extend(hook_manager_findings(destination))
