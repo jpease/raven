@@ -54,7 +54,7 @@ def limit_values(text: str, names: dict[str, str]) -> dict[tuple[str, str], tupl
         if not isinstance(target, ast.Name) or target.id not in names:
             continue
         if isinstance(value, ast.Dict):
-            items = [(k, v) for k, v in zip(value.keys, value.values) if k is not None]
+            items = [(k, v) for k, v in zip(value.keys, value.values, strict=True) if k is not None]
             for key_node, item in items:
                 if isinstance(item, ast.Tuple) and item.elts:
                     item = item.elts[0]

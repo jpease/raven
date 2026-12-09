@@ -10,7 +10,7 @@ Subcommands:
 
 Exit codes: 0 clean, 1 at least one finding, 2 the check could not run;
 `scope` reports verdicts, not findings, so it exits 0 or 2 and `vale` passes
-Vale's own code through. Standard library only, Python 3.9+.
+Vale's own code through. Standard library only, Python 3.11+.
 """
 
 from __future__ import annotations

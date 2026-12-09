@@ -11,7 +11,7 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
-from enum import Enum
+from enum import StrEnum
 from pathlib import Path
 
 #: Filename of the shipped blanket-suppression checker under
@@ -257,7 +257,7 @@ def is_raven_hook_symlink_target(target: str, name: str) -> bool:
     return parts[-3:] == [".raven", "git-hooks", name]
 
 
-class HookLinkAction(str, Enum):
+class HookLinkAction(StrEnum):
     """What to do about one hook path in the git hooks directory."""
 
     ALREADY_INSTALLED = "already-installed"

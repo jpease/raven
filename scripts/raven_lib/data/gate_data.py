@@ -4,10 +4,8 @@ Each entry in ``GATE_DATA`` declares the justfile recipes, gate tool ids,
 tool-config signals, language-detection signals, and non-just fallback commands
 for one template. Keep recipe names in sync with ``<template>/justfile``.
 
-This is plain Python data on purpose: Raven's runtime is stdlib-only and must
-import on Python 3.9+, so it cannot use ``tomllib`` (3.11+) to read a TOML file.
-A literal dict needs no parser, keeps these explanatory comments, and works on
-every supported interpreter.
+This is plain Python data on purpose: a literal dict needs no parser and keeps
+these explanatory comments.
 
 ``recipes`` lists gate recipes only -- what ``check`` runs and what ``assess``
 grades. The ``audit`` recipe every template justfile also ships is deliberately

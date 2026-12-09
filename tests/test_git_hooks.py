@@ -3,8 +3,10 @@ from __future__ import annotations
 import contextlib
 import io
 import os
+import shlex
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -310,6 +312,44 @@ class GitHookInstallerTests(unittest.TestCase):
         )
 
         self.assertEqual(result.returncode, 0, result.stderr)
+
+    def _run_hook_with_python(self, hook_name: str, version_probe_exit: int):
+        """Run a shipped hook with a `python3` whose `-c` version probe exits as given."""
+        hook = raven.REPO_ROOT / "common" / ".raven" / "git-hooks" / hook_name
+        bin_dir = self._bin_dir_with_git()
+        fake_python = bin_dir / "python3"
+        fake_python.write_text(
+            "#!/bin/sh\n"
+            f'if [ "$1" = "-c" ]; then exit {version_probe_exit}; fi\n'
+            f'exec {shlex.quote(sys.executable)} "$@"\n',
+            encoding="utf-8",
+        )
+        fake_python.chmod(0o755)
+        return subprocess.run(
+            ["/bin/sh", str(hook), "origin"],
+            cwd=self.destination,
+            env=self._hook_env(bin_dir),
+            input="",
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+    def test_hooks_name_a_python_below_the_floor_and_still_run(self):
+        for hook_name in ("pre-commit", "pre-push"):
+            with self.subTest(hook=hook_name):
+                result = self._run_hook_with_python(hook_name, version_probe_exit=1)
+
+                self.assertIn("python3 is older than the 3.11", result.stderr)
+                self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_hooks_say_nothing_about_a_python_at_the_floor(self):
+        for hook_name in ("pre-commit", "pre-push"):
+            with self.subTest(hook=hook_name):
+                result = self._run_hook_with_python(hook_name, version_probe_exit=0)
+
+                self.assertNotIn("older than", result.stderr)
+                self.assertEqual(result.returncode, 0, result.stderr)
 
     def _bin_dir_with_git(self) -> Path:
         git_path = subprocess.run(

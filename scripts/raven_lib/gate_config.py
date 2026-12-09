@@ -28,7 +28,7 @@ loosening direction has been checked against the tool's documented semantics
 earns a place; a guessed one warns on healthy projects and teaches people to
 ignore the warning. SwiftLint (`.swiftlint.yml`), RuboCop (`.rubocop.yml`) and
 golangci (`.golangci.yml`) have no rules and stay out: they are YAML, and this
-stdlib-only, Python 3.9-floor runtime cannot read YAML without either a
+stdlib-only runtime cannot read YAML without either a
 dependency or a hand-rolled parser whose failure mode is a false accusation.
 Credo (`.credo.exs`) and luacheck (`.luacheckrc`) are executable source in
 their own languages; reading them means running them.
@@ -113,8 +113,8 @@ def _split_list(body: str) -> list[str]:
 def parse_toml_like(text: str) -> dict:
     """Parse the `[section]` + `key = value` subset TOML and INI configs share.
 
-    Deliberately not a TOML implementation: Raven's runtime is stdlib-only and
-    imports on Python 3.9, which has no `tomllib`. What it does read is the
+    Deliberately not a TOML implementation: the same reader serves INI-style
+    configs, which `tomllib` rejects. What it does read is the
     shape every linter config Raven ships actually uses -- table headers,
     scalars, and arrays written inline or across lines. Anything it cannot
     read is dropped, never guessed at: an unreadable key produces no rule

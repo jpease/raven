@@ -28,6 +28,14 @@ remote_name="$1"
 repo_root=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0
 cd "$repo_root" || exit 0
 
+# Raven's hook scripts are written for Python 3.11 or later. An older python3
+# runs them until one uses newer syntax, then fails with a traceback that does
+# not say why. Name the cause first; the checks below still run.
+if command -v python3 >/dev/null 2>&1 &&
+    ! python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))' >/dev/null 2>&1; then
+    echo "raven: python3 is older than the 3.11 that Raven's git hooks need; a check below may fail for that reason" >&2
+fi
+
 # HEAD is resolved up front: the delete-only/no-op check below only cares
 # whether any ref update is real, but the stamp check further down needs it to
 # confirm the pushed ref actually is this worktree's HEAD (see refs_match_head).

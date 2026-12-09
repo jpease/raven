@@ -28,7 +28,7 @@ import os
 import re
 import subprocess
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from importlib.machinery import SourceFileLoader
 from pathlib import Path
 from typing import Any
@@ -471,7 +471,7 @@ def build_roster(root: Path | None, prober: Any) -> str:
     results = prober.check_all_tools(prober.os_key(), root=root)
     memory = prober.load_memory()
     do_not_remind = bool(memory.get("preferences", {}).get("doNotRemind"))
-    probed_on = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    probed_on = datetime.now(UTC).strftime("%Y-%m-%d")
 
     template = None
     mcp_servers: list = []

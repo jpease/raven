@@ -84,8 +84,14 @@ if [ -n "$RAVEN_PY" ]; then
         echo "raven-run-hook: hook script missing or unreadable; skipped $script" >&2
         exit 0
     fi
+    # Raven's hooks are written for Python 3.11 or later. An older interpreter
+    # runs them until one uses newer syntax and then dies with a traceback that
+    # does not say why, and a fail-open hook dying is silent. Say it first, from
+    # the same process that runs the hook, so no second interpreter starts.
+    # One line, old-syntax only: it has to run on the interpreters it reports.
+    _boot='import os, runpy, sys; sys.version_info >= (3, 11) or sys.stderr.write("raven-run-hook: Python %d.%d is older than the 3.11 that Raven hooks need; %s may stop working%s" % (sys.version_info[0], sys.version_info[1], sys.argv[1], chr(10))); sys.argv = sys.argv[1:]; sys.path[0] = os.path.dirname(sys.argv[0]); runpy.run_path(sys.argv[0], run_name="__main__")'
     # shellcheck disable=SC2086
-    exec $RAVEN_PY "$script" "$@"
+    exec $RAVEN_PY -c "$_boot" "$script" "$@"
 fi
 
 # Fail open, but say so. Exiting non-zero would block the tool call this hook

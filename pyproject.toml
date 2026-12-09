@@ -18,7 +18,7 @@ dev = ["pytest", "pytest-xdist", "ruff"]
 [project]
 name = "raven"
 version = "0"
-requires-python = ">=3.9"
+requires-python = ">=3.11"
 
 [tool.uv]
 package = false
@@ -28,7 +28,7 @@ testpaths = ["tests"]
 
 [tool.ruff]
 line-length = 100
-target-version = "py39"
+target-version = "py311"
 
 # Raven's own development lint bar is intentionally stricter than the shipped
 # python/ template. pyproject.toml is a starter tool config, so this root file
@@ -77,7 +77,7 @@ line-ending = "auto"
 quote-style = "preserve"
 
 [tool.pyright]
-pythonVersion = "3.9"
+pythonVersion = "3.11"
 typeCheckingMode = "standard"
 reportMissingTypeStubs = false
 # Reference-grade extra beyond "standard" (not full "strict", which floods on

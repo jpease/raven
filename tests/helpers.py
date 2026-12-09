@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from importlib.machinery import SourceFileLoader
 from pathlib import Path
-from typing import Any, Optional, cast
+from typing import Any, cast
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 RAVEN_PATH = REPO_ROOT / "scripts" / "raven.py"
@@ -141,7 +141,7 @@ LSP_DEFAULTS = {
 }
 
 
-def claude_lsp_plugin(language: str) -> Optional[str]:
+def claude_lsp_plugin(language: str) -> str | None:
     """The official Claude Code LSP plugin for `language`, or None if there is none."""
     return LSP_DEFAULTS[language][2]
 
