@@ -1110,13 +1110,15 @@ def toolchain_findings(destination: Path, runner: Runner = probe_runner) -> list
 #: The oldest Python Raven's installed hooks are written for.
 PYTHON_FLOOR = (3, 11)
 _VERSION_PROBE = "import sys; print(sys.version_info[0], sys.version_info[1])"
-#: Interpreter name -> (paths whose presence means a hook launches it, who launches it).
+#: Interpreter name -> (paths whose presence means a hook launches it, who
+#: launches it, whether that launcher tries no other name).
 _HOOK_INTERPRETERS = {
     "python3": (
         (".raven/git-hooks", ".claude/hooks/raven-run-hook.sh", ".gemini/hooks/raven-run-hook.sh"),
         "the git hooks and the Claude Code and Gemini CLI hooks",
+        False,
     ),
-    "python": ((".codex/hooks.json",), "the Codex hooks"),
+    "python": ((".codex/hooks.json",), "the Codex hooks", True),
 }
 
 
@@ -1129,19 +1131,33 @@ def _parse_python_version(stdout: str) -> tuple[int, int] | None:
 
 
 def hook_interpreter_findings(destination: Path, runner: Runner = probe_runner) -> list[Finding]:
-    """WARN for each interpreter name the installed hooks launch that is below the floor.
+    """WARN for each interpreter name the installed hooks launch that cannot run them.
 
-    The hooks are fail-open, so on an older interpreter they stop working with
-    no signal a user sees; this is the durable place that says so. A name that
-    is missing, or whose version cannot be read, yields nothing here.
+    Two cases: the name is below the floor, or it is absent and its launcher
+    tries no other. The hooks are fail-open, so either way they stop working
+    with no signal a user sees; this is the durable place that says so. A
+    version that cannot be read yields nothing here.
     """
     floor = ".".join(map(str, PYTHON_FLOOR))
     findings: list[Finding] = []
-    for name, (markers, users) in _HOOK_INTERPRETERS.items():
+    for name, (markers, users, sole_name) in _HOOK_INTERPRETERS.items():
         if not any((destination / marker).exists() for marker in markers):
             continue
         probe = runner([name, "-c", _VERSION_PROBE], destination)
-        version = _parse_python_version(probe.stdout) if probe.found and probe.ok else None
+        if not probe.found:
+            if sole_name:
+                findings.append(
+                    Finding(
+                        id=f"doctor.python.{name}.missing",
+                        severity=Severity.WARN,
+                        category=_TOOLCHAIN,
+                        title=f"`{name}` is not on PATH, so {users} cannot start",
+                        detail=f"{users} launch `{name}` by that name and try no other",
+                        fix=f"put Python {floor} or later on PATH as `{name}`",
+                    )
+                )
+            continue
+        version = _parse_python_version(probe.stdout) if probe.ok else None
         if version is None or version >= PYTHON_FLOOR:
             continue
         found = ".".join(map(str, version))
