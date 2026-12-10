@@ -1516,20 +1516,22 @@ class CodexHookLauncherRealFileTests(unittest.TestCase):
 
     def test_posix_command_runs_under_python3(self):
         with tempfile.TemporaryDirectory() as tmp:
-            result = self._run_real_command([self._bin_with(tmp, "python3"), "/bin"])
+            result = self._run_real_command([self._bin_with(tmp, "python3")])
 
         self.assertEqual(result.stdout, "True ['one']\n", result.stderr)
         self.assertEqual(result.returncode, 7)
 
     def test_posix_command_falls_back_to_python_when_python3_is_absent(self):
         with tempfile.TemporaryDirectory() as tmp:
-            result = self._run_real_command([self._bin_with(tmp, "python"), "/bin"])
+            result = self._run_real_command([self._bin_with(tmp, "python")])
 
         self.assertEqual(result.stdout, "True ['one']\n", result.stderr)
         self.assertEqual(result.returncode, 7)
 
     def test_posix_command_with_no_interpreter_says_so_and_does_not_block(self):
-        result = self._run_real_command(["/bin"])
+        # An empty directory: `/bin` holds a python3 where it links to `/usr/bin`.
+        with tempfile.TemporaryDirectory() as empty:
+            result = self._run_real_command([empty])
 
         self.assertEqual(result.returncode, 0)
         self.assertEqual(result.stdout, "")
