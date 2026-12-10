@@ -1,35 +1,26 @@
 #!/usr/bin/env python3
 r"""Shared, minimal ``.raven/config.toml`` text parsing for Raven's shipped scripts.
 
-This is deliberately a second, smaller parser alongside
-``scripts/raven_lib/config.py`` ("parser 1"), not a shared dependency of it and
-not a replacement for it. Parser 1 stays exactly as it is, untouched by this
-module, for two reasons. First, parser 1 is the *installer's own* parser: it
-runs from Raven's own checkout, is free to depend on the rest of
-``raven_lib``, and already supports strictly more than this module does --
-multi-line arrays, mixed-type coercion, and hard-failing ``ConfigError``s on a
-type mismatch -- because real config keys (``[exclude].paths``, the
-``[components.*]`` tables) already need that. Second, and the reason this
-module exists at all, is that parser 1 is not available to the scripts this
-module serves: they run *inside a destination repository*, shipped as
-standalone files with no ``raven_lib`` package alongside them, so they cannot
-import it. Six of those shipped scripts had each grown their own hand-rolled
-``.raven/config.toml`` reader to cope, and two of the six had a real bug (a
-naive ``line.split("#", 1)[0]`` or single-quote-blind comment strip that
-corrupts a quoted value containing ``#`` or ``'``). Rather than fix six
-divergent copies of the same handful of lines, this module gives all of them
-one correct implementation to call instead.
+This is deliberately a second, smaller reader alongside the installer's
+``scripts/raven_lib/config.py``, which parses the same file with ``tomllib``
+and rejects anything that is not valid TOML. The installer's reader is not
+available to the scripts this module serves: they run *inside a destination
+repository*, shipped as standalone files with no ``raven_lib`` package
+alongside them. They also cannot use ``tomllib`` themselves, because a hook
+still runs on an interpreter older than the one that added it. Six of those
+shipped scripts had each grown their own hand-rolled ``.raven/config.toml``
+reader to cope, and two of the six had a real bug (a naive
+``line.split("#", 1)[0]`` or single-quote-blind comment strip that corrupts a
+quoted value containing ``#`` or ``'``). This module gives all of them one
+correct implementation to call.
 
-That correctness bar -- comment stripping that understands single- and
+The correctness bar is comment stripping that understands single- and
 double-quoted strings, including an escaped ``\\"`` inside a double-quoted
-one -- is ported from parser 1's ``strip_comment`` below, since parser 1
-already gets it right and there is no reason to re-derive it. What this
-module deliberately leaves out is everything else parser 1 has: array
-literals, nested-type coercion, and strict-mode errors on a type mismatch.
-None of the six callers this module was built for parse a TOML array or need
-anything more than a raw string per key, and folding that capability in here
-would grow every destination repository's checkout for a capability nothing
-installed there uses.
+one. What this module leaves out is the rest of TOML: arrays, nested tables,
+typed values, and errors on invalid input. None of its callers need more
+than a raw string per key, and a hook that raised on a config the installer
+would reject could block a commit over a problem the installer already
+reports.
 
 Two entry points, layered so each caller can build its own failure handling on
 top:
@@ -96,9 +87,9 @@ def strip_comment(line: str) -> str:
     Tracks single- and double-quoted spans independently and only treats a
     ``#`` as a comment starter when it appears outside both. A ``\\"`` inside a
     double-quoted string does not close it (single-quoted strings have no
-    escape processing, matching TOML). Ported from
-    ``scripts/raven_lib/config.py``'s ``strip_comment`` -- see this module's
-    docstring for why it is ported rather than imported.
+    escape processing, matching TOML). The installer keeps an identical
+    function in ``scripts/raven_lib/config.py``; see this module's docstring
+    for why it is copied here instead of imported.
     """
     in_double = False
     in_single = False
@@ -136,13 +127,13 @@ def parse_config_text(text: str) -> dict[str, dict[str, str]]:
     was declared -- the Codex MCP server table-header lookup -- can see it.
     Re-opening the same section later merges into the same dict rather than
     resetting it, and a key assigned more than once (whether in one block or
-    across a re-opened section) keeps the last assignment, both matching how
-    a real TOML table behaves.
+    across a re-opened section) keeps the last assignment. TOML rejects both;
+    this reader accepts them because it never raises.
 
     Never raises: a line that is neither a section header nor a
     ``key = value`` assignment (after comment stripping) is skipped, not
-    rejected. See the module docstring for why this parser is deliberately
-    lenient rather than strict like parser 1.
+    rejected. See the module docstring for why this reader is lenient where
+    the installer's is strict.
     """
     data: dict[str, dict[str, str]] = {"": {}}
     section = ""

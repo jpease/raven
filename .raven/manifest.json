@@ -731,9 +731,9 @@
       "sourceSha256": "508902afa30443d28befbce03c80c2f1d34b029d05dbfa43c6ae740eba0fbff6"
     },
     ".raven/git-hooks/lib/raven_config.py": {
-      "installedSha256": "6432497b340e50d888857a1fcd1d70eb9378fd75d8f0ed1c7070d187c9a2b53c",
+      "installedSha256": "9f393d58ff8ffb950b2d18d159645bfc0e829c4f3588ddf0f14dc01b4febab42",
       "kind": "file",
-      "sourceSha256": "6432497b340e50d888857a1fcd1d70eb9378fd75d8f0ed1c7070d187c9a2b53c"
+      "sourceSha256": "9f393d58ff8ffb950b2d18d159645bfc0e829c4f3588ddf0f14dc01b4febab42"
     },
     ".raven/git-hooks/lib/with-verified-cache.sh": {
       "installedSha256": "0958fee682fb6bea3b56e0ee2c503a799e44f2d481c73f881d088d188cb4ae56",
@@ -781,8 +781,8 @@
     "pyright",
     "pytest"
   ],
-  "ravenVersion": "539b92f780ba-dirty",
+  "ravenVersion": "79f068427b8e-dirty",
   "schema": 1,
   "template": "python",
-  "updatedAt": "2026-12-10T01:44:48.030527+00:00"
+  "updatedAt": "2026-12-10T17:00:57.810561+00:00"
 }
