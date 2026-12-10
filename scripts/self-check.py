@@ -440,21 +440,25 @@ def validate_aggregate_budget() -> None:
     ]
     PROFILES: dict[str, tuple[int, str]] = {
         # language: (aggregate word budget, language rules file)
-        # Each figure is the measured total plus ten words of headroom, and
-        # stays under the sum of its per-file thresholds so this is the tighter
-        # cap. A raise to shared `common/AGENTS.md` or a SHARED rules file is one
-        # event applied to every profile. Raises so far: observable checks in
-        # `raven-python.md`, AGENTS.md's Convergence section and search bullets,
-        # and `raven-comments.md` joining SHARED.
-        "python": (2249, "python/.claude/rules/raven-python.md"),
-        "elixir": (2283, "elixir/.claude/rules/raven-elixir.md"),
-        "rust": (2206, "rust/.claude/rules/raven-rust.md"),
-        "swift": (2076, "swift/.claude/rules/raven-swift.md"),
-        "typescript": (2099, "typescript/.claude/rules/raven-typescript.md"),
-        "go": (2232, "go/.claude/rules/raven-go.md"),
-        "lua": (2100, "lua/.claude/rules/raven-lua.md"),
-        "ruby": (2233, "ruby/.claude/rules/raven-ruby.md"),
-        "dotfiles": (1985, "dotfiles/.claude/rules/raven-dotfiles.md"),
+        # Each figure is the measured total plus ten words of headroom, or one
+        # under the sum of its per-file thresholds where that is lower (python,
+        # swift), so this is always the tighter cap. A raise to shared
+        # `common/AGENTS.md` or a SHARED rules file is one event applied to
+        # every profile. Raises so far: observable checks in `raven-python.md`,
+        # AGENTS.md's Convergence section and search bullets, `raven-comments.md`
+        # joining SHARED, and elixir's reset to total plus ten.
+        "python": (2189, "python/.claude/rules/raven-python.md"),
+        "elixir": (
+            2288,  # raven-hygiene: allow -- reset to total plus ten; headroom was five
+            "elixir/.claude/rules/raven-elixir.md",
+        ),
+        "rust": (2178, "rust/.claude/rules/raven-rust.md"),
+        "swift": (2069, "swift/.claude/rules/raven-swift.md"),
+        "typescript": (2081, "typescript/.claude/rules/raven-typescript.md"),
+        "go": (2199, "go/.claude/rules/raven-go.md"),
+        "lua": (2072, "lua/.claude/rules/raven-lua.md"),
+        "ruby": (2198, "ruby/.claude/rules/raven-ruby.md"),
+        "dotfiles": (1923, "dotfiles/.claude/rules/raven-dotfiles.md"),
     }
     print("==> validate aggregate context budget per language profile")
 
