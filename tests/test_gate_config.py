@@ -1,12 +1,12 @@
 """Unit tests for `raven_lib.gate_config`: config parsing, relaxation, and gutting.
 
-The parser is deliberately not a TOML implementation (the same reader serves
-INI-style configs, which `tomllib` rejects), so these tests pin the subset it does
-claim: table headers, scalars, inline and multi-line arrays, quoted keys, and
-comments holding a `#` inside a string. What it cannot read must yield nothing
-rather than a wrong answer -- an unreadable key reports the config as fine,
-and reporting a healthy config as fine is the safe direction for a check that
-blocks commits.
+TOML configs are read with `tomllib`. `parse_toml_like` is a second, smaller
+reader for the INI-style configs `tomllib` rejects and for TOML text it cannot
+parse. These tests pin the subset that reader claims: table headers, scalars,
+inline and multi-line arrays, quoted keys, and comments holding a `#` inside a
+string. What it cannot read must yield nothing instead of a wrong answer -- an
+unreadable key reports the config as fine, and reporting a healthy config as
+fine is the safe direction for a check that blocks commits.
 """
 
 from __future__ import annotations
@@ -22,6 +22,7 @@ from raven_lib.gate_config import (
     gutting_reasons,
     is_known_config,
     parse_json_config,
+    parse_toml_config,
     parse_toml_like,
     read_config_text,
     relaxations,
@@ -62,6 +63,49 @@ class ParseTomlLikeTests(unittest.TestCase):
 
     def test_unparseable_content_yields_nothing_rather_than_a_guess(self):
         self.assertEqual(parse_toml_like("this is not a config at all\n"), {})
+
+
+class ParseTomlConfigTests(unittest.TestCase):
+    def test_values_take_the_flat_string_shape_the_rules_match(self):
+        settings = parse_toml_config(
+            '[tool.ruff.lint]\nselect = ["B", "F"]\nline-length = 100\nstrict = true\n'
+        )
+        self.assertEqual(settings["tool.ruff.lint.select"], ["B", "F"])
+        self.assertEqual(settings["tool.ruff.lint.line-length"], "100")
+        self.assertEqual(settings["tool.ruff.lint.strict"], "true")
+
+    def test_a_closing_bracket_inside_a_string_does_not_end_the_array(self):
+        settings = parse_toml_config('[tool.ruff.lint]\nignore = ["E501", "x]y", "F401"]\n')
+        self.assertEqual(settings["tool.ruff.lint.ignore"], ["E501", "x]y", "F401"])
+
+    def test_an_escaped_quote_does_not_end_the_string_before_a_hash(self):
+        settings = parse_toml_config('[tool.mypy]\nexclude = "a\\"#b"\nstrict = true\n')
+        self.assertEqual(settings["tool.mypy.exclude"], 'a"#b')
+
+    def test_quoted_key_holding_a_glob(self):
+        settings = parse_toml_config('[tool.ruff.lint.per-file-ignores]\n"tests/a.py" = ["D103"]\n')
+        self.assertEqual(settings["tool.ruff.lint.per-file-ignores.tests/a.py"], ["D103"])
+
+    def test_text_that_is_not_toml_falls_back_to_the_lenient_reader(self):
+        # The staged check removes marked lines first; here the array's opener went.
+        text = '[tool.ruff.lint]\nselect = ["B"]\n    "E501",\n]\n'
+        self.assertEqual(parse_toml_config(text), {"tool.ruff.lint.select": ["B"]})
+
+    def test_a_setting_inside_a_mypy_override_is_read_as_a_mypy_setting(self):
+        text = (
+            "[tool.mypy]\nstrict = true\n"
+            '[[tool.mypy.overrides]]\nmodule = "legacy.*"\nignore_errors = true\n'
+        )
+        settings = read_config_text(text, "pyproject.toml")
+        self.assertEqual(settings["mypy.ignore_errors"], "true")
+        self.assertEqual(settings["mypy.strict"], "true")
+
+    def test_a_cargo_lint_written_as_a_table_is_read_by_its_level(self):
+        text = '[lints.clippy]\nall = { level = "allow", priority = -1 }\n'
+        settings = read_config_text(text, "Cargo.toml")
+        self.assertEqual(settings, {"lints.clippy.all": "allow"})
+        reasons = gutting_reasons(settings, RUST_TOOLS, RUST_RECIPES)
+        self.assertEqual([r[0] for r in reasons], ["cargo.lints-allow-all"])
 
 
 class ParseJsonConfigTests(unittest.TestCase):

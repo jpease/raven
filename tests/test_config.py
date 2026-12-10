@@ -25,7 +25,7 @@ class BuildConfigTests(unittest.TestCase):
 
     def test_gemini_component_overrides_merge_over_defaults(self):
         config = raven.build_config(
-            {"components.gemini": {"settings": True, "hooks": True}},
+            {"components": {"gemini": {"settings": True, "hooks": True}}},
             exists=True,
         )
         self.assertTrue(config.gemini_components["settings"])
@@ -53,13 +53,15 @@ class BuildConfigTests(unittest.TestCase):
 
         config_enabled = raven.build_config(
             {
-                "components.gemini": {
-                    "root_instructions": True,
-                    "settings": True,
-                    "hooks": True,
-                    "scripts": True,
-                    "subagents": True,
-                    "rules": True,
+                "components": {
+                    "gemini": {
+                        "root_instructions": True,
+                        "settings": True,
+                        "hooks": True,
+                        "scripts": True,
+                        "subagents": True,
+                        "rules": True,
+                    }
                 }
             },
             exists=True,
@@ -175,10 +177,9 @@ class BuildConfigTests(unittest.TestCase):
 class SourcesConfigTests(unittest.TestCase):
     """`[sources.<name>]` declarations parse into `RavenConfig.sources`.
 
-    The section name arrives from `parse_simple_toml` as the flat key
-    ``"sources.superpowers"``, so most cases go through the real parser rather
-    than a hand-built dict -- the prefix filter is the part that would break if
-    the parser's section handling ever changed.
+    A dotted header arrives from `parse_simple_toml` as a table nested inside
+    ``sources``, so most cases go through the real parser instead of a
+    hand-built dict.
     """
 
     def _sources(self, text):
@@ -232,17 +233,25 @@ class SourcesConfigTests(unittest.TestCase):
 
     def test_empty_source_name_raises(self):
         with self.assertRaises(raven.ConfigError) as ctx:
-            self._sources('[sources.]\nkind = "claude-plugin"\n')
+            self._sources('[sources.""]\nkind = "claude-plugin"\n')
         self.assertIn("[sources.]", str(ctx.exception))
 
     def test_bare_sources_section_declares_nothing(self):
-        # No dot, so it fails the prefix filter. Deliberate: `[sources]` names
-        # no source, and inventing one from an empty suffix would be a guess.
-        self.assertEqual(self._sources('[sources]\nkind = "claude-plugin"\n'), {})
+        self.assertEqual(self._sources("[sources]\n"), {})
 
-    def test_dotted_suffix_is_taken_whole(self):
-        sources = self._sources('[sources.a.b]\nkind = "claude-plugin"\n')
+    def test_key_directly_under_sources_is_rejected_as_a_source_without_a_section(self):
+        with self.assertRaises(raven.ConfigError) as ctx:
+            self._sources('[sources]\nkind = "claude-plugin"\n')
+        self.assertIn("[sources.kind]", str(ctx.exception))
+
+    def test_quoted_dotted_name_is_one_source(self):
+        sources = self._sources('[sources."a.b"]\nkind = "claude-plugin"\n')
         self.assertEqual(sorted(sources), ["a.b"])
+
+    def test_unquoted_dotted_name_fails_on_the_outer_source(self):
+        with self.assertRaises(raven.ConfigError) as ctx:
+            self._sources('[sources.a.b]\nkind = "claude-plugin"\n')
+        self.assertIn("[sources.a]", str(ctx.exception))
 
     def test_rendered_starter_config_documents_the_section_without_declaring_one(self):
         text = raven.default_config_text("python", False, "none")
@@ -252,11 +261,13 @@ class SourcesConfigTests(unittest.TestCase):
         # Commented out, so a fresh install declares nothing.
         self.assertEqual(raven.build_config(raven.parse_simple_toml(text), exists=True).sources, {})
 
-    def test_non_section_sources_value_raises(self):
-        # Cannot come from `parse_simple_toml`, which always makes a section a
-        # dict, but `build_config` is public and must fail closed on it.
+    def test_non_section_source_value_raises(self):
         with self.assertRaises(raven.ConfigError):
-            raven.build_config({"sources.superpowers": "claude-plugin"}, exists=True)
+            raven.build_config({"sources": {"superpowers": "claude-plugin"}}, exists=True)
+
+    def test_non_table_sources_value_raises(self):
+        with self.assertRaises(raven.ConfigError):
+            raven.build_config(raven.parse_simple_toml("sources = 3\n"), exists=True)
 
 
 class ParseSimpleTomlTests(unittest.TestCase):
@@ -321,6 +332,27 @@ class ParseSimpleTomlTests(unittest.TestCase):
         result = raven.parse_simple_toml('note = "see [1"\ntemplate = "python"\n')
         self.assertEqual(result["note"], "see [1")
         self.assertEqual(result["template"], "python")
+
+    def test_dotted_header_is_a_nested_table(self):
+        result = raven.parse_simple_toml("[components.claude]\nhooks = false\n")
+        self.assertEqual(result, {"components": {"claude": {"hooks": False}}})
+
+    def test_escapes_in_a_double_quoted_string_are_decoded(self):
+        result = raven.parse_simple_toml('key = "a\\"b"\n')
+        self.assertEqual(result["key"], 'a"b')
+
+    def test_input_that_is_not_toml_is_rejected_naming_the_line(self):
+        cases = {
+            "bare word": 'schema = 1\ntemplate = python\n',
+            "bare word in an array": '[exclude]\npaths = [docs]\n',
+            "upper-case boolean": "schema = 1\ninclude_readme = TRUE\n",
+            "duplicate key": 'schema = 1\nschema = 2\n',
+            "section declared twice": "[exclude]\npaths = []\n[exclude]\npaths = []\n",
+        }
+        for name, text in cases.items():
+            with self.subTest(name), self.assertRaises(raven.ConfigError) as ctx:
+                raven.parse_simple_toml(text)
+            self.assertRegex(str(ctx.exception), r"at line [234],")
 
 
 class PathWithinTests(unittest.TestCase):

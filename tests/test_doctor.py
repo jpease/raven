@@ -1699,7 +1699,7 @@ class DoctorSourcesTests(RavenTestCase):
 
     def _config(self, required=False, name="superpowers"):
         return raven.build_config(
-            {f"sources.{name}": {"kind": "claude-plugin", "required": required}}, exists=True
+            {"sources": {name: {"kind": "claude-plugin", "required": required}}}, exists=True
         )
 
     def _registry_with(self, *, plugin="superpowers", install_path="/plugins/sp/6.3.0"):
@@ -1771,8 +1771,10 @@ class DoctorSourcesTests(RavenTestCase):
     def test_sources_two_declared_sources_get_one_status_finding_each(self):
         config = raven.build_config(
             {
-                "sources.superpowers": {"kind": "claude-plugin"},
-                "sources.other": {"kind": "claude-plugin"},
+                "sources": {
+                    "superpowers": {"kind": "claude-plugin"},
+                    "other": {"kind": "claude-plugin"},
+                }
             },
             exists=True,
         )
@@ -1852,7 +1854,9 @@ class DoctorCollisionTests(RavenTestCase):
         return path
 
     def _declared(self):
-        return raven.build_config({"sources.superpowers": {"kind": "claude-plugin"}}, exists=True)
+        return raven.build_config(
+            {"sources": {"superpowers": {"kind": "claude-plugin"}}}, exists=True
+        )
 
     def _collisions(self, config=None, registry=None):
         findings = sources_findings(

@@ -1,10 +1,10 @@
-"""Parse ``.raven/config.toml`` with a hand-rolled subset of TOML, and apply its gating rules.
+"""Read ``.raven/config.toml`` with `tomllib` and apply its gating rules.
 
-A real TOML library is deliberately not a dependency here: the config format is a
-small, stable subset (scalars, arrays, one level of section nesting), and parsing
-it directly keeps Raven's installer free of a third-party parsing dependency. A
-malformed file always raises `ConfigError` rather than silently degrading, so a
-typo in config never causes install/upgrade to fail open.
+Reading is the standard library's TOML parser, so the file means what TOML
+says it means. A malformed file raises `ConfigError` instead of silently
+degrading, so a typo in config never causes install/upgrade to fail open.
+Writing stays line-based (`replace_platform_line` and its neighbours): the
+starter config's comments are its documentation, and `tomllib` cannot write.
 """
 
 from __future__ import annotations
@@ -14,6 +14,7 @@ import functools
 import json
 import re
 import string
+import tomllib
 from pathlib import Path
 
 from .constants import (
@@ -33,9 +34,6 @@ from .models import RavenConfig, SourceSpec
 _ISSUE_TRACKER_SECTION_RE = re.compile(r"^\s*\[([^\]]+)\]")
 _PLATFORM_LINE_RE = re.compile(r"^\s*platform\s*=")
 
-# A scalar or list value parsed from the simplified TOML config.
-ConfigValue = bool | int | str | list["ConfigValue"]
-
 
 class ConfigError(Exception):
     """A present .raven/config.toml could not be read or parsed.
@@ -47,7 +45,10 @@ class ConfigError(Exception):
 
 
 def strip_comment(line: str) -> str:
-    """Strip a trailing ``#`` comment from a config line, respecting quoted strings."""
+    """Strip a trailing ``#`` comment from one line of TOML text, respecting quoted strings.
+
+    For callers that scan a config's text line by line instead of parsing it.
+    """
     in_double = False
     in_single = False
     escaped = False
@@ -75,161 +76,32 @@ def strip_comment(line: str) -> str:
     return "".join(result).strip()
 
 
-def _split_array(inner: str) -> list[str]:
-    """Split array content on commas, respecting single- and double-quoted strings."""
-    parts: list[str] = []
-    current: list[str] = []
-    in_double = False
-    in_single = False
-    escaped = False
-    for char in inner:
-        if escaped:
-            current.append(char)
-            escaped = False
-            continue
-        if char == "\\" and in_double:
-            current.append(char)
-            escaped = True
-            continue
-        if char == "'" and not in_double:
-            in_single = not in_single
-            current.append(char)
-            continue
-        if char == '"' and not in_single:
-            in_double = not in_double
-            current.append(char)
-            continue
-        if char == "," and not in_double and not in_single:
-            parts.append("".join(current))
-            current = []
-            continue
-        current.append(char)
-    if current or inner:
-        parts.append("".join(current))
-    return parts
-
-
-def _unquoted_contains(line: str, target: str) -> bool:
-    """Whether `target` appears in `line` outside single/double quotes."""
-    in_double = False
-    in_single = False
-    escaped = False
-    for char in line:
-        if escaped:
-            escaped = False
-            continue
-        if char == "\\" and in_double:
-            escaped = True
-            continue
-        if char == "'" and not in_double:
-            in_single = not in_single
-            continue
-        if char == '"' and not in_single:
-            in_double = not in_double
-            continue
-        if char == target and not in_double and not in_single:
-            return True
-    return False
-
-
-def parse_value(value: str) -> ConfigValue:
-    """Parse one TOML scalar or array literal; raises `ConfigError` on an unterminated one.
-
-    An integer-looking bare value that fails `int()` is returned as the raw
-    string rather than rejected -- this parser has no string-quoting requirement
-    to enforce beyond what real TOML has, and being lenient here keeps template
-    names and similar bare words working without users needing to quote them.
-    """
-    value = value.strip()
-    if value in {"true", "false"}:
-        return value == "true"
-    if value.startswith('"') and value.endswith('"') and len(value) >= 2:
-        return value[1:-1]
-    if value.startswith("'") and value.endswith("'") and len(value) >= 2:
-        return value[1:-1]
-    if value.startswith("[") and value.endswith("]"):
-        inner = value[1:-1].strip()
-        if not inner:
-            return []
-        return [
-            parse_value(part.strip().rstrip(","))
-            for part in _split_array(inner)
-            if part.strip().rstrip(",")
-        ]
-    # Detect unterminated strings and arrays: a value starting with a quote or
-    # bracket that did not match the terminated forms above is malformed.
-    if value.startswith(('"', "'")):
-        raise ConfigError(f"unterminated string: {value!r}")
-    if value.startswith("["):
-        raise ConfigError(f"unterminated array: {value!r}")
-    try:
-        return int(value)
-    except ValueError:
-        return value
-
-
 def parse_simple_toml(text: str) -> dict[str, object]:
-    """Parse the supported TOML subset into nested dicts; raises `ConfigError` on anything else.
+    """Parse config text as TOML; raises `ConfigError` naming the position of anything else.
 
-    A multi-line array (an unclosed ``[`` on a ``key =`` line) is joined across
-    lines before section/assignment parsing runs, since values are otherwise
-    parsed one physical line at a time. Any line that is neither a section
-    header nor a ``key = value`` assignment fails the whole parse rather than
-    being dropped, so a typo cannot silently produce an empty, valid-looking
-    config.
+    A dotted header such as ``[components.claude]`` is a table nested inside
+    ``components``, as TOML defines it.
     """
-    data: dict[str, object] = {}
-    section: str | None = None
-    lines: list[str] = []
-    pending = ""
-    for raw_line in text.splitlines():
-        line = strip_comment(raw_line)
-        if not line:
-            continue
-        if pending:
-            pending = f"{pending} {line}"
-            if _unquoted_contains(line, "]"):
-                lines.append(pending)
-                pending = ""
-            continue
-        if "=" in line and _unquoted_contains(line, "[") and not _unquoted_contains(line, "]"):
-            pending = line
-            continue
-        lines.append(line)
-    if pending:
-        lines.append(pending)
-
-    for line in lines:
-        if line.startswith("[") and line.endswith("]"):
-            section = line[1:-1].strip()
-            data.setdefault(section, {})
-            continue
-        if "=" not in line:
-            # Not a section header or a key = value assignment. Rather than
-            # silently dropping it (which lets a malformed file parse to an
-            # empty config and fail open), reject the whole file.
-            raise ConfigError(f"invalid line (expected a section or `key = value`): {line!r}")
-        key, value = [part.strip() for part in line.split("=", 1)]
-        target = data if section is None else data.setdefault(section, {})
-        if isinstance(target, dict):
-            target[key] = parse_value(value)
-    return data
+    try:
+        return tomllib.loads(text)
+    except tomllib.TOMLDecodeError as exc:
+        raise ConfigError(str(exc)) from exc
 
 
 def _merge_component_overrides(
-    raw: dict, section_key: str, defaults: dict[str, bool]
+    section: object, label: str, defaults: dict[str, bool]
 ) -> dict[str, bool]:
-    section = raw.get(section_key)
+    """`defaults` overlaid with the booleans `section` sets; `label` names it in an error."""
     if not isinstance(section, dict):
         return dict(defaults)
     for k, v in section.items():
         if k in defaults and not isinstance(v, bool):
-            raise ConfigError(f"[{section_key}].{k} must be true or false, got {v!r}")
+            raise ConfigError(f"[{label}].{k} must be true or false, got {v!r}")
     overrides = {k: v for k, v in section.items() if k in defaults and isinstance(v, bool)}
     return {**defaults, **overrides}
 
 
-_SOURCES_PREFIX = "sources."
+_SOURCES_TABLE = "sources"
 # The only `kind` a source may declare. A second entry belongs here only once
 # `doctor` can actually detect that kind of install -- an unrecognized value
 # fails the config rather than being carried as an inert string.
@@ -237,26 +109,25 @@ VALID_SOURCE_KINDS = ("claude-plugin",)
 
 
 def _build_sources(raw: dict) -> dict[str, SourceSpec]:
-    """Collect ``[sources.<name>]`` sections into name -> `SourceSpec`.
+    """Collect ``[sources.<name>]`` tables into name -> `SourceSpec`.
 
-    Reads the flat section names `parse_simple_toml` produces -- a dotted
-    header parses as the literal key ``"sources.superpowers"`` -- filtering on
-    the ``sources.`` prefix, the same pattern
-    `_merge_component_overrides` uses for ``components.claude``. A bare
-    ``[sources]`` section has no dot, fails the prefix filter, and declares
-    nothing; that is deliberate, not an oversight.
+    A bare ``[sources]`` header with nothing under it declares nothing. A
+    dotted name needs quoting, ``[sources."a.b"]``: unquoted, TOML reads it
+    as table ``b`` inside source ``a``, which then has no `kind` and fails.
 
     Unknown keys inside a section are ignored so a future field stays
     forward-compatible, but a bad `kind` or `required` fails the whole config:
     these gate what `doctor` reports about a dependency, and a typo must not
     silently downgrade the check.
     """
+    declared = raw.get(_SOURCES_TABLE)
+    if declared is None:
+        return {}
+    if not isinstance(declared, dict):
+        raise ConfigError(f"[{_SOURCES_TABLE}]: expected sections, got {declared!r}")
     sources: dict[str, SourceSpec] = {}
-    for section, value in raw.items():
-        if not isinstance(section, str) or not section.startswith(_SOURCES_PREFIX):
-            continue
-        # The suffix is taken whole: `[sources.a.b]` names the source `a.b`.
-        name = section[len(_SOURCES_PREFIX) :]
+    for name, value in declared.items():
+        section = f"{_SOURCES_TABLE}.{name}"
         if not name:
             raise ConfigError(f"[{section}]: source name is empty")
         if not isinstance(value, dict):
@@ -290,12 +161,12 @@ def build_config(raw: dict, *, exists: bool) -> RavenConfig:
     raw_platform = (
         raw_issue_tracker.get("platform") if isinstance(raw_issue_tracker, dict) else None
     )
-    # `parse_value` never produces a Python None, so an absent [issue_tracker]
-    # section or an absent `platform` key both surface here as None -- that
-    # unambiguously means "unset", never "explicitly none". A present value
-    # that isn't one of VALID_PLATFORMS (a typo, or a non-string like an int)
-    # must fail closed rather than silently collapsing to a default, since
-    # this value gates file deletion in `deactivated.py` (#173).
+    # TOML has no null, so an absent [issue_tracker] section or an absent
+    # `platform` key both surface here as None -- that unambiguously means
+    # "unset", never "explicitly none". A present value that isn't one of
+    # VALID_PLATFORMS (a typo, or a non-string like an int) must fail closed
+    # rather than silently collapsing to a default, since this value gates
+    # file deletion in `deactivated.py` (#173).
     if raw_platform is None:
         platform: str | None = None
     elif isinstance(raw_platform, str) and raw_platform in VALID_PLATFORMS:
@@ -321,18 +192,20 @@ def build_config(raw: dict, *, exists: bool) -> RavenConfig:
     raw_include_readme = raw.get("include_readme", False)
     if not isinstance(raw_include_readme, bool):
         raise ConfigError(f"include_readme must be true or false, got {raw_include_readme!r}")
+    raw_components = raw.get("components")
+    per_agent = raw_components if isinstance(raw_components, dict) else {}
     return RavenConfig(
         template=template if isinstance(template, str) else None,
         include_readme=raw_include_readme,
-        components=_merge_component_overrides(raw, "components", DEFAULT_COMPONENTS),
+        components=_merge_component_overrides(raw_components, "components", DEFAULT_COMPONENTS),
         claude_components=_merge_component_overrides(
-            raw, "components.claude", DEFAULT_CLAUDE_COMPONENTS
+            per_agent.get("claude"), "components.claude", DEFAULT_CLAUDE_COMPONENTS
         ),
         codex_components=_merge_component_overrides(
-            raw, "components.codex", DEFAULT_CODEX_COMPONENTS
+            per_agent.get("codex"), "components.codex", DEFAULT_CODEX_COMPONENTS
         ),
         gemini_components=_merge_component_overrides(
-            raw, "components.gemini", DEFAULT_GEMINI_COMPONENTS
+            per_agent.get("gemini"), "components.gemini", DEFAULT_GEMINI_COMPONENTS
         ),
         exclude_paths=exclude_paths,
         platform=platform,

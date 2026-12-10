@@ -201,7 +201,7 @@ class AcceptCommandTests(RavenTestCase):
         config_path = self.destination / ".raven" / "config.toml"
         config_text = config_path.read_text(encoding="utf-8")
         config_path.write_text(
-            config_text + '\n[exclude]\npaths = [".mcp.json"]\n', encoding="utf-8"
+            config_text.replace("\npaths = []\n", '\npaths = [".mcp.json"]\n'), encoding="utf-8"
         )
 
         output = io.StringIO()

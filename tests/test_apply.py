@@ -1471,11 +1471,13 @@ class McpAndCodexConfigRendererTests(RavenTestCase):
         self.assertEqual(render_codex_config_toml(self.template), run1)  # deterministic
 
         config = raven.parse_simple_toml(run1)
-        self.assertIn("mcp_servers.semgrep", config)
-        self.assertNotIn("mcp_servers.gitnexus", config)  # opt-in via `[mcp] optional`
+        servers = config["mcp_servers"]
+        assert isinstance(servers, dict)
+        self.assertIn("semgrep", servers)
+        self.assertNotIn("gitnexus", servers)  # opt-in via `[mcp] optional`
         # Unlike .mcp.json, Codex has no plugin alternative and always wants
         # the bridge, even for python (#271).
-        lsp = config["mcp_servers.lsp"]
+        lsp = servers["lsp"]
         assert isinstance(lsp, dict)
         self.assertEqual(lsp["command"], "mcp-language-server")
         self.assertIn("pyright-langserver", lsp["args"])
