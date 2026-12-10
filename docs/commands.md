@@ -128,7 +128,7 @@ for what "accept" records and when the file shows up again.
 Read-only health check of Raven's own installation in this repository: config,
 manifest, enabled components, the `AGENTS.md` root instruction file, declared
 external sources, and the local toolchain, including whether the Python that
-Raven's hooks run under is 3.11 or later.
+Raven's hooks run under is present and 3.11 or later.
 
 ```sh
 raven doctor          # human-readable report

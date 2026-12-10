@@ -2197,12 +2197,29 @@ class DoctorHookInterpreterTests(RavenTestCase):
         self.assertEqual([f.id for f in findings], ["doctor.python.python"])
         self.assertIn("Codex", findings[0].detail)
 
-    def test_a_missing_interpreter_or_unreadable_version_reports_nothing(self):
+    def test_an_unreadable_version_reports_nothing(self):
         self._install_markers(".raven/git-hooks/pre-commit", ".codex/hooks.json")
 
-        findings, _ = self._findings({"python": "Python 3.9.6\n"})
+        findings, _ = self._findings({"python3": "3 12\n", "python": "Python 3.9.6\n"})
 
         self.assertEqual(findings, [])
+
+    def test_a_missing_python_with_codex_hooks_installed_is_a_warning(self):
+        self._install_markers(".raven/git-hooks/pre-commit", ".codex/hooks.json")
+
+        findings, _ = self._findings({"python3": "3 12\n"})
+
+        self.assertEqual([f.id for f in findings], ["doctor.python.python.missing"])
+        self.assertEqual(findings[0].severity, Severity.WARN)
+        self.assertIn("cannot start", findings[0].title)
+
+    def test_a_missing_python3_is_left_to_its_launchers_fallback(self):
+        self._install_markers(".claude/hooks/raven-run-hook.sh")
+
+        findings, calls = self._findings({})
+
+        self.assertEqual(findings, [])
+        self.assertEqual(calls, ["python3"])
 
     def test_doctor_includes_the_interpreter_warning(self):
         (self.destination / ".raven").mkdir()
