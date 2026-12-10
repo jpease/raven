@@ -73,7 +73,14 @@ from .git_hooks import (
     is_raven_shim_text,
 )
 from .manifest import ManifestStatus, git_ref, validate_manifest
-from .models import RavenConfig, SourceSpec
+from .models import (
+    Classification,
+    DeactivatedClassification,
+    OrphanClassification,
+    RavenConfig,
+    SourceSpec,
+    TemplateEntry,
+)
 from .optional_mcp import CODE_INDEX_DIRS, gitnexus_block_in_agents_md, servers_configured_in
 from .orphans import classify_orphans
 from .render import optional_mcp_catalog
@@ -480,9 +487,9 @@ def _claude_finding(destination: Path) -> Finding:
     Raven installs CLAUDE.md as a plain one-line file containing the Claude
     Code import directive ``@AGENTS.md``, not a symlink -- a symlink breaks on
     a Windows checkout without symlink support, materializing as a regular
-    file whose entire content is the literal target path string. A leftover
-    symlink (from a pre-#253 install) is therefore itself a WARN, alongside a
-    real file whose content doesn't carry the import line.
+    file whose entire content is the literal target path string. A symlink
+    left from an older install is therefore itself a WARN, alongside a real
+    file whose content doesn't carry the import line.
     """
     claude = destination / CLAUDE_PATH
     if not _any_exists(claude):
@@ -537,11 +544,11 @@ def _claude_finding(destination: Path) -> Finding:
 def _collapse_skill_twins(paths: list[str]) -> list[str]:
     """Drop each `SKILLS_COMPAT_PATH` entry whose `SKILLS_SOURCE_PATH` twin is also listed.
 
-    Since #274 a destination receives every skill twice -- once under
-    `SKILLS_SOURCE_PATH`, once as the per-file `SKILLS_COMPAT_PATH` copy Claude
-    Code reads -- and the two are classified independently, so one logical
-    skill in one state produced two entries in every skills finding, doubling
-    both the listing and the count.
+    A destination receives every skill twice -- once under `SKILLS_SOURCE_PATH`,
+    once as the per-file `SKILLS_COMPAT_PATH` copy Claude Code reads -- and the
+    two are classified independently. Without this, one logical skill in one
+    state would appear twice in every skills finding, doubling both the listing
+    and the count.
 
     Presentation only: classification is untouched, and install, upgrade and
     removal all still act on both copies. A compat path whose source twin is
@@ -560,10 +567,10 @@ def _collapse_skill_twins(paths: list[str]) -> list[str]:
 
 # `SKILLS_COMPAT_PATH` is the one orphan the orphan findings' "the template no
 # longer ships this" claim is wrong about: the template still ships the
-# symlink, but since #274 `entries_for_destination` expands it into a per-file
-# copy of every skill, so no destination receives the link itself and a
-# pre-#274 install is left holding one. It is orphaned because Raven stopped
-# *installing* it, not because it stopped existing upstream.
+# symlink, but `entries_for_destination` expands it into a per-file copy of
+# every skill, so no destination receives the link itself. A destination
+# holding the link has it from an older install. It is orphaned because Raven
+# does not *install* it; upstream still has it.
 _SKILLS_COMPAT_ORPHAN_NOTE = (
     f"{SKILLS_COMPAT_PATH} is still shipped by the template, but since #274 it is "
     "installed as a per-file copy of every skill rather than a symlink, so `raven "
@@ -583,55 +590,48 @@ def _orphan_claim(paths: list[str]) -> str:
 
 
 def _orphan_detail(paths: list[str]) -> str:
-    """The orphan path list, plus the #274 note when the compat path is among them."""
+    """The orphan path list, plus the compat-path note when that path is among them."""
     listing = ", ".join(paths)
     if SKILLS_COMPAT_PATH in paths:
         return f"{listing} -- {_SKILLS_COMPAT_ORPHAN_NOTE}"
     return listing
 
 
-def drift_findings(destination: Path) -> list[Finding]:
-    """Classify installed files against the current template and report anything not identical."""
-    config = load_config(destination)
-    if config.template is None:
-        return [
-            Finding(
-                id="doctor.drift.template",
-                severity=Severity.WARN,
-                category=_DRIFT,
-                title="No template configured",
-                detail="config has no template; drift cannot be evaluated",
-                fix="set `template` in .raven/config.toml",
-            )
-        ]
+def _drift_template_finding(template: str | None) -> Finding:
+    """Report a missing or unsupported `template`, either of which blocks drift evaluation."""
+    if template is None:
+        return Finding(
+            id="doctor.drift.template",
+            severity=Severity.WARN,
+            category=_DRIFT,
+            title="No template configured",
+            detail="config has no template; drift cannot be evaluated",
+            fix="set `template` in .raven/config.toml",
+        )
+    return Finding(
+        id="doctor.drift.template",
+        severity=Severity.ERROR,
+        category=_DRIFT,
+        title="Unsupported template; drift cannot be evaluated",
+        detail=f"template {template!r} is not a supported Raven template",
+        fix="set a supported `template` in .raven/config.toml",
+    )
 
-    if not is_known_template(config.template):
-        return [
-            Finding(
-                id="doctor.drift.template",
-                severity=Severity.ERROR,
-                category=_DRIFT,
-                title="Unsupported template; drift cannot be evaluated",
-                detail=f"template {config.template!r} is not a supported Raven template",
-                fix="set a supported `template` in .raven/config.toml",
-            )
-        ]
 
-    findings: list[Finding] = []
-    template = REPO_ROOT / config.template
-    # Validate the manifest once and reuse it: this avoids the stderr warnings
-    # load_manifest emits (which would otherwise fire twice, once here and once
-    # inside classify) and lets an unusable manifest block a "no drift" claim.
-    manifest_status = validate_manifest(destination)
-    manifest = manifest_status.manifest
+def _drift_entries(
+    template: Path, destination: Path, config: RavenConfig, manifest: dict
+) -> dict[str, TemplateEntry]:
+    """The template entries drift is evaluated against, including tracked starter configs.
+
+    `entries_for_destination` drops a starter tool config the moment the
+    destination has one, so install/upgrade never overwrite a project's own
+    file. That drop is keyed on filesystem existence alone, which after a
+    normal install is always true -- Raven's own copy is sitting right there.
+    Re-add any such path the manifest already tracks (installed by Raven, or
+    later `raven accept`ed), so classify keeps evaluating drift on it instead
+    of silently dropping it from every future doctor run (#239).
+    """
     entries = entries_for_destination(template, set(DEFAULT_EXCLUDES), config, destination)
-    # entries_for_destination drops a starter tool config the moment the
-    # destination has one, so install/upgrade never overwrite a project's own
-    # file. That drop is keyed on filesystem existence alone, which after a
-    # normal install is always true -- Raven's own copy is sitting right
-    # there. Re-add any such path the manifest already tracks (installed by
-    # Raven, or later `raven accept`ed), so classify keeps evaluating drift on
-    # it instead of silently dropping it from every future doctor run (#239).
     manifest_files = manifest.get("files", {})
     tracked_starter_configs = STARTER_TOOL_CONFIG_PATHS & manifest_files.keys() - entries.keys()
     if tracked_starter_configs:
@@ -642,72 +642,93 @@ def drift_findings(destination: Path) -> list[Finding]:
         for relative in tracked_starter_configs:
             if relative in all_entries:
                 entries[relative] = all_entries[relative]
-    classification = classify(
-        template, destination, set(DEFAULT_EXCLUDES), config, manifest=manifest, entries=entries
+    return entries
+
+
+@dataclass(frozen=True)
+class _DriftBuckets:
+    """Classified paths each drift finding lists, twin-collapsed and without pending merges."""
+
+    missing: list[str]
+    modified: list[str]
+    local_only: list[str]
+    needs_adoption: list[str]
+
+
+def _drift_buckets(classification: Classification, pending: list[str]) -> _DriftBuckets:
+    """Split `classification` into the disjoint path lists the drift findings report.
+
+    Every list goes through `_collapse_skill_twins`: reporting only, never
+    classification.
+    """
+    return _DriftBuckets(
+        # Template entries absent from the destination -- individually deleted
+        # (or never installed) managed files. They are drift the user must
+        # restore, and their presence forbids the "no drift detected" OK finding.
+        missing=_collapse_skill_twins(sorted(set(classification.will_copy) - set(pending))),
+        # Files with a pending guided merge are, by construction, also
+        # classified as needs_merge. Subtracting them keeps each finding
+        # disjoint: "locally modified" reports only drift that has no merge
+        # artifact yet, while "pending guided merge" owns the rest. Reporting
+        # both sets in full double-counts the same files and offers
+        # contradictory fixes for them.
+        modified=_collapse_skill_twins(
+            sorted(
+                (set(classification.needs_merge) | set(classification.unknown_existing))
+                - set(pending)
+            )
+        ),
+        # Files the user changed locally where the template is unchanged from
+        # the baseline: nothing upstream to merge, so these are informational,
+        # not drift that needs action (e.g. an editor reformatting a file).
+        local_only=_collapse_skill_twins(sorted(set(classification.local_only) - set(pending))),
+        # Files needing adoption consent (#200, #273 -- the
+        # `constants.ADOPTABLE_CONFIG_PATHS` set) never get a pending
+        # guided-merge artifact, so the `- set(pending)` subtraction is
+        # harmless and kept for symmetry with the other buckets.
+        needs_adoption=_collapse_skill_twins(
+            sorted(set(classification.needs_adoption) - set(pending))
+        ),
     )
-    orphans = classify_orphans(template, destination, manifest)
-    deactivated = classify_deactivated(template, destination, manifest, config)
-    pending = pending_merge_paths(destination)
-    # Template entries absent from the destination -- individually deleted (or
-    # never installed) managed files. They are drift the user must restore, and
-    # their presence forbids the "no drift detected" OK finding below.
-    # Every list a finding below lists or counts goes through
-    # `_collapse_skill_twins` first: reporting only, never classification.
-    missing = _collapse_skill_twins(sorted(set(classification.will_copy) - set(pending)))
-    # Files with a pending guided merge are, by construction, also classified as
-    # needs_merge. Subtract them so each finding is disjoint: "locally modified"
-    # reports only drift that has no merge artifact yet, while "pending guided
-    # merge" owns the rest. Reporting both sets in full double-counts the same
-    # files and offers contradictory fixes for them.
-    modified = _collapse_skill_twins(
-        sorted(
-            (set(classification.needs_merge) | set(classification.unknown_existing)) - set(pending)
-        )
-    )
-    # Files the user changed locally where the template is unchanged from the
-    # baseline: nothing upstream to merge, so these are informational, not drift
-    # that needs action (e.g. an editor reformatting an installed file).
-    local_only = _collapse_skill_twins(sorted(set(classification.local_only) - set(pending)))
-    # Files needing adoption consent (#200, #273 -- the
-    # `constants.ADOPTABLE_CONFIG_PATHS` set) never get a pending guided-merge
-    # artifact, so no `- set(pending)` subtraction is needed here, but it is
-    # harmless and kept for symmetry with the other buckets above.
-    needs_adoption = _collapse_skill_twins(
-        sorted(set(classification.needs_adoption) - set(pending))
-    )
-    if missing:
+
+
+def _missing_and_modified_findings(
+    buckets: _DriftBuckets, pending: list[str], others_clean: bool
+) -> list[Finding]:
+    """Report missing and locally modified Raven files, or the OK "no drift" finding.
+
+    The OK finding needs every other drift source empty; `others_clean` covers
+    the manifest, orphan and deactivated sources this function does not see.
+    """
+    findings: list[Finding] = []
+    if buckets.missing:
         findings.append(
             Finding(
                 id="doctor.drift.missing",
                 severity=Severity.WARN,
                 category=_DRIFT,
-                title=f"{len(missing)} expected Raven file(s) missing",
-                detail=", ".join(missing),
+                title=f"{len(buckets.missing)} expected Raven file(s) missing",
+                detail=", ".join(buckets.missing),
                 fix="run `raven upgrade` to restore missing files",
             )
         )
-
-    if modified:
+    if buckets.modified:
         findings.append(
             Finding(
                 id="doctor.drift.modified",
                 severity=Severity.WARN,
                 category=_DRIFT,
-                title=f"{len(modified)} Raven-owned file(s) locally modified",
-                detail=", ".join(modified),
+                title=f"{len(buckets.modified)} Raven-owned file(s) locally modified",
+                detail=", ".join(buckets.modified),
                 fix="review and `raven upgrade` or `raven accept`",
             )
         )
     elif (
         not pending
-        and not local_only
-        and not missing
-        and not needs_adoption
-        and manifest_status.usable
-        and not orphans.will_remove
-        and not orphans.orphan_modified
-        and not deactivated.removable
-        and not deactivated.preserved
+        and not buckets.local_only
+        and not buckets.missing
+        and not buckets.needs_adoption
+        and others_clean
     ):
         findings.append(
             Finding(
@@ -718,35 +739,38 @@ def drift_findings(destination: Path) -> list[Finding]:
                 detail="installed Raven files match their templates",
             )
         )
+    return findings
 
-    if needs_adoption:
-        adopt_flags = " ".join(f"--adopt {path}" for path in needs_adoption)
+
+def _adoption_local_pending_findings(buckets: _DriftBuckets, pending: list[str]) -> list[Finding]:
+    """Report files needing adoption consent, local customizations, and pending guided merges."""
+    findings: list[Finding] = []
+    if buckets.needs_adoption:
+        adopt_flags = " ".join(f"--adopt {path}" for path in buckets.needs_adoption)
         findings.append(
             Finding(
                 id="doctor.drift.needs_adoption",
                 severity=Severity.WARN,
                 category=_DRIFT,
-                title=f"{len(needs_adoption)} file(s) need consent to become Raven-managed",
-                detail=", ".join(needs_adoption),
+                title=f"{len(buckets.needs_adoption)} file(s) need consent to become Raven-managed",
+                detail=", ".join(buckets.needs_adoption),
                 fix=(
                     f"run `raven upgrade {adopt_flags}` (or accept the interactive "
                     "prompt) to let Raven manage them"
                 ),
             )
         )
-
-    if local_only:
+    if buckets.local_only:
         findings.append(
             Finding(
                 id="doctor.drift.local",
                 severity=Severity.INFO,
                 category=_DRIFT,
-                title=f"{len(local_only)} Raven-owned file(s) customized locally",
-                detail=", ".join(local_only),
+                title=f"{len(buckets.local_only)} Raven-owned file(s) customized locally",
+                detail=", ".join(buckets.local_only),
                 fix="no action needed; the template is unchanged, so Raven leaves these as-is",
             )
         )
-
     if pending:
         findings.append(
             Finding(
@@ -758,7 +782,11 @@ def drift_findings(destination: Path) -> list[Finding]:
                 fix="resolve and run `raven accept`",
             )
         )
+    return findings
 
+
+def _version_findings(manifest: dict) -> list[Finding]:
+    """WARN when the manifest's recorded Raven version differs from the running checkout's."""
     installed_version = manifest.get("ravenVersion")
     current = git_ref()
     if (
@@ -767,7 +795,7 @@ def drift_findings(destination: Path) -> list[Finding]:
         and current != "unknown"
         and installed_version != current
     ):
-        findings.append(
+        return [
             Finding(
                 id="doctor.drift.version",
                 severity=Severity.WARN,
@@ -776,8 +804,13 @@ def drift_findings(destination: Path) -> list[Finding]:
                 detail=f"installed {installed_version}, current {current}",
                 fix="run `raven upgrade --dry-run` to preview updates",
             )
-        )
+        ]
+    return []
 
+
+def _orphan_findings(orphans: OrphanClassification) -> list[Finding]:
+    """Report manifest-tracked files the template no longer installs, removable or modified."""
+    findings: list[Finding] = []
     if orphans.will_remove:
         findings.append(
             Finding(
@@ -806,7 +839,19 @@ def drift_findings(destination: Path) -> list[Finding]:
                 ),
             )
         )
+    return findings
 
+
+def _deactivated_findings(deactivated: DeactivatedClassification) -> list[Finding]:
+    """Report skills the config deselected: removable, modified, stale-baseline, or accepted.
+
+    `deactivated.preserved` folds three dispositions together -- a genuine
+    local edit, a stale-but-pristine baseline, and an accepted customization
+    (#179). `doctor.deactivated.preserved` covers only the genuinely modified
+    subset; stale and customized get their own ids and wording so neither is
+    accused of "you modified it".
+    """
+    findings: list[Finding] = []
     deactivated_removable = _collapse_skill_twins(deactivated.removable)
     if deactivated_removable:
         findings.append(
@@ -819,14 +864,6 @@ def drift_findings(destination: Path) -> list[Finding]:
                 fix="run `raven upgrade` to remove them",
             )
         )
-    # #179: `deactivated.preserved` folds three distinct dispositions
-    # together -- a genuine local edit, a stale-but-pristine baseline, and an
-    # accepted customization. `doctor.deactivated.preserved` keeps its id and
-    # WARN severity, but its id now covers only the genuinely-modified
-    # subset (a strict narrowing, not a behavior change for anything already
-    # watching this id against a real local edit). Stale and customized get
-    # their own, new ids and wording so neither is ever accused of "you
-    # modified it".
     deactivated_modified = _collapse_skill_twins(
         sorted(set(deactivated.preserved) - set(deactivated.stale) - set(deactivated.customized))
     )
@@ -879,6 +916,42 @@ def drift_findings(destination: Path) -> list[Finding]:
     return findings
 
 
+def drift_findings(destination: Path) -> list[Finding]:
+    """Classify installed files against the current template and report anything not identical."""
+    config = load_config(destination)
+    if config.template is None or not is_known_template(config.template):
+        return [_drift_template_finding(config.template)]
+
+    template = REPO_ROOT / config.template
+    # Validate the manifest once and reuse it: this avoids the stderr warnings
+    # load_manifest emits (which would otherwise fire twice, once here and once
+    # inside classify) and lets an unusable manifest block a "no drift" claim.
+    manifest_status = validate_manifest(destination)
+    manifest = manifest_status.manifest
+    entries = _drift_entries(template, destination, config, manifest)
+    classification = classify(
+        template, destination, set(DEFAULT_EXCLUDES), config, manifest=manifest, entries=entries
+    )
+    orphans = classify_orphans(template, destination, manifest)
+    deactivated = classify_deactivated(template, destination, manifest, config)
+    pending = pending_merge_paths(destination)
+    buckets = _drift_buckets(classification, pending)
+    others_clean = (
+        manifest_status.usable
+        and not orphans.will_remove
+        and not orphans.orphan_modified
+        and not deactivated.removable
+        and not deactivated.preserved
+    )
+    return [
+        *_missing_and_modified_findings(buckets, pending, others_clean),
+        *_adoption_local_pending_findings(buckets, pending),
+        *_version_findings(manifest),
+        *_orphan_findings(orphans),
+        *_deactivated_findings(deactivated),
+    ]
+
+
 _TOOLCHAIN = "Toolchain"
 
 
@@ -887,10 +960,10 @@ def _tool_check_script(destination: Path) -> Path:
 
     `components.claude.scripts` and `components.codex.scripts` toggle
     independently, so a destination can carry `.claude/scripts/`,
-    `.codex/scripts/`, or both. Hardcoding the Claude path made `raven doctor`
-    on a Codex-only install collapse its whole toolchain section into an
-    unavailable-script warning whose fix (`raven install`) could not help,
-    since the prober was installed -- just under the other adapter.
+    `.codex/scripts/`, or both. Checking only the Claude path would collapse
+    the whole toolchain section of a Codex-only install into an
+    unavailable-script warning whose fix (`raven install`) cannot help, since
+    the prober is installed -- just under the other adapter.
 
     Prefer the Claude copy when both exist; the two are byte-identical (see
     `.claude/docs/raven-agent-compatibility.md`). Fall back to it when neither
@@ -1261,13 +1334,13 @@ def _inert_vendored_hook_findings(
 ) -> list[Finding]:
     """Name the vendored hooks a hook manager has made inert, rather than saying nothing.
 
-    Deferring to a hook manager is supported, so this is not a failure. But the
-    report used to go completely silent about hooks, which hid two real states
-    observed downstream: a leftover `.git/hooks/<name>` symlink into
-    `.raven/git-hooks/` that no longer runs (git reads only the manager's
-    directory), and the fact that a `raven upgrade` fixing a bug in a vendored
-    hook lands with no effect because nothing invokes it. Both read as "fine"
-    when the category prints nothing at all.
+    Deferring to a hook manager is supported, so this is not a failure. But
+    saying nothing about hooks would hide two real states observed downstream:
+    a leftover `.git/hooks/<name>` symlink into `.raven/git-hooks/` that no
+    longer runs (git reads only the manager's directory), and the fact that a
+    `raven upgrade` fixing a bug in a vendored hook lands with no effect
+    because nothing invokes it. Both read as "fine" when the category prints
+    nothing at all.
 
     A leftover symlink is reported at WARN because it actively misleads -- it is
     the first thing anyone inspecting "the commit-msg hook" finds, and it can

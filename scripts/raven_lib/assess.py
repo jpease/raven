@@ -377,86 +377,102 @@ def wiring_findings(destination: Path) -> list[Finding]:
     """Check that pre-commit/pre-push hooks invoke the template's canonical gate recipes."""
     config = load_config(destination)
     spec = gate_spec_for(config.template) if config.template else None
-    findings: list[Finding] = []
     if spec is None:
-        # `gate_spec_for(name) is None` means only "this template ships no
-        # GATE_DATA entry", not "this is not a real template" -- `dotfiles` is a
-        # genuine template that legitimately has no gate recipes or tools. So the
-        # template name is judged against the actual roster, not the gate table
-        # (issue #191; the same conflation #187 fixed in `doctor`). Three distinct
-        # states, no gate wiring to check in any of them:
-        if config.template is None:
-            return [
-                Finding(
-                    id="assess.wiring.template",
-                    severity=Severity.WARN,
-                    category=_WIRING,
-                    title="No template configured",
-                    detail="config has no template; gate expectations are unknown",
-                    fix="set a supported `template` in .raven/config.toml",
-                )
-            ]
-        if not is_known_template(config.template):
-            return [
-                Finding(
-                    id="assess.wiring.template",
-                    severity=Severity.ERROR,
-                    category=_WIRING,
-                    title="Unsupported template configured",
-                    detail=f"template {config.template!r} is not a supported Raven template",
-                    fix="set a supported `template` in .raven/config.toml",
-                )
-            ]
+        return _template_findings(config.template)
+
+    text, justfile_finding = _read_justfile(destination)
+    findings = [justfile_finding]
+    findings.extend(_recipe_findings(text or "", spec))
+    if text is not None:
+        findings.extend(_failable_findings(text, spec))
+        findings.extend(_check_reach_findings(text, spec, config.template))
+    findings.extend(_config_signal_findings(destination, spec))
+    findings.extend(_hook_wiring_findings(destination))
+    findings.extend(_gate_config_findings(destination, spec))
+    findings.extend(_project_source_findings(destination, spec))
+    return findings
+
+
+def _template_findings(template: str | None) -> list[Finding]:
+    """Report a template with no gate spec: unset, unknown, or one that ships no gates.
+
+    No gate data does not mean the template is unreal: `dotfiles` is a genuine
+    template with no gate recipes or tools. So the name is judged against the
+    template roster, not the gate table. None of the three states has gate
+    wiring to check.
+    """
+    if template is None:
         return [
             Finding(
                 id="assess.wiring.template",
-                severity=Severity.INFO,
-                category=_WIRING,
-                title="Template ships no quality gates",
-                detail=f"template {config.template!r} defines no gate recipes or tools to check",
-                fix=None,
-            )
-        ]
-
-    justfile = destination / "justfile"
-    text = ""
-    justfile_read = False
-    if not justfile.is_file():
-        findings.append(
-            Finding(
-                id="assess.wiring.justfile",
                 severity=Severity.WARN,
                 category=_WIRING,
-                title="No justfile",
-                detail="Raven's quality gates are defined in a justfile",
-                fix="run `raven install` / `raven upgrade` to add the template justfile",
+                title="No template configured",
+                detail="config has no template; gate expectations are unknown",
+                fix="set a supported `template` in .raven/config.toml",
             )
+        ]
+    if not is_known_template(template):
+        return [
+            Finding(
+                id="assess.wiring.template",
+                severity=Severity.ERROR,
+                category=_WIRING,
+                title="Unsupported template configured",
+                detail=f"template {template!r} is not a supported Raven template",
+                fix="set a supported `template` in .raven/config.toml",
+            )
+        ]
+    return [
+        Finding(
+            id="assess.wiring.template",
+            severity=Severity.INFO,
+            category=_WIRING,
+            title="Template ships no quality gates",
+            detail=f"template {template!r} defines no gate recipes or tools to check",
+            fix=None,
         )
-    else:
-        try:
-            text = justfile.read_text(encoding="utf-8")
-            justfile_read = True
-            findings.append(
-                Finding(
-                    id="assess.wiring.justfile",
-                    severity=Severity.OK,
-                    category=_WIRING,
-                    title="justfile present",
-                    detail="quality-gate recipes can be defined here",
-                )
-            )
-        except (OSError, UnicodeDecodeError) as exc:
-            findings.append(
-                Finding(
-                    id="assess.wiring.justfile",
-                    severity=Severity.ERROR,
-                    category=_WIRING,
-                    title="justfile unreadable",
-                    detail=f"{justfile}: {exc}",
-                    fix="fix or restore the justfile",
-                )
-            )
+    ]
 
+
+def _read_justfile(destination: Path) -> tuple[str | None, Finding]:
+    """Read the justfile and report whether it is present and readable.
+
+    The text is None when the justfile is missing or unreadable.
+    """
+    justfile = destination / "justfile"
+    if not justfile.is_file():
+        return None, Finding(
+            id="assess.wiring.justfile",
+            severity=Severity.WARN,
+            category=_WIRING,
+            title="No justfile",
+            detail="Raven's quality gates are defined in a justfile",
+            fix="run `raven install` / `raven upgrade` to add the template justfile",
+        )
+    try:
+        text = justfile.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        return None, Finding(
+            id="assess.wiring.justfile",
+            severity=Severity.ERROR,
+            category=_WIRING,
+            title="justfile unreadable",
+            detail=f"{justfile}: {exc}",
+            fix="fix or restore the justfile",
+        )
+    return text, Finding(
+        id="assess.wiring.justfile",
+        severity=Severity.OK,
+        category=_WIRING,
+        title="justfile present",
+        detail="quality-gate recipes can be defined here",
+    )
+
+
+def _recipe_findings(text: str, spec: GateSpec) -> list[Finding]:
+    """Report whether each of the template's gate recipes is defined in the justfile."""
+    findings: list[Finding] = []
     for recipe in spec.recipes:
         present = recipe_present(text, recipe)
         findings.append(
@@ -469,37 +485,45 @@ def wiring_findings(destination: Path) -> list[Finding]:
                 fix=None if present else f"add a `{recipe}:` recipe to the justfile",
             )
         )
+    return findings
 
-    # A recipe that runs the tool but throws away its exit status is a third
-    # way a gate stops being a constraint, and the only one no run can reveal:
-    # the tool prints its findings and the recipe exits 0 regardless. Graded
-    # over the template's declared gate recipes only, which is what keeps the
-    # report-only `audit` recipe every template ships -- it ends in `exit 0`
-    # deliberately -- out of this check.
-    if justfile_read:
-        for recipe in spec.recipes:
-            body = _recipe_body(text, recipe)
-            reason = _unfailable_reason(body) if body is not None else None
-            if reason is None:
-                continue
-            findings.append(
-                Finding(
-                    id=f"assess.wiring.failable.{recipe}",
-                    severity=Severity.WARN,
-                    category=_WIRING,
-                    title=f"gate recipe '{recipe}' cannot fail",
-                    detail=f"`{recipe}` discards its exit status via {reason}",
-                    fix=f"remove {reason} from the `{recipe}:` recipe",
-                )
+
+def _failable_findings(text: str, spec: GateSpec) -> list[Finding]:
+    """Report each gate recipe that runs its tool but discards the exit status.
+
+    No run can reveal this: the tool prints its findings and the recipe exits 0
+    regardless. Only the template's declared gate recipes are graded, which
+    keeps the report-only `audit` recipe (it ends in `exit 0` deliberately) out.
+    """
+    findings: list[Finding] = []
+    for recipe in spec.recipes:
+        body = _recipe_body(text, recipe)
+        reason = _unfailable_reason(body) if body is not None else None
+        if reason is None:
+            continue
+        findings.append(
+            Finding(
+                id=f"assess.wiring.failable.{recipe}",
+                severity=Severity.WARN,
+                category=_WIRING,
+                title=f"gate recipe '{recipe}' cannot fail",
+                detail=f"`{recipe}` discards its exit status via {reason}",
+                fix=f"remove {reason} from the `{recipe}:` recipe",
             )
+        )
+    return findings
 
-    # A declared gate recipe is not yet a gate. Both hooks run `just check`, so
-    # a recipe `check` never reaches is one no commit and no push can fail on --
-    # the state a suite is in when every recipe above grades OK and nothing
-    # enforces any of them.
+
+def _check_reach_findings(text: str, spec: GateSpec, template: str | None) -> list[Finding]:
+    """Report declared gate recipes that `just check` never reaches.
+
+    Both hooks run `just check`, so a recipe `check` never reaches is one no
+    commit and no push can fail on, even when every recipe grades OK.
+    """
+    findings: list[Finding] = []
     declared = [recipe for recipe in spec.recipes if recipe_present(text, recipe)]
-    reachable = _recipes_reachable_from(text, "check") if justfile_read else set()
-    if justfile_read and reachable is None:
+    reachable = _recipes_reachable_from(text, "check")
+    if reachable is None:
         findings.append(
             Finding(
                 id="assess.wiring.check",
@@ -510,7 +534,8 @@ def wiring_findings(destination: Path) -> list[Finding]:
                 fix="add a `check:` recipe depending on the gate recipes",
             )
         )
-    elif justfile_read and declared and reachable is not None:
+        return findings
+    if declared:
         ungated = [recipe for recipe in declared if recipe not in reachable]
         findings.append(
             Finding(
@@ -535,24 +560,23 @@ def wiring_findings(destination: Path) -> list[Finding]:
     # swift template keeps an Xcode UI suite off every push). Report it anyway:
     # a repo whose tests cannot fail a push should know that from the report
     # rather than from the first regression that ships.
-    if (
-        justfile_read
-        and "test" not in spec.recipes
-        and recipe_present(text, "test")
-        and reachable is not None
-        and "test" not in reachable
-    ):
+    if "test" not in spec.recipes and recipe_present(text, "test") and "test" not in reachable:
         findings.append(
             Finding(
                 id="assess.wiring.check.test",
                 severity=Severity.INFO,
                 category=_WIRING,
                 title="`test` is defined but the push gate never runs it",
-                detail=f"template {config.template!r} keeps `test` out of `check` by design",
+                detail=f"template {template!r} keeps `test` out of `check` by design",
                 fix=None,
             )
         )
+    return findings
 
+
+def _config_signal_findings(destination: Path, spec: GateSpec) -> list[Finding]:
+    """Report whether each gate tool config file exists and holds its expected setting."""
+    findings: list[Finding] = []
     for file, substring in spec.config_signals:
         target = destination / file
         read_error: str | None = None
@@ -587,7 +611,11 @@ def wiring_findings(destination: Path) -> list[Finding]:
                     fix=None if ok else f"configure the gate tools in {file}",
                 )
             )
+    return findings
 
+
+def _hook_wiring_findings(destination: Path) -> list[Finding]:
+    """Report whether the pre-commit and pre-push hooks run the expected gate recipes."""
     # Inspect Git's effective hooks directory (honoring core.hooksPath and linked
     # worktrees) -- the same path the installer writes to -- not a hard-coded
     # .git/hooks, so a custom hooks path is not misreported as uninstalled.
@@ -601,13 +629,10 @@ def wiring_findings(destination: Path) -> list[Finding]:
         ("pre-commit", "just check-fast", ("check-fast", "check")),
         ("pre-push", "just check", ("check",)),
     )
-    for name, expected, accept in hook_specs:
-        hook_path = resolve_manager_hook(hooks_dir, name)
-        findings.append(_hook_finding(destination, hook_path, name, expected, accept))
-
-    findings.extend(_gate_config_findings(destination, spec))
-    findings.extend(_project_source_findings(destination, spec))
-    return findings
+    return [
+        _hook_finding(destination, resolve_manager_hook(hooks_dir, name), name, expected, accept)
+        for name, expected, accept in hook_specs
+    ]
 
 
 #: Trees Raven installs into. A gate that only sees these is checking Raven's

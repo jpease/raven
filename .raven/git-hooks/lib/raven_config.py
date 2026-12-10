@@ -1,67 +1,40 @@
 #!/usr/bin/env python3
 r"""Shared, minimal ``.raven/config.toml`` text parsing for Raven's shipped scripts.
 
-This is deliberately a second, smaller reader alongside the installer's
-``scripts/raven_lib/config.py``, which parses the same file with ``tomllib``
-and rejects anything that is not valid TOML. The installer's reader is not
-available to the scripts this module serves: they run *inside a destination
-repository*, shipped as standalone files with no ``raven_lib`` package
-alongside them. They also cannot use ``tomllib`` themselves, because a hook
-still runs on an interpreter older than the one that added it. Six of those
-shipped scripts had each grown their own hand-rolled ``.raven/config.toml``
-reader to cope, and two of the six had a real bug (a naive
-``line.split("#", 1)[0]`` or single-quote-blind comment strip that corrupts a
-quoted value containing ``#`` or ``'``). This module gives all of them one
-correct implementation to call.
+A second, smaller reader beside the installer's ``scripts/raven_lib/config.py``,
+which parses the same file with ``tomllib`` and rejects invalid TOML. Shipped
+scripts run inside a destination repository as standalone files, so they cannot
+import ``raven_lib``. They cannot use ``tomllib`` either, because hooks run on
+interpreters older than the one that added it.
 
-The correctness bar is comment stripping that understands single- and
-double-quoted strings, including an escaped ``\\"`` inside a double-quoted
-one. What this module leaves out is the rest of TOML: arrays, nested tables,
-typed values, and errors on invalid input. None of its callers need more
-than a raw string per key, and a hook that raised on a config the installer
-would reject could block a commit over a problem the installer already
-reports.
+Comment stripping understands single- and double-quoted strings, including an
+escaped ``\\"`` inside a double-quoted one, so a quoted value containing ``#``
+or ``'`` survives. The rest of TOML (arrays, nested tables, typed values, errors
+on invalid input) is left out: callers need a raw string per key, and a hook
+that raised on a config the installer would reject could block a commit over a
+problem the installer already reports.
 
-Two entry points, layered so each caller can build its own failure handling on
-top:
+Two entry points:
 
 ``parse_config_text(text)`` -- a pure function from raw config text to
-``{section_name: {key: raw_value_string}}``, with pre-``[section]`` keys
-under ``""``. Values are returned exactly as written, still quoted if they
-were quoted -- this layer does no type coercion, since every caller wants a
-different one (a boolean flag, a bare template name, a set of TOML table
-headers). It never raises: an unrecognized line (neither a ``[section]``
-header nor a ``key = value`` assignment) is skipped rather than rejected,
-matching how every one of the six callers already treats a line it doesn't
-understand, and keeping this parser usable against files this module does not
-fully understand -- ``.codex/config.toml`` in particular, which can contain
-constructs (multi-line arrays, nested nested tables) beyond this subset.
+``{section_name: {key: raw_value_string}}``, with pre-``[section]`` keys under
+``""``. Values come back exactly as written, still quoted if they were quoted;
+each caller does its own coercion. It never raises: a line that is neither a
+``[section]`` header nor a ``key = value`` assignment is skipped, so the parser
+stays usable on files with constructs beyond this subset, such as
+``.codex/config.toml``.
 
 ``read_config(path)`` -- the file-reading wrapper. A missing file returns
-``None``, not an exception: every current caller treats "no config" as
-"nothing to read," never a hard error. A file that exists but cannot be read
-(permissions, a bad encoding) raises `RavenConfigError`, so a caller that
-wants to fail closed can let that propagate, and a caller that wants to fail
-open (every current one) can catch it and return its own safe default. Which
-behavior is correct is a per-caller decision this module does not make for
-its callers.
+``None``. A file that exists but cannot be read raises `RavenConfigError`; a
+caller that fails closed lets it propagate, one that fails open catches it and
+returns its own default.
 
-``parse_bool(value)`` is a small typed-coercion convenience on top, since
-``value == "true"`` / ``value == "false"`` string comparison was duplicated,
-verbatim, across four of the six callers. Nothing else is added on top of
-the raw string values: string unquoting and the section-header filtering the
-Codex MCP-server-name lookup needs stay in their respective callers, since
-each is a one-line operation only that caller needs.
+``parse_bool(value)`` is a small typed-coercion helper on top. String
+unquoting and section-header filtering stay in the callers that need them.
 
-A second, unrelated responsibility also lives here: ``resolve_repo_root(start)``,
-a shared parent-directory walk to find a project root. It has nothing to do
-with config parsing, but it was folded into this module rather than given a
-new file for the same reason parsing was consolidated here -- seven call
-sites across this shipped "hooks" component had each grown their own copy
-(four duplicating a ``.git``/``.raven`` walk inline, three shelling out to
-``git rev-parse --show-toplevel`` instead), and this module is already the
-one place every one of those seven call sites can import a sibling from.
-See ``resolve_repo_root``'s own docstring for why it is a pure filesystem
+``resolve_repo_root(start)``, a shared parent-directory walk to find a project
+root, also lives here because this module is the one sibling every hook
+component already imports. See its docstring for why it is a pure filesystem
 walk rather than a ``git rev-parse`` wrapper.
 """
 
@@ -87,9 +60,7 @@ def strip_comment(line: str) -> str:
     Tracks single- and double-quoted spans independently and only treats a
     ``#`` as a comment starter when it appears outside both. A ``\\"`` inside a
     double-quoted string does not close it (single-quoted strings have no
-    escape processing, matching TOML). The installer keeps an identical
-    function in ``scripts/raven_lib/config.py``; see this module's docstring
-    for why it is copied here instead of imported.
+    escape processing, matching TOML).
     """
     in_double = False
     in_single = False
@@ -179,13 +150,8 @@ def parse_bool(value: str) -> bool | None:
     and fail safe), so this never raises and never guesses.
 
     Case-insensitive on purpose, even though real TOML booleans are
-    lowercase-only: the commit-msg hook's own pre-existing boolean reader
-    matched ``true``/``false`` via a regex with ``re.IGNORECASE`` before this
-    module replaced it, so a config already written with an uppercase value
-    must keep working exactly as it did. Every other caller this module
-    replaced only ever emitted or matched lowercase, so widening here is
-    strictly additive for them -- it accepts a strictly larger set of inputs
-    than any of the five other callers previously did, never a smaller one.
+    lowercase-only: the commit-msg hook matches ``true``/``false`` with
+    ``re.IGNORECASE``, so a config with an uppercase value must keep working.
     """
     stripped = value.strip().lower()
     if stripped == "true":
@@ -198,45 +164,24 @@ def parse_bool(value: str) -> bool | None:
 def resolve_repo_root(start: Path) -> Path:
     """Walk up from ``start`` to the nearest enclosing project root.
 
-    A directory counts as a root when ``.git`` exists there -- as a file
-    *or* a directory, so a linked worktree resolves correctly: a worktree's
-    own ``.git`` is a file pointing at the shared gitdir elsewhere, and that
-    file already sits at the worktree's own logical root, not the
-    superproject's, so no special-casing is needed -- or when ``.raven`` is
-    a directory, for a checkout that has Raven's own marker but, for
-    whatever reason, no ``.git`` alongside it (e.g. a destination that
-    vendors Raven's guidance without being its own git checkout).
+    A directory counts as a root when ``.git`` exists there, as a file or a
+    directory (a linked worktree's ``.git`` is a file and already sits at the
+    worktree's own logical root), or when ``.raven`` is a directory (a checkout
+    that vendors Raven's guidance without being its own git checkout).
 
-    Returns the first of ``start`` or its ancestors that matches, or
-    ``start`` itself if none do. Never raises, and never returns ``None`` --
-    the most permissive of the per-site behaviors this replaces, so every
-    caller's "always get *some* answer" contract keeps holding whether or
-    not a marker is ever found.
+    Returns the first of ``start`` or its ancestors that matches, or ``start``
+    itself if none do. Never raises and never returns ``None``.
 
-    Deliberately a pure filesystem walk, not a ``git rev-parse
-    --show-toplevel`` subprocess wrapper. That subprocess call trusts the
-    process environment (``GIT_DIR``, ``GIT_WORK_TREE``, ``GIT_INDEX_FILE``),
-    and an inherited, stale value left over from an unrelated invocation
-    earlier in the same shell corrupts its answer -- exactly the failure
-    class ``scripts/raven_lib/git_hooks.py``'s ``_clean_git_env()`` exists to
-    strip before invoking git from the *installer*. That fix lives in the
-    installer's own package and is not available here: this module ships
-    into a destination repository as a standalone file, with no
-    ``raven_lib`` alongside it to import. A pure walk sidesteps the
-    corruption class entirely rather than needing to re-port
-    ``_clean_git_env`` a second time into a shipped copy -- and loses
-    nothing by doing so, since a parent walk already agrees with ``git
-    rev-parse --show-toplevel``'s answer in every legitimate
-    (non-corrupted-env) worktree and submodule case, as ``.git`` sits at the
-    true logical root in both.
+    A pure filesystem walk, not a ``git rev-parse --show-toplevel`` wrapper:
+    that subprocess trusts ``GIT_DIR``, ``GIT_WORK_TREE`` and ``GIT_INDEX_FILE``,
+    and a stale inherited value corrupts its answer. The installer strips those
+    in ``_clean_git_env()``, which is unavailable to a standalone shipped file.
+    A parent walk agrees with ``rev-parse`` in every uncorrupted worktree and
+    submodule case, since ``.git`` sits at the true logical root in both.
 
-    ``start`` is taken exactly as given, not independently sourced from
-    ``Path.cwd()`` and not resolved here: every caller already has its own
-    opinion of what to start from (an install-layout-derived path, a hook
-    payload's ``cwd``, the process cwd) and has already decided whether and
-    how to resolve it -- redoing either step here would take that choice
-    away and risks masking a caller's own ``OSError`` handling around
-    ``Path.resolve()``.
+    ``start`` is taken exactly as given, neither defaulted from ``Path.cwd()``
+    nor resolved here: each caller has chosen its own start and handles its own
+    ``Path.resolve()`` errors.
     """
     for candidate in (start, *start.parents):
         if (candidate / ".git").exists() or (candidate / ".raven").is_dir():

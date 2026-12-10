@@ -730,7 +730,7 @@ def _is_catastrophic_target(arg: str) -> bool:
     tool is most likely to produce, since anything that resolves a path before
     handing it over emits it. Matching it needs the real home, so that branch is
     separate: a tilde path and its expanded absolute twin name the same
-    directory, and used to get opposite verdicts.
+    directory, so both must get the same verdict.
     """
     if arg in _CATASTROPHIC_TARGETS:
         return True

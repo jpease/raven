@@ -106,11 +106,9 @@ def resolve_repo_root_for_payload(payload: dict | None, start: Path) -> Path | N
     tracker, index). Keeping this a separate name avoids two functions
     called ``resolve_repo_root`` with different signatures and different
     ``None`` semantics silently shadowing one another in the same file.
-    ``None`` is re-derived after the shared walk by checking whether its
-    answer actually carries a ``.git``/``.raven`` marker, rather than just
-    equaling the un-resolved ``start`` it fell back to -- also widening this
-    caller from ``.git``-only to the same ``.git``-or-``.raven`` semantics
-    every other rewired call site now shares.
+    ``None`` is derived after the shared walk by checking whether its answer
+    carries a ``.git``/``.raven`` marker, rather than comparing it to the
+    un-resolved ``start`` it falls back to.
     """
     candidate = start
     if isinstance(payload, dict):

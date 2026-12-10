@@ -1,16 +1,14 @@
 #!/usr/bin/env python3
 """PreToolUse/BeforeTool hook: deny a ``Read`` or ``read_file`` of a secret-bearing path.
 
-This replaces the 21 ``Read(...)`` entries that used to sit in
-``permissions.deny``. Those rules used gitignore semantics, where a bare
-filename matches at any depth -- ``Read(*.pem)`` covered every ``.pem``
-anywhere, which is what made them worth having. Claude Code 2.1.259 began
-evaluating a Bash command's implied read scope against the same rules at
-*directory* granularity, so a recursive read of the repository root escalated
-because some ``.pem`` *could* exist inside it. No file had to be present. Every
-``rg`` and ``grep`` at the root prompted, which put the prompt on routine
-discovery and trained approval reflex -- the opposite of what a secrets guard
-is for.
+Secret-path denial lives in a hook rather than in ``Read(...)`` entries in
+``permissions.deny``. Those rules use gitignore semantics, where a bare
+filename matches at any depth (``Read(*.pem)`` covers every ``.pem``). Claude
+Code 2.1.259 and later evaluate a Bash command's implied read scope against the
+same rules at *directory* granularity, so a recursive read of the repository
+root escalates because some ``.pem`` *could* exist inside it. Every ``rg`` and
+``grep`` at the root would prompt, which trains approval reflex -- the opposite
+of what a secrets guard is for.
 
 A settings-only fix does not exist. Rules evaluate deny -> ask -> allow
 (``raven-guardrails.md``), so no ``permissions.allow`` entry can carry an

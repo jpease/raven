@@ -1,12 +1,8 @@
 """Read a linter's own configuration and judge whether it still asks the gate's question.
 
-The neighbouring modules already catch a gate that is unwired
-(`assess._hook_is_trivial`), unreachable (`assess._recipes_reachable_from`),
-unfailable (`assess._unfailable_reason`), or green over nothing
-(`gate_evidence`). This module covers the last way a gate stops being a
-constraint: it runs, it is reachable, it can fail, it inspects real files --
-and its configuration has been edited so the rule it existed to enforce is
-switched off.
+This covers the way a gate stops being a constraint that `assess` and
+`gate_evidence` cannot see: it runs, is reachable, can fail and inspects real
+files, but its configuration switches off the rule it existed to enforce.
 
 Two consumers, one rule table:
 
@@ -17,27 +13,22 @@ Two consumers, one rule table:
   own, with no history, and is what `raven assess` reports.
 
 `ruff`, `pyright`, `mypy`, `tsconfig.json`, and `Cargo.toml`'s `[lints]` have
-rules here (#245), and only in formats a Raven-shipped template's own tool
-config actually uses (`pyproject.toml`, `ruff.toml`, `pyrightconfig.json`,
-`mypy.ini`, `setup.cfg`, `tsconfig.json`, `Cargo.toml`) -- close to free for
-the last two, since JSON and TOML parsers already exist here for the others,
-and `strict`/`noImplicitAny`/`strictNullChecks` and a lint moved to `warn` or
-`allow` are the same shape as `typeCheckingMode` and a widened `ignore`. That
-is the same discipline `gate_evidence` states for its detectors: a rule whose
-loosening direction has been checked against the tool's documented semantics
-earns a place; a guessed one warns on healthy projects and teaches people to
-ignore the warning. SwiftLint (`.swiftlint.yml`), RuboCop (`.rubocop.yml`) and
-golangci (`.golangci.yml`) have no rules and stay out: they are YAML, and this
-stdlib-only runtime cannot read YAML without either a
-dependency or a hand-rolled parser whose failure mode is a false accusation.
-Credo (`.credo.exs`) and luacheck (`.luacheckrc`) are executable source in
-their own languages; reading them means running them.
+rules, and only in formats a Raven-shipped template's own tool config uses
+(`pyproject.toml`, `ruff.toml`, `pyrightconfig.json`, `mypy.ini`,
+`setup.cfg`, `tsconfig.json`, `Cargo.toml`). JSON and TOML parsers already
+exist here, and `strict`/`noImplicitAny`/`strictNullChecks` and a lint moved
+to `warn` or `allow` have the same shape as `typeCheckingMode` and a widened
+`ignore`. As in `gate_evidence`, a rule earns a place only when its loosening
+direction is checked against the tool's documented semantics.
+SwiftLint, RuboCop and golangci (`.yml`) have no rules: this stdlib-only
+runtime cannot read YAML without a dependency or a hand-rolled parser whose
+failure mode is a false accusation. Credo (`.credo.exs`) and luacheck
+(`.luacheckrc`) are executable source; reading them means running them.
 
-Those five languages are not unguarded, only unguarded *here*: a suppression
-is comment syntax and needs no config parser, so
-`common/.raven/git-hooks/lib/check-gate-relaxation.py` reports a blanket one
-in each of them at commit time (#231). The standing-config half above stays
-missing for exactly those five, for the reasons just given.
+Those five languages are guarded at commit time by
+`common/.raven/git-hooks/lib/check-gate-relaxation.py`, which reports a
+blanket suppression (comment syntax needs no config parser). Only the
+standing-config half is missing for them.
 """
 
 from __future__ import annotations
@@ -315,7 +306,7 @@ _LIST_LOOSENS_BY_ADDING = (
 )
 
 #: Keys whose *removed* entries loosen the gate: each one named something the
-#: tool used to check and no longer will.
+#: tool checked and no longer will.
 _LIST_LOOSENS_BY_REMOVING = (re.compile(r"^ruff(?:\.lint)?\.(?:select|extend-select)$"),)
 
 #: Ordered strictest-to-loosest scales. A move rightward is a relaxation; a
@@ -454,7 +445,7 @@ def gutting_reasons(settings: dict, tools: tuple, recipes: tuple) -> list:
 
     Unlike `relaxations`, this reads one state with no history: it is what a
     project inherits when the config arrived already gutted, from a template
-    fork, a migration, or an edit made before this check existed.
+    fork, a migration, or an edit made outside this check.
 
     `tools` and `recipes` come from the template's `GateSpec`, so a template
     that declares no `lint` recipe is never told its lint config is too

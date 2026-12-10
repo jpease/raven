@@ -401,9 +401,9 @@ paths = [".claude/skills/raven-plan/**"]
 
         for language, args in expected.items():
             with self.subTest(language=language):
-                config = raven.parse_simple_toml(render_codex_config_toml(REPO_ROOT / language))
+                config = raven.parse_config_toml(render_codex_config_toml(REPO_ROOT / language))
                 servers = config["mcp_servers"]
-                assert isinstance(servers, dict)  # parse_simple_toml values are typed object
+                assert isinstance(servers, dict)  # parse_config_toml values are typed object
                 lsp = servers["lsp"]
                 assert isinstance(lsp, dict)
 

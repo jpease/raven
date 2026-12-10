@@ -78,9 +78,9 @@ def _tree(destination):
 # #30 — Reject malformed config instead of selecting the default template
 # ---------------------------------------------------------------------------
 class MalformedConfigTests(RavenTestCase):
-    def test_parse_simple_toml_rejects_malformed_line(self):
+    def test_parse_config_toml_rejects_malformed_line(self):
         with self.assertRaises(raven.ConfigError):
-            raven.parse_simple_toml("this is not valid toml\n")
+            raven.parse_config_toml("this is not valid toml\n")
 
     def test_load_config_raises_with_path_context(self):
         _write_config(self.destination, "this is not valid toml\n")

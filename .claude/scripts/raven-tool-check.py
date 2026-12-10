@@ -440,7 +440,7 @@ def _adapter_directory_from_install_layout() -> Path | None:
 
     Single source of truth for every adapter-specific answer -- the project
     root and the directory name shown in command examples -- because one file
-    now serves both adapters: in the template, ``.codex/scripts/`` entries are
+    serves both adapters: in the template, ``.codex/scripts/`` entries are
     symlinks to the ``.claude/scripts/`` copies.
 
     That sharing is why the path is made absolute *without* resolving symlinks.

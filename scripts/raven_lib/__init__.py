@@ -61,7 +61,7 @@ from .config import (
     default_config_text,
     gemini_component_excluded,
     load_config,
-    parse_simple_toml,
+    parse_config_toml,
     path_within,
     platform_excluded,
     replace_platform_line,
@@ -196,7 +196,7 @@ __all__ = [
     "SourceSpec",
     # config
     "ConfigError",
-    "parse_simple_toml",
+    "parse_config_toml",
     "build_config",
     "load_config",
     "default_config_text",

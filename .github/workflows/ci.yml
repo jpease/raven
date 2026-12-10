@@ -11,11 +11,22 @@ on:
 permissions:
   contents: read
 
+# A newer push to the same pull request supersedes the run in progress. Runs
+# on main are never cancelled, so every merged commit keeps a full result.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  UV_VERSION: "0.13.13"
+  UV_PYTHON_DOWNLOADS: never
+
 jobs:
   checks:
     if: github.event_name != 'schedule'
     name: Checks (Python ${{ matrix.python-version }})
     runs-on: ubuntu-latest
+    timeout-minutes: 20
 
     strategy:
       fail-fast: false
@@ -30,25 +41,40 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
 
+      # tests/test_dev_gate.py asserts the `just test` bootstrap message names
+      # `uv sync` when uv is on PATH, so uv has to be here for the tests too.
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+
+      # Every check tool comes from uv.lock, the same versions `uv run` uses
+      # locally. The venv goes first on PATH so `python`, `ruff`, and
+      # `pyright` below are the locked ones.
       - name: Install check tools
         run: |
-          python -m pip install --upgrade pip
-          python -m pip install ruff pyright pytest ast-grep-cli
+          uv sync --locked --python "${{ matrix.python-version }}"
+          echo "${PWD}/.venv/bin" >> "${GITHUB_PATH}"
 
-      - name: Install search/tagging tools
-        run: sudo apt-get update && sudo apt-get install -y ripgrep
+      # A pinned release checked against its published digest. The apt mirrors
+      # failed to list the package often enough to fail the job.
+      - name: Install ripgrep
+        env:
+          RG_VERSION: "16.0.0"
+          RG_SHA256: 54268ab4643c00a290a29b0086066d64b3f56236dd805ec64629a86f9bd29fd0
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          asset="ripgrep-${RG_VERSION}-x86_64-unknown-linux-musl"
+          gh release download "${RG_VERSION}" --repo BurntSushi/ripgrep \
+            --pattern "${asset}.tar.gz" --dir "${RUNNER_TEMP}"
+          echo "${RG_SHA256}  ${RUNNER_TEMP}/${asset}.tar.gz" | sha256sum --check
+          tar -xzf "${RUNNER_TEMP}/${asset}.tar.gz" -C "${RUNNER_TEMP}"
+          sudo install "${RUNNER_TEMP}/${asset}/rg" /usr/local/bin/rg
 
       # Downloads the release from GitHub with the job token. The install
       # script at just.systems returned 403 often enough to fail the job.
       - name: Install just
         uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
-
-      # tests/test_dev_gate.py asserts the `just test` bootstrap message names
-      # `uv sync` when uv is on PATH, and names the uv installer when it is
-      # not. Without uv here, only the second branch was ever reachable and the
-      # first assertion failed on every run.
-      - name: Install uv
-        run: curl --proto '=https' --tlsv1.2 -LsSf https://astral.sh/uv/install.sh | env UV_INSTALL_DIR=/usr/local/bin sh
 
       - name: ruff format check
         run: python -m ruff format --check .
@@ -70,6 +96,7 @@ jobs:
   self-check:
     name: Self-check
     runs-on: ubuntu-latest
+    timeout-minutes: 20
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -79,10 +106,15 @@ jobs:
         with:
           python-version: "3.14"
 
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+
       - name: Install self-check tools
         run: |
-          python -m pip install --upgrade pip
-          python -m pip install ruff pytest pytest-xdist
+          uv sync --locked --python 3.14
+          echo "${PWD}/.venv/bin" >> "${GITHUB_PATH}"
 
       - name: Self-check
         run: python scripts/self-check.py
@@ -93,6 +125,7 @@ jobs:
     if: github.event_name != 'schedule'
     name: Template smoke (${{ matrix.template }})
     runs-on: ubuntu-latest
+    timeout-minutes: 10
 
     strategy:
       fail-fast: false

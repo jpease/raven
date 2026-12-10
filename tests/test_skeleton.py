@@ -9,8 +9,8 @@ from helpers import REPO_ROOT, RavenTestCase, codex_script_symlink_target, load_
 from raven_lib.template import should_preserve_symlink
 
 # ast-grep and rg are both installed by CI's `checks` job
-# (see .github/workflows/ci.yml: "Install check tools" / "Install search/tagging
-# tools"). A skip on either in CI means a real regression, not an expected gap.
+# (see .github/workflows/ci.yml: "Install check tools" / "Install ripgrep").
+# A skip on either in CI means a real regression, not an expected gap.
 HAVE_ASTGREP = shutil.which("ast-grep") is not None
 HAVE_RG = shutil.which("rg") is not None
 

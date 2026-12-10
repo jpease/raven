@@ -1470,7 +1470,7 @@ class McpAndCodexConfigRendererTests(RavenTestCase):
         run1 = render_codex_config_toml(self.template)
         self.assertEqual(render_codex_config_toml(self.template), run1)  # deterministic
 
-        config = raven.parse_simple_toml(run1)
+        config = raven.parse_config_toml(run1)
         servers = config["mcp_servers"]
         assert isinstance(servers, dict)
         self.assertIn("semgrep", servers)

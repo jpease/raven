@@ -175,12 +175,8 @@ def _gate_config() -> tuple[bool, int]:
     """Read and parse the gate config from the install root's
     ``.raven/config.toml`` (never the process cwd), failing safe (gate off) on any read error.
 
-    Previously this had no ``try``/``except`` around ``read_text()`` at all: a
-    present-but-unreadable config (e.g. bad permissions) propagated an
-    uncaught ``OSError`` out of the hook. That was never an intentional
-    failure semantic -- every other read failure in this hook fails safe --
-    so it is fixed here rather than preserved, matching the missing-file case
-    just above it.
+    A present-but-unreadable config (e.g. bad permissions) fails safe like a
+    missing one.
     """
     config = _project_root() / ".raven" / "config.toml"
     if not config.exists():

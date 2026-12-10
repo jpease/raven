@@ -24,7 +24,7 @@ from raven_lib.findings import Severity
 
 
 class TrustEntriesTests(RavenTestCase):
-    """The scanner reads `[projects.<path>]` tables and nothing else."""
+    """`trust_entries` reads `[projects.<path>]` tables and nothing else."""
 
     def test_single_quoted_header_is_read(self):
         text = "[projects.'/srv/app']\ntrust_level = 'trusted'\n"
@@ -46,9 +46,15 @@ class TrustEntriesTests(RavenTestCase):
         text = "[projects.'/srv/app']\n[mcp_servers.x]\ntrust_level = 'trusted'\n"
         self.assertEqual(trust_entries(text), {"/srv/app": ""})
 
+    def test_an_escaped_windows_path_is_decoded(self):
+        text = '[projects."C:\\\\Users\\\\dev\\\\app"]\ntrust_level = "trusted"\n'
+        self.assertEqual(trust_entries(text), {"C:\\Users\\dev\\app": "trusted"})
+
+    def test_text_that_is_not_toml_yields_nothing(self):
+        text = "[projects.'/srv/app']\ntrust_level = trusted\n"
+        self.assertEqual(trust_entries(text), {})
+
     def test_unrelated_constructs_do_not_break_the_scan(self):
-        # Codex's own config carries arrays and inline tables this
-        # repository's TOML subset rejects; the scanner must read past them.
         text = (
             "model = 'o3'\n"
             "[features]\n"
