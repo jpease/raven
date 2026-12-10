@@ -38,8 +38,10 @@ jobs:
       - name: Install search/tagging tools
         run: sudo apt-get update && sudo apt-get install -y ripgrep
 
+      # Downloads the release from GitHub with the job token. The install
+      # script at just.systems returned 403 often enough to fail the job.
       - name: Install just
-        run: curl --proto '=https' --tlsv1.2 -sSf https://just.systems/install.sh | bash -s -- --to /usr/local/bin
+        uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
 
       # tests/test_dev_gate.py asserts the `just test` bootstrap message names
       # `uv sync` when uv is on PATH, and names the uv installer when it is
