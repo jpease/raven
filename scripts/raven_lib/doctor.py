@@ -77,7 +77,7 @@ from .models import RavenConfig, SourceSpec
 from .optional_mcp import CODE_INDEX_DIRS, gitnexus_block_in_agents_md, servers_configured_in
 from .orphans import classify_orphans
 from .render import optional_mcp_catalog
-from .runner import Runner, probe_runner
+from .runner import Runner, RunResult, probe_runner
 from .template import (
     broken_template_symlinks,
     entries_for_destination,
@@ -1110,16 +1110,42 @@ def toolchain_findings(destination: Path, runner: Runner = probe_runner) -> list
 #: The oldest Python Raven's installed hooks are written for.
 PYTHON_FLOOR = (3, 11)
 _VERSION_PROBE = "import sys; print(sys.version_info[0], sys.version_info[1])"
-#: Interpreter name -> (paths whose presence means a hook launches it, who
-#: launches it, whether that launcher tries no other name).
-_HOOK_INTERPRETERS = {
-    "python3": (
-        (".raven/git-hooks", ".claude/hooks/raven-run-hook.sh", ".gemini/hooks/raven-run-hook.sh"),
-        "the git hooks and the Claude Code and Gemini CLI hooks",
-        False,
-    ),
-    "python": ((".codex/hooks.json",), "the Codex hooks", True),
-}
+
+
+@dataclass(frozen=True)
+class _HookLauncher:
+    """One way Raven's installed hooks reach a Python interpreter."""
+
+    slug: str
+    label: str
+    #: Any of these existing in the destination means this launcher is installed.
+    markers: tuple[str, ...]
+    #: Interpreter names in the order the launcher tries them.
+    names: tuple[str, ...]
+    #: Fail-open: with no interpreter the hooks vanish without an error anyone sees.
+    silent_without_python: bool
+
+
+def _hook_launchers() -> tuple[_HookLauncher, ...]:
+    windows = os.name == "nt"
+    shim = (".claude/hooks/raven-run-hook.sh", ".gemini/hooks/raven-run-hook.sh")
+    return (
+        _HookLauncher("git", "the git hooks", (".raven/git-hooks",), ("python3",), False),
+        _HookLauncher(
+            "agent",
+            "the Claude Code and Gemini CLI hooks",
+            shim,
+            ("py", "python", "python3") if windows else ("python3", "python"),
+            True,
+        ),
+        _HookLauncher(
+            "codex",
+            "the Codex hooks",
+            (".codex/hooks.json",),
+            ("python",) if windows else ("python3", "python"),
+            True,
+        ),
+    )
 
 
 def _parse_python_version(stdout: str) -> tuple[int, int] | None:
@@ -1131,36 +1157,49 @@ def _parse_python_version(stdout: str) -> tuple[int, int] | None:
 
 
 def hook_interpreter_findings(destination: Path, runner: Runner = probe_runner) -> list[Finding]:
-    """WARN for each interpreter name the installed hooks launch that cannot run them.
+    """WARN where the installed hooks have no usable Python to run under.
 
-    Two cases: the name is below the floor, or it is absent and its launcher
-    tries no other. The hooks are fail-open, so either way they stop working
-    with no signal a user sees; this is the durable place that says so. A
-    version that cannot be read yields nothing here.
+    Two cases per launcher: none of the names it tries is on PATH, or the one
+    it picks is below the floor. Agent hooks are fail-open, so either way they
+    stop working with no signal a user sees; this is the durable place that
+    says so. A version that cannot be read yields nothing. The git hooks fail
+    loudly without `python3`, so that case is left to them.
     """
     floor = ".".join(map(str, PYTHON_FLOOR))
+    probes: dict[str, RunResult] = {}
+
+    def probe(name: str) -> RunResult:
+        if name not in probes:
+            probes[name] = runner([name, "-c", _VERSION_PROBE], destination)
+        return probes[name]
+
     findings: list[Finding] = []
-    for name, (markers, users, sole_name) in _HOOK_INTERPRETERS.items():
-        if not any((destination / marker).exists() for marker in markers):
+    too_old: dict[str, list[str]] = {}
+    for launcher in _hook_launchers():
+        if not any((destination / marker).exists() for marker in launcher.markers):
             continue
-        probe = runner([name, "-c", _VERSION_PROBE], destination)
-        if not probe.found:
-            if sole_name:
+        picked = next((name for name in launcher.names if probe(name).found), None)
+        if picked is None:
+            if launcher.silent_without_python:
+                tried = ", ".join(f"`{name}`" for name in launcher.names)
                 findings.append(
                     Finding(
-                        id=f"doctor.python.{name}.missing",
+                        id=f"doctor.python.missing.{launcher.slug}",
                         severity=Severity.WARN,
                         category=_TOOLCHAIN,
-                        title=f"`{name}` is not on PATH, so {users} cannot start",
-                        detail=f"{users} launch `{name}` by that name and try no other",
-                        fix=f"put Python {floor} or later on PATH as `{name}`",
+                        title=f"no Python on PATH, so {launcher.label} cannot start",
+                        detail=f"{launcher.label} try {tried} and found none",
+                        fix=f"put Python {floor} or later on PATH as `{launcher.names[0]}`",
                     )
                 )
             continue
-        version = _parse_python_version(probe.stdout) if probe.ok else None
-        if version is None or version >= PYTHON_FLOOR:
-            continue
-        found = ".".join(map(str, version))
+        result = probe(picked)
+        version = _parse_python_version(result.stdout) if result.ok else None
+        if version is not None and version < PYTHON_FLOOR:
+            too_old.setdefault(picked, []).append(launcher.label)
+    for name, labels in too_old.items():
+        found = ".".join(map(str, _parse_python_version(probes[name].stdout) or ()))
+        users = " and ".join(labels)
         findings.append(
             Finding(
                 id=f"doctor.python.{name}",

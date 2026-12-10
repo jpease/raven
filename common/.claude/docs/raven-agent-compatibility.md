@@ -153,6 +153,17 @@ reason. One copy per hook is irreducible without generating `hooks.json` at inst
 the drift guard in `tests/test_agent_hooks.py` makes a missed copy fail loudly instead.
 Do not re-file this as duplication to clean up.
 
+On macOS and Linux Codex runs the command as `$SHELL -lc`, so the user's login shell
+parses it. The command therefore only asks that shell to start `/bin/sh` with two
+single-quoted arguments, a short script and the Python expression, and neither may contain
+a single quote. Inside `sh` the script picks `python3`, then `python`, and with neither
+prints one line and exits 0. Windows has no `sh`, so each hook also carries
+`commandWindows`, the same expression under a bare `python`.
+
+- Source: <https://learn.chatgpt.com/docs/hooks> (`commandWindows`) and
+  `codex-rs/hooks/src/engine/command_runner.rs` in `openai/codex` (shell selection).
+- Last verified: 2026-12-09, Codex CLI 0.175.0.
+
 ## Known Asymmetries
 
 Some Claude and Gemini CLI adapter files intentionally have no Codex counterpart because

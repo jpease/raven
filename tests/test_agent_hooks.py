@@ -1203,18 +1203,31 @@ class CodexApplyPatchEditGuardTests(unittest.TestCase):
 # wrapper can be resolved any earlier than that. That constraint is what
 # forces the inline expression instead of a single shared script; this
 # guard exists so a missed copy fails loudly instead of silently.
-CANONICAL_CODEX_LAUNCHER = (
-    'python -c "import io,json,runpy,sys; '
-    "sys.version_info<(3,11) and sys.stderr.write('raven: Python '"
-    "+'.'.join(map(str,sys.version_info[:2]))+' is older than the 3.11 that Raven hooks need; '"
-    "+sys.argv[1]+' may stop working'+chr(10)); from pathlib import Path; "
-    "payload=sys.stdin.read(); relative=sys.argv[1]; "
-    "cwd=Path(json.loads(payload)['cwd']).resolve(); "
-    "root=next((path for path in (cwd,*cwd.parents) if (path/'.git').exists() "
-    "or (path/'.raven').is_dir()), cwd); "
-    "sys.stdin=io.StringIO(payload); sys.argv=sys.argv[1:]; "
-    'runpy.run_path(str(root / relative), run_name=\'__main__\')" '
+#
+# POSIX: Codex runs the string as `$SHELL -lc`, so it is parsed by the user's
+# login shell. All that shell has to do is start `/bin/sh` with single-quoted
+# arguments; the interpreter choice happens inside `sh`, where the dialect is
+# known. Neither piece may contain a single quote. Windows keeps a bare
+# `python` in `commandWindows`, whose double-quoted code uses single quotes.
+_CODEX_LAUNCHER_SH = (
+    "p=$(command -v python3 || command -v python) || "
+    '{ echo "raven: no python3 or python on PATH; skipped $1" >&2; exit 0; }; '
+    'exec "$p" -c "$0" "$@"'
 )
+_CODEX_LAUNCHER_PYTHON = (
+    "import io,json,runpy,sys; "
+    'sys.version_info<(3,11) and sys.stderr.write("raven: Python "'
+    '+".".join(map(str,sys.version_info[:2]))+" is older than the 3.11 that Raven hooks need; "'
+    '+sys.argv[1]+" may stop working"+chr(10)); from pathlib import Path; '
+    "payload=sys.stdin.read(); relative=sys.argv[1]; "
+    'cwd=Path(json.loads(payload)["cwd"]).resolve(); '
+    'root=next((path for path in (cwd,*cwd.parents) if (path/".git").exists() '
+    'or (path/".raven").is_dir()), cwd); '
+    "sys.stdin=io.StringIO(payload); sys.argv=sys.argv[1:]; "
+    'runpy.run_path(str(root / relative), run_name="__main__")'
+)
+CANONICAL_CODEX_LAUNCHER = f"/bin/sh -c '{_CODEX_LAUNCHER_SH}' '{_CODEX_LAUNCHER_PYTHON}' "
+CANONICAL_CODEX_WINDOWS_LAUNCHER = 'python -c "' + _CODEX_LAUNCHER_PYTHON.replace('"', "'") + '" '
 
 # The count assertion in find_codex_launcher_drift exists specifically so a
 # newly added (or removed) hook event cannot skip this check by being
@@ -1223,17 +1236,22 @@ CANONICAL_CODEX_LAUNCHER = (
 EXPECTED_CODEX_LAUNCHER_COUNT = 7
 
 
-def _iter_command_strings(node):
-    """Yield every string value found under a "command" key, recursively."""
+def _iter_command_handlers(node):
+    """Yield every dict holding a string "command", recursively."""
     if isinstance(node, dict):
-        for key, value in node.items():
-            if key == "command" and isinstance(value, str):
-                yield value
-            else:
-                yield from _iter_command_strings(value)
+        if isinstance(node.get("command"), str):
+            yield node
+        for value in node.values():
+            yield from _iter_command_handlers(value)
     elif isinstance(node, list):
         for value in node:
-            yield from _iter_command_strings(value)
+            yield from _iter_command_handlers(value)
+
+
+def _iter_command_strings(node):
+    """Yield every string value found under a "command" key, recursively."""
+    for handler in _iter_command_handlers(node):
+        yield handler["command"]
 
 
 def find_codex_launcher_drift(hooks_config: dict, scripts_root: Path) -> list[str]:
@@ -1247,7 +1265,8 @@ def find_codex_launcher_drift(hooks_config: dict, scripts_root: Path) -> list[st
     problem strings; an empty list means the file is drift-free.
     """
     problems: list[str] = []
-    commands = [c for c in _iter_command_strings(hooks_config) if "raven-" in c]
+    handlers = [h for h in _iter_command_handlers(hooks_config) if "raven-" in h["command"]]
+    commands = [h["command"] for h in handlers]
 
     if len(commands) != EXPECTED_CODEX_LAUNCHER_COUNT:
         problems.append(
@@ -1258,14 +1277,21 @@ def find_codex_launcher_drift(hooks_config: dict, scripts_root: Path) -> list[st
         )
 
     suffixes: list[str] = []
-    for command in commands:
+    for handler in handlers:
+        command = handler["command"]
         if not command.startswith(CANONICAL_CODEX_LAUNCHER):
             problems.append(
                 "command does not match the canonical launcher prefix "
                 f"(CANONICAL_CODEX_LAUNCHER in tests/test_agent_hooks.py): {command!r}"
             )
             continue
-        suffixes.append(command[len(CANONICAL_CODEX_LAUNCHER) :])
+        suffix = command[len(CANONICAL_CODEX_LAUNCHER) :]
+        suffixes.append(suffix)
+        if handler.get("commandWindows") != CANONICAL_CODEX_WINDOWS_LAUNCHER + suffix:
+            problems.append(
+                "commandWindows is not the canonical Windows launcher for the same script "
+                f"(CANONICAL_CODEX_WINDOWS_LAUNCHER): {handler.get('commandWindows')!r}"
+            )
 
     if len(suffixes) != len(set(suffixes)):
         problems.append(f"duplicate script-path suffix among launcher commands: {suffixes}")
@@ -1300,21 +1326,38 @@ class CodexHookLauncherDriftFixtureTests(unittest.TestCase):
         return [CANONICAL_CODEX_LAUNCHER + suffix for suffix in cls._good_suffixes()]
 
     @staticmethod
-    def _config(commands):
+    def _handler(command):
+        suffix = command.rsplit(" ", 1)[-1]
+        return {
+            "type": "command",
+            "command": command,
+            "commandWindows": CANONICAL_CODEX_WINDOWS_LAUNCHER + suffix,
+        }
+
+    @classmethod
+    def _config(cls, commands):
         # Distribute across events the way the real file does; the exact
         # event grouping doesn't matter to find_codex_launcher_drift, which
         # walks the whole document for "command" keys.
         return {
             "hooks": {
-                "SessionStart": [{"hooks": [{"type": "command", "command": commands[0]}]}],
-                "PreToolUse": [
-                    {"hooks": [{"type": "command", "command": c}]} for c in commands[1:5]
-                ],
-                "PostToolUse": [
-                    {"hooks": [{"type": "command", "command": c}]} for c in commands[5:7]
-                ],
+                "SessionStart": [{"hooks": [cls._handler(commands[0])]}],
+                "PreToolUse": [{"hooks": [cls._handler(c)]} for c in commands[1:5]],
+                "PostToolUse": [{"hooks": [cls._handler(c)]} for c in commands[5:7]],
             }
         }
+
+    def test_detects_a_windows_command_that_drifted_or_is_missing(self):
+        for mutate in (
+            lambda h: h.pop("commandWindows"),
+            lambda h: h.update(commandWindows=h["commandWindows"].replace("python ", "py ")),
+        ):
+            config = self._config(self._good_commands())
+            mutate(config["hooks"]["PreToolUse"][0]["hooks"][0])
+            problems = find_codex_launcher_drift(config, REPO_ROOT / "common")
+            with self.subTest(problems=problems):
+                self.assertEqual(len(problems), 1, problems)
+                self.assertIn("commandWindows", problems[0])
 
     def test_clean_fixture_has_no_drift(self):
         problems = find_codex_launcher_drift(
@@ -1336,7 +1379,7 @@ class CodexHookLauncherDriftFixtureTests(unittest.TestCase):
         commands = self._good_commands()
         config = self._config(commands)
         eighth = CANONICAL_CODEX_LAUNCHER + ".codex/scripts/raven-skeleton.py"
-        config["hooks"]["PostToolUse"].append({"hooks": [{"type": "command", "command": eighth}]})
+        config["hooks"]["PostToolUse"].append({"hooks": [self._handler(eighth)]})
         problems = find_codex_launcher_drift(config, REPO_ROOT / "common")
         self.assertTrue(any("found 8" in p for p in problems), problems)
         # Isolate the count failure: the 8th copy is otherwise well-formed,
@@ -1394,8 +1437,7 @@ class CodexHookLauncherRealFileTests(unittest.TestCase):
         command = (
             command[: -len(command.rsplit(" ", 1)[-1])] + ".codex/hooks/raven-does-not-exist.py"
         )
-        # Run with the interpreter under test; the host may have no `python`.
-        command = shlex.quote(sys.executable) + command[len("python") :]
+        # The launcher picks the interpreter itself; with none on PATH it exits 0.
         with tempfile.TemporaryDirectory() as cwd:
             payload = json.dumps(
                 {
@@ -1413,7 +1455,7 @@ class CodexHookLauncherRealFileTests(unittest.TestCase):
 
     def _run_launcher_as(self, version: tuple) -> subprocess.CompletedProcess:
         """Run the canonical launcher expression under a pretended interpreter version."""
-        code = CANONICAL_CODEX_LAUNCHER[len('python -c "') : -len('" ')]
+        code = _CODEX_LAUNCHER_PYTHON
         driver = f"import sys\nsys.version_info = {version!r}\nexec(sys.argv.pop(1))\n"
         with tempfile.TemporaryDirectory() as root:
             (Path(root) / ".raven").mkdir()
@@ -1443,6 +1485,55 @@ class CodexHookLauncherRealFileTests(unittest.TestCase):
 
         self.assertEqual(result.stderr, "")
         self.assertEqual(result.stdout, "True ran\n")
+
+    def _run_real_command(self, path_dirs: list[str]) -> subprocess.CompletedProcess:
+        """Run the shipped POSIX command the way Codex does, with only `path_dirs` on PATH."""
+        config = json.loads(
+            (REPO_ROOT / "common" / ".codex" / "hooks.json").read_text(encoding="utf-8")
+        )
+        command = config["hooks"]["PreToolUse"][0]["hooks"][0]["command"]
+        command = command[: -len(command.rsplit(" ", 1)[-1])] + "hook.py one"
+        with tempfile.TemporaryDirectory() as root:
+            (Path(root) / ".raven").mkdir()
+            (Path(root) / "hook.py").write_text(
+                "import sys\nprint(sys.stdin.read() != '', sys.argv[1:])\nsys.exit(7)\n",
+                encoding="utf-8",
+            )
+            return subprocess.run(
+                ["/bin/sh", "-c", command],
+                input=json.dumps({"cwd": root}),
+                capture_output=True,
+                text=True,
+                cwd="/",
+                env={"PATH": os.pathsep.join(path_dirs), "HOME": root},
+            )
+
+    def _bin_with(self, tmp: str, name: str) -> str:
+        fake = Path(tmp) / name
+        fake.write_text(f'#!/bin/sh\nexec {shlex.quote(sys.executable)} "$@"\n', encoding="utf-8")
+        fake.chmod(0o755)
+        return tmp
+
+    def test_posix_command_runs_under_python3(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            result = self._run_real_command([self._bin_with(tmp, "python3"), "/bin"])
+
+        self.assertEqual(result.stdout, "True ['one']\n", result.stderr)
+        self.assertEqual(result.returncode, 7)
+
+    def test_posix_command_falls_back_to_python_when_python3_is_absent(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            result = self._run_real_command([self._bin_with(tmp, "python"), "/bin"])
+
+        self.assertEqual(result.stdout, "True ['one']\n", result.stderr)
+        self.assertEqual(result.returncode, 7)
+
+    def test_posix_command_with_no_interpreter_says_so_and_does_not_block(self):
+        result = self._run_real_command(["/bin"])
+
+        self.assertEqual(result.returncode, 0)
+        self.assertEqual(result.stdout, "")
+        self.assertEqual(result.stderr, "raven: no python3 or python on PATH; skipped hook.py\n")
 
 
 # --- Claude hook interpreter resolution ----------------------------------

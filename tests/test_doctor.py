@@ -2176,45 +2176,51 @@ class DoctorHookInterpreterTests(RavenTestCase):
     def test_an_interpreter_at_or_above_the_floor_reports_nothing(self):
         self._install_markers(".raven/git-hooks/pre-commit", ".codex/hooks.json")
 
-        findings, calls = self._findings({"python3": "3 11\n", "python": "3 14\n"})
+        findings, calls = self._findings({"python3": "3 11\n", "python": "2 7\n"})
 
         self.assertEqual(findings, [])
-        self.assertEqual(calls, ["python3", "python"])
+        self.assertEqual(calls, ["python3"], "python3 is picked first and probed once")
 
-    def test_python_is_probed_only_when_codex_hooks_are_installed(self):
-        self._install_markers(".raven/git-hooks/pre-commit")
+    def test_one_old_interpreter_shared_by_two_launchers_is_one_finding(self):
+        self._install_markers(".raven/git-hooks/pre-commit", ".codex/hooks.json")
 
-        findings, calls = self._findings({"python3": "3 12\n", "python": "2 7\n"})
+        findings, _ = self._findings({"python3": "3 10\n"})
 
-        self.assertEqual(findings, [])
-        self.assertEqual(calls, ["python3"])
+        self.assertEqual([f.id for f in findings], ["doctor.python.python3"])
+        self.assertIn("the git hooks and the Codex hooks", findings[0].detail)
 
-    def test_codex_python_below_the_floor_is_reported_separately(self):
+    @unittest.skipIf(os.name == "nt", "Codex on Windows launches `python` only")
+    def test_codex_falls_back_to_python_and_reports_it_when_old(self):
         self._install_markers(".codex/hooks.json")
 
-        findings, _ = self._findings({"python": "2 7\n"})
+        findings, calls = self._findings({"python": "2 7\n"})
 
         self.assertEqual([f.id for f in findings], ["doctor.python.python"])
         self.assertIn("Codex", findings[0].detail)
+        self.assertEqual(calls, ["python3", "python"])
 
     def test_an_unreadable_version_reports_nothing(self):
         self._install_markers(".raven/git-hooks/pre-commit", ".codex/hooks.json")
 
-        findings, _ = self._findings({"python3": "3 12\n", "python": "Python 3.9.6\n"})
+        findings, _ = self._findings({"python3": "Python 3.9.6\n"})
 
         self.assertEqual(findings, [])
 
-    def test_a_missing_python_with_codex_hooks_installed_is_a_warning(self):
-        self._install_markers(".raven/git-hooks/pre-commit", ".codex/hooks.json")
+    def test_no_interpreter_at_all_is_a_warning_per_fail_open_launcher(self):
+        self._install_markers(
+            ".raven/git-hooks/pre-commit", ".codex/hooks.json", ".claude/hooks/raven-run-hook.sh"
+        )
 
-        findings, _ = self._findings({"python3": "3 12\n"})
+        findings, _ = self._findings({})
 
-        self.assertEqual([f.id for f in findings], ["doctor.python.python.missing"])
-        self.assertEqual(findings[0].severity, Severity.WARN)
-        self.assertIn("cannot start", findings[0].title)
+        self.assertEqual(
+            [f.id for f in findings], ["doctor.python.missing.agent", "doctor.python.missing.codex"]
+        )
+        self.assertTrue(all(f.severity is Severity.WARN for f in findings))
+        self.assertIn("cannot start", findings[1].title)
 
-    def test_a_missing_python3_is_left_to_its_launchers_fallback(self):
-        self._install_markers(".claude/hooks/raven-run-hook.sh")
+    def test_a_missing_python3_is_left_to_the_git_hooks_own_loud_failure(self):
+        self._install_markers(".raven/git-hooks/pre-commit")
 
         findings, calls = self._findings({})
 
