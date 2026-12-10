@@ -3817,5 +3817,27 @@ class AgentsSectionDropTests(unittest.TestCase):
         )
 
 
+class ScenarioTableDocTests(unittest.TestCase):
+    """The table under "The scenarios" in `docs/evaluation.md` lists the registry's scenarios.
+
+    Names only. Several of the table's descriptions say more than the
+    scenario's short `measures` label, so the two are not compared.
+    """
+
+    def _names(self) -> list[str]:
+        text = (REPO_ROOT / "docs" / "evaluation.md").read_text(encoding="utf-8")
+        section = text.split("\n## The scenarios\n", 1)[1].split("\n## ", 1)[0]
+        return [
+            line.split("|")[1].strip().strip("`")
+            for line in section.splitlines()
+            if line.startswith("| `")
+        ]
+
+    def test_every_scenario_has_one_row_and_every_row_a_scenario(self):
+        names = self._names()
+        self.assertTrue(names, "no table rows parsed; the heading or table format changed")
+        self.assertEqual(sorted(names), sorted(s.name for s in SCENARIOS))
+
+
 if __name__ == "__main__":
     unittest.main()
