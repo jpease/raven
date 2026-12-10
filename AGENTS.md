@@ -44,6 +44,15 @@ This repository is Raven itself: the reusable template library and installer for
 - Over budget means cut or split. A raised budget constant is reported by `check-staged-relaxation.py` unless its line carries a marker and a reason.
 - `raven-hygiene: allow` exempts a line that has to keep its shape, such as an example teaching the pattern; a marker quoted in backticks does not count. Document and section budgets take no marker. Real markers outside `tests/` are capped by `MARKER_BUDGET`, except one approving a limit change, whose job ends with that commit.
 
+## Merging To Main
+
+- `main` is protected. Thirteen status checks are required, for administrators too: `Checks (Python 3.11)` through `(Python 3.14)`, `Self-check`, and one `Template smoke` per template language. Changes reach `main` through a pull request.
+- Merge in two separate commands. Run `gh pr checks <number> --watch` on its own and read its exit status; only then run `gh pr merge <number> --rebase --delete-branch`.
+- Do not pipe the watch into `tail`, `cut`, or `grep` ahead of `&&`. A pipeline reports its last command's status, so a failed check reads as success.
+- Push every commit before starting the watch, or it reports the previous run.
+- When a job fails on a download and no test ran, rerun it with `gh run rerun <run-id> --failed`. Do not merge around it.
+- Adding or renaming a CI job means updating the required checks in the branch protection settings in the same change, or the pull request waits on a check that never reports.
+
 ## Local Instruction Boundary
 
 - Project-specific instructions for maintaining Raven belong above the managed block in this file.
