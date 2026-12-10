@@ -44,6 +44,7 @@ from __future__ import annotations
 
 import json
 import re
+import tomllib
 from pathlib import Path
 
 # --------------------------------------------------------------------------
@@ -113,10 +114,9 @@ def _split_list(body: str) -> list[str]:
 def parse_toml_like(text: str) -> dict:
     """Parse the `[section]` + `key = value` subset TOML and INI configs share.
 
-    Deliberately not a TOML implementation: the same reader serves INI-style
-    configs, which `tomllib` rejects. What it does read is the
-    shape every linter config Raven ships actually uses -- table headers,
-    scalars, and arrays written inline or across lines. Anything it cannot
+    Not a TOML implementation. It reads the INI-style configs (`mypy.ini`,
+    `setup.cfg`), which `tomllib` rejects, and TOML text that `tomllib`
+    cannot parse; see `parse_toml_config`. Anything it cannot
     read is dropped, never guessed at: an unreadable key produces no rule
     result, which reports the config as fine, and reporting a healthy config
     as fine is the safe direction for a check that blocks commits.
@@ -163,12 +163,22 @@ def parse_toml_like(text: str) -> dict:
     return settings
 
 
-def _flatten_json(data: object, prefix: str, out: dict) -> None:
+def _flatten(data: object, prefix: str, out: dict) -> None:
+    """Write parsed `data` into `out` as `{"dotted.path": str | list[str]}`.
+
+    An array of tables (`[[tool.mypy.overrides]]`) is flattened entry by entry
+    under the array's own path, later entries winning, so a setting inside one
+    is still visible to the rule table.
+    """
     if isinstance(data, dict):
         for key, value in data.items():
-            _flatten_json(value, f"{prefix}.{key}" if prefix else str(key), out)
+            _flatten(value, f"{prefix}.{key}" if prefix else str(key), out)
         return
     if isinstance(data, list):
+        if data and all(isinstance(item, dict) for item in data):
+            for item in data:
+                _flatten(item, prefix, out)
+            return
         out[prefix] = [str(item) for item in data]
         return
     if isinstance(data, bool):
@@ -184,8 +194,28 @@ def parse_json_config(text: str) -> dict:
     except ValueError:
         return {}
     out: dict = {}
-    _flatten_json(data, "", out)
+    _flatten(data, "", out)
     return out
+
+
+def parse_toml_config(text: str) -> dict:
+    """Parse a TOML config (`pyproject.toml`, `Cargo.toml`) into the same flat shape.
+
+    Text that is not valid TOML goes to `parse_toml_like` instead of yielding
+    nothing. The staged check parses a config with its marked lines removed,
+    which can leave an array without its opening line, and an empty result
+    there would read as every setting having been deleted.
+    """
+    try:
+        data = tomllib.loads(text)
+    except tomllib.TOMLDecodeError:
+        return parse_toml_like(text)
+    out: dict = {}
+    _flatten(data, "", out)
+    return out
+
+
+_PARSERS = {"json": parse_json_config, "toml": parse_toml_config, "ini": parse_toml_like}
 
 
 #: Config files this module knows how to read, and the tool namespace each
@@ -202,26 +232,33 @@ CONFIG_FILES: tuple = (
     ("ruff.toml", "toml", "ruff"),
     (".ruff.toml", "toml", "ruff"),
     ("pyrightconfig.json", "json", "pyright"),
-    ("mypy.ini", "toml", None),
-    (".mypy.ini", "toml", None),
-    ("setup.cfg", "toml", None),
+    ("mypy.ini", "ini", None),
+    (".mypy.ini", "ini", None),
+    ("setup.cfg", "ini", None),
     ("tsconfig.json", "json", "tsconfig"),
     ("Cargo.toml", "toml", None),
 )
 
 
+#: Cargo's table form of a lint, `all = { level = "allow", priority = -1 }`.
+_CARGO_LINT_FIELD = re.compile(r"^(lints\.(?:clippy|rust)\.[^.]+)\.(level|priority)$")
+_MYPY_OVERRIDES = "mypy.overrides."
+
+
 def normalize(settings: dict, prefix: str | None) -> dict:
     """Rewrite raw keys into the `<tool>.<path>.<key>` form the rule table matches.
 
-    Three normalizations, each undoing a way the same setting is spelled
-    differently depending on which file it lives in:
+    Each normalization undoes a way the same setting is spelled differently
+    depending on which file it lives in:
 
     * `tool.` is stripped, so `pyproject.toml`'s `[tool.ruff.lint]` and
       `ruff.toml`'s `[lint]` (given `prefix="ruff"`) land on one key.
     * `prefix` is prepended for a file whose own name supplies the tool.
-    * mypy's per-module `[mypy-some.module]` sections collapse to `mypy.`,
-      because `ignore_errors = true` under one is the same relaxation as
-      under the global section, only narrower.
+    * mypy's per-module sections collapse to `mypy.`, whether written as
+      `[mypy-some.module]` or as a `[[tool.mypy.overrides]]` entry, because
+      `ignore_errors = true` under one is the same relaxation as under the
+      global section, only narrower.
+    * A Cargo lint written as a table is read by its `level`.
     """
     out: dict = {}
     for key, value in settings.items():
@@ -230,6 +267,13 @@ def normalize(settings: dict, prefix: str | None) -> dict:
             norm = f"{prefix}.{norm}"
         if norm.startswith("mypy-"):
             norm = "mypy." + norm.split(".", 1)[1] if "." in norm else norm
+        if norm.startswith(_MYPY_OVERRIDES):
+            norm = "mypy." + norm[len(_MYPY_OVERRIDES) :]
+        cargo_field = _CARGO_LINT_FIELD.match(norm)
+        if cargo_field:
+            if cargo_field.group(2) == "priority":
+                continue
+            norm = cargo_field.group(1)
         out[norm] = value
     return out
 
@@ -240,16 +284,14 @@ def read_config(path: Path, fmt: str, prefix: str | None) -> dict:
         text = path.read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError):
         return {}
-    raw = parse_json_config(text) if fmt == "json" else parse_toml_like(text)
-    return normalize(raw, prefix)
+    return normalize(_PARSERS[fmt](text), prefix)
 
 
 def read_config_text(text: str, name: str) -> dict:
     """Parse config `text` as if it were the file called `name`; {} for an unknown name."""
     for candidate, fmt, prefix in CONFIG_FILES:
         if candidate == name or name.endswith("/" + candidate):
-            raw = parse_json_config(text) if fmt == "json" else parse_toml_like(text)
-            return normalize(raw, prefix)
+            return normalize(_PARSERS[fmt](text), prefix)
     return {}
 
 

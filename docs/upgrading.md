@@ -85,6 +85,24 @@ The home directory itself is the one destination Raven skips: there
 un-hiding it would pull gigabytes of transcripts and caches into every search
 from `$HOME`. A repository *under* your home directory is unaffected.
 
+## `.raven/config.toml` is read as TOML
+
+Raven reads `.raven/config.toml` with Python's standard TOML parser. Earlier
+releases used a looser reader, so a config that worked before can now stop a
+command with `... is not valid Raven config`, followed by the line and column.
+Four things the old reader accepted are errors now:
+
+- an unquoted string, `template = python`; write `template = "python"`
+- a section header that appears twice, such as a second `[exclude]` added at
+  the end of the file; merge the keys into the first one
+- a key assigned twice in one section
+- a boolean in any other case than `true` or `false`
+
+A source whose name contains a dot needs quotes: `[sources."a.b"]`.
+
+The hooks installed in your repository keep their own lenient reader and are
+unaffected.
+
 ## When a file already exists
 
 Two different things can happen, depending on the file.
