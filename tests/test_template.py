@@ -262,7 +262,7 @@ paths = [".claude/skills/raven-plan/**"]
             ),
             (
                 REPO_ROOT / "common" / ".codex" / "hooks.json",
-                "json.loads(payload)['cwd']",
+                'json.loads(payload)["cwd"]',
                 "python .codex/",
             ),
         ]
