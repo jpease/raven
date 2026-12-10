@@ -78,16 +78,12 @@ def staged_diff() -> str:
 def changed_paths_raw() -> bytes:
     """Raw NUL-delimited output of `git diff --cached --name-status -z`.
 
-    `-z` disables path quoting entirely, unlike the default `diff --git a/X
-    b/Y` header path discovery used to parse: that header quotes X/Y (as a
-    C-style backslash-escaped string wrapped in `"..."`) whenever a path
-    holds a byte >= 0x80 (subject to `core.quotePath`; true is the default)
-    or a literal `"`/backslash/control character (always, regardless of
-    `core.quotePath` -- the header syntax needs it to stay unambiguous). A
-    path holding only a plain space is never quoted either way, but was
-    already handled correctly by the old parsing; the quoted forms were not
-    (#193) -- `-z` sidesteps the whole class of gap by never quoting
-    anything. `--name-status` also reports a status letter
+    `-z` disables path quoting entirely, unlike a `diff --git a/X b/Y`
+    header, which quotes X/Y (as a C-style backslash-escaped string wrapped
+    in `"..."`) whenever a path holds a byte >= 0x80 (subject to
+    `core.quotePath`; true is the default) or a literal
+    `"`/backslash/control character (always). `-z` sidesteps that whole
+    class of parsing gap by never quoting anything. `--name-status` also reports a status letter
     (`A`/`M`/`D`/`R100`/`C100`/...) directly, which is what lets
     `iter_changed_paths` drop a pure deletion without a second pass scanning
     the diff body for a `deleted file mode` line.
@@ -111,8 +107,8 @@ def iter_changed_entries():
     the same value.
 
     A caller that compares a staged file against its committed self needs the
-    old path: after a rename, HEAD holds the content at the path the file
-    used to have, and reading HEAD at the new path finds nothing. Callers that
+    old path: after a rename, HEAD holds the content at the old path, and
+    reading HEAD at the new path finds nothing. Callers that
     only need somewhere to look for a finding want the new path and use
     `iter_changed_paths`.
     """
@@ -139,12 +135,11 @@ def iter_changed_entries():
 def iter_changed_paths():
     r"""Yield the destination path of every staged entry that is not a pure deletion.
 
-    For a rename or copy only `new_path` is yielded -- this is the *same* path
-    a rename/copy header's `b/Y` used to give, including a 100%-similarity
-    rename, which has no `+++`/hunk body at all and would otherwise be
+    For a rename or copy only `new_path` is yielded, including a
+    100%-similarity rename, which has no `+++`/hunk body at all and would otherwise be
     invisible to `iter_added_lines`. A deletion (status `D`) is never yielded,
     matching "removing something is never a reason to block" (see
-    `iter_added_lines`, #181).
+    `iter_added_lines`).
     """
     for status, _old_path, path in iter_changed_entries():
         if status[0] != "D":
@@ -167,7 +162,7 @@ def iter_added_lines(diff_text: str):
     treated as "nothing to scan under it": it is yielded once as
     `(path, None, raw_header_line)` so a caller can raise an explicit
     "could not scan" finding instead of every added line under that hunk
-    simply vanishing from the scan the way it used to (#193).
+    simply vanishing from the scan.
     """
     path: str | None = None
     line_no: int | None = None
@@ -270,7 +265,7 @@ def marker_covered_lines(text: str, path: str) -> set[int]:
     line its outermost bracket opened on: `ruff format` splits a call that
     ran past the line length and carries the trailing marker down to the
     closing bracket, stranding the text the marker was written for on a line
-    of its own (#237). Reach stops at that construct -- a marker on `)` says
+    of its own. Reach stops at that construct -- a marker on `)` says
     nothing about the line after it.
 
     Bracket pairing runs over `tokenize`'s `OP` tokens rather than a
@@ -279,8 +274,7 @@ def marker_covered_lines(text: str, path: str) -> set[int]:
     the wrong range would be worse than one that covered nothing. When
     `tokenize` cannot read the text (a syntax error, a file staged
     mid-merge) or the path is not Python, only the marked lines themselves
-    come back -- the behavior every caller had before this expansion, which
-    can only ever under-suppress.
+    come back, which can only ever under-suppress.
     """
     covered = {
         line_no for line_no, line in enumerate(text.splitlines(), start=1) if has_marker(line)

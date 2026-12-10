@@ -25,11 +25,10 @@ Modes:
                               pre-push argument) to bound the scan by that
                               remote's tracking refs.
 
-Ref updates arrive on stdin rather than argv so an arbitrarily large push
-(`git push --all` on a many-branch repo) cannot overflow the argument list, and
-so the hook can forward Git's plan byte-for-byte without re-quoting it in POSIX
-sh. Reading stdin is opt-in via --push-plan, which keeps the bare `outbound`
-invocation (used by hand and by this repo's tests) from blocking on a terminal.
+Ref updates arrive on stdin rather than argv so a large push (`git push --all`)
+cannot overflow the argument list and the hook can forward Git's plan without
+re-quoting it in POSIX sh. Reading stdin is opt-in via --push-plan, so a bare
+`outbound` invocation does not block on a terminal.
 
 A content line that must name the phrase can carry `ALLOW_MARKER` to be passed
 over; commit *messages* have no such escape, having nowhere to put a marker
@@ -111,14 +110,9 @@ def _raven_config_module():
 def _read_config_bool(config_path: Path, section: str, key: str, default: bool) -> bool:
     """Read a boolean flag from ``config_path``, defaulting on anything short of a clean read.
 
-    Was previously a byte-for-byte copy of commit-msg's own regex-based
-    ``_read_config_bool`` (deliberately, per that hook's docstring, since it
-    cannot depend on this lib/ directory) -- but this file already lives
-    alongside the shared parser, so there is no reason for it to carry its
-    own duplicate implementation too. Also fixes the same pre-existing gap as
-    commit-msg's copy: an unreadable-but-present config used to propagate an
-    uncaught ``OSError`` instead of falling back to ``default`` like every
-    other read failure here already did.
+    Delegates to the shared parser rather than carrying a copy of commit-msg's
+    regex reader (which cannot import this lib/ directory). An unreadable but
+    present config falls back to ``default`` like every other read failure.
     """
     raven_config = _raven_config_module()
     try:
@@ -230,11 +224,6 @@ def _default_remote_branch() -> str | None:
     that default ever moves. Only when the clone has no `origin/HEAD` -- it is
     not created by `git clone --single-branch`, among others -- does it guess
     from `FALLBACK_DEFAULT_BRANCHES`.
-
-    This previously hardcoded a single conventional name. That is correct in
-    Raven's own repository and wrong in any consumer that chose differently,
-    which is the worst shape for a template defect: the tests pass upstream and
-    the scan quietly does nothing downstream.
     """
     head = _git(["symbolic-ref", "--short", "refs/remotes/origin/HEAD"])
     if head.returncode == 0 and head.stdout.strip():

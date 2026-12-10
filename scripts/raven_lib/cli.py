@@ -432,12 +432,10 @@ def _run(
     """Validate, then apply or preview, a template installation/upgrade.
 
     ``config`` must already be validated by the caller (via
-    ``_load_config_or_report``) -- this used to re-read it here with a bare
-    ``load_config``, so a config that became malformed between the caller's
-    check and this call raised an uncaught ``ConfigError`` (#173). Both
-    current callers, ``cmd_install`` and ``cmd_upgrade``, already validate
-    before calling in, so this takes the validated result rather than
-    re-reading and re-validating it a second time.
+    ``_load_config_or_report``). Both callers, ``cmd_install`` and
+    ``cmd_upgrade``, validate before calling in, so this takes the validated
+    result rather than re-reading it, which could fail on a config that
+    became malformed in between.
     """
     if platform_override is not None:
         # The effective config reflects the requested platform's skill gating

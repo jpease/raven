@@ -178,8 +178,8 @@ def codex_home(scratch: Path, root: Path) -> Path:
     `$CODEX_HOME` points at. A `-c projects.<path>.trust_level=trusted`
     override on the command line does not (tried live, 2026-09-02: the hook
     stayed silent), and a fresh temporary directory is trusted by nobody, so
-    every Codex trial before this ran the Raven arm with its adapter files
-    inert and reported a number for guidance the agent never received.
+    without this table the Raven arm runs with its adapter files inert and
+    measures guidance the agent never received.
 
     A private home also replaces `--ignore-user-config`: the operator's
     config, rules, and skills are absent by construction instead of by flag.

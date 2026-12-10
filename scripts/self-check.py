@@ -448,10 +448,7 @@ def validate_aggregate_budget() -> None:
         # AGENTS.md's Convergence section and search bullets, `raven-comments.md`
         # joining SHARED, and elixir's reset to total plus ten.
         "python": (2189, "python/.claude/rules/raven-python.md"),
-        "elixir": (
-            2288,  # raven-hygiene: allow -- reset to total plus ten; headroom was five
-            "elixir/.claude/rules/raven-elixir.md",
-        ),
+        "elixir": (2288, "elixir/.claude/rules/raven-elixir.md"),
         "rust": (2178, "rust/.claude/rules/raven-rust.md"),
         "swift": (2069, "swift/.claude/rules/raven-swift.md"),
         "typescript": (2081, "typescript/.claude/rules/raven-typescript.md"),
@@ -867,21 +864,16 @@ def run_type_check() -> None:
     `check-fast typecheck test`, and `typecheck` is `pyright`. Matching that
     order here is why this runs after ruff and before the unit tests below.
 
-    Not made mandatory: `.github/workflows/ci.yml`'s `checks` matrix job
-    already runs pyright across the full Python 3.11-3.14 matrix, while the
-    separate `self-check` job installs only ruff+pytest. Requiring pyright
-    here would break that job for no new signal the matrix job doesn't
-    already give across four interpreters. So: run it when available, and
-    when it is not, say so loudly rather than silently passing -- matching
-    this repo's own precedent for optional tools (`gate_run._recipe_finding`'s
-    "gate could not run: command not found" WARN, and the justfile `audit`
-    recipe's "osv-scanner is not installed; skipping").
+    Not made mandatory: the dev group installs pyright, so `uv run` and CI
+    always have it, but a contributor running this script from a bare
+    interpreter may not. Run it when available; when it is not, say so
+    instead of passing quietly, as `gate_run._recipe_finding` does for a
+    recipe whose command is missing.
     """
     if shutil.which("pyright") is None:
         print("==> type check (skipped: pyright not found on PATH)")
-        print("    Type coverage is expected from CI's `checks` job (pyright across")
-        print("    the Python 3.11-3.14 matrix). Install pyright to check it locally too:")
-        print("    https://microsoft.github.io/pyright/#/installation")
+        print("    Install the dev group to check types locally too:")
+        print("    uv sync, or python -m pip install --group dev")
         return
     run("pyright", ["pyright"])
 

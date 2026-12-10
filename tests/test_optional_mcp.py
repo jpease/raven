@@ -21,7 +21,7 @@ from helpers import RavenTestCase, install_ns, raven, upgrade_ns
 from raven_lib.config import (
     ConfigError,
     build_config,
-    parse_simple_toml,
+    parse_config_toml,
     replace_optional_mcp_line,
 )
 from raven_lib.doctor import optional_mcp_findings
@@ -38,7 +38,7 @@ CATALOG = ["gitnexus"]
 
 
 def _config(text: str):
-    return build_config(parse_simple_toml(text), exists=True)
+    return build_config(parse_config_toml(text), exists=True)
 
 
 class OptionalMcpConfigTests(RavenTestCase):

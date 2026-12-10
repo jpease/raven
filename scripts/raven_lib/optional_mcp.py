@@ -1,12 +1,12 @@
 """Decide which opt-in MCP servers a repository keeps when `raven upgrade` runs.
 
-Raven used to ship a `gitnexus` MCP server to every repository. It is now an
-opt-in catalog entry (`common/.raven/mcp-optional.json`) selected by
-`[mcp] optional` in `.raven/config.toml`. Raven owns `.mcp.json`,
-`.codex/config.toml` and `.gemini/settings.json` wholesale, so an unmodified copy
-is rewritten in place on upgrade: without a decision, a repository that relied on
-the old default would silently lose a working server. This module turns that
-case into an explicit keep-or-remove question.
+The `gitnexus` MCP server is an opt-in catalog entry
+(`common/.raven/mcp-optional.json`) selected by `[mcp] optional` in
+`.raven/config.toml`. Raven owns `.mcp.json`, `.codex/config.toml` and
+`.gemini/settings.json` wholesale, so an unmodified copy is rewritten in place
+on upgrade: without a decision, a repository that had the server installed
+would silently lose it. This module turns that case into an explicit
+keep-or-remove question.
 
 The config key is the record of the decision. Absent means "not decided yet"
 (`RavenConfig.optional_mcp is None`); `[]` means "decided none". Only the absent

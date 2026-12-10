@@ -1,66 +1,41 @@
 """Decide whether a quality gate that exited 0 actually checked anything.
 
-A gate is only a constraint while it can fail, and a tool that runs, finds
-nothing to look at, and exits 0 reports the same green as one that checked
-every file and found no problem. `gate_run` grades on the exit code alone, so
-without this module a moved source directory, a renamed extension, or a
-narrowed path turns a gate into a green no-op that no one notices.
-
-Each detector below encodes one way a gate tool reports having done no work,
-verified against a real run of that tool rather than inferred from its docs.
-A tool whose no-work behavior has not been verified gets no detector: a
-missing detector reports a gate as OK, which is where `gate_run` already
-stands, while a guessed one warns on healthy projects and teaches people to
-ignore the warning. Absence of a signature is never proof that work happened
--- a silent gate stays OK.
+`gate_run` grades on the exit code alone, so a moved source directory, a
+renamed extension, or a narrowed path turns a gate into a green no-op. Each
+detector encodes one way a gate tool reports having done no work, verified
+against a real run of that tool. An unverified tool gets no detector: a
+guessed one warns on healthy projects. A silent gate stays OK.
 
 Verified (each exits 0):
   ruff     -- `ruff check .` over a tree holding no Python file
-  pytest   -- `collected 0 items` (pytest itself exits 5; the line only
-              reaches here when a recipe swallowed that code, which is the
-              case worth catching)
+  pytest   -- `collected 0 items` (a recipe swallowed pytest's exit 5)
   go       -- `go test ./...` where every package prints `[no test files]`
   cargo    -- `cargo test` where every test binary prints `running 0 tests`
   luacheck -- a `Total:` line reading `in 0 files`
   mix      -- `There are no tests to run`
-  vitest   -- `No test files found, exiting with code 0`, which only `vitest
-              run --passWithNoTests` can reach: plain `vitest run` exits 1,
-              so the flag is what turns the gate green
+  vitest   -- `No test files found, exiting with code 0` (only reachable via
+              `--passWithNoTests`; plain `vitest run` exits 1)
   rubocop  -- `0 files inspected, no offenses detected`
   minitest -- a `0 runs, 0 assertions` summary from `rake test`
   credo    -- `No files found!` and an Analysis line reading `on 0 files`
-  jest     -- `No tests found, exiting with code 0`, the `--passWithNoTests`
-              form; plain `jest` says `code 1` and exits 1
-  pyright  -- `Total files checked: 0`. Plain `pyright` prints the same
-              `0 errors, 0 warnings, 0 informations` whether it analyzed five
-              hundred files or none, so the python template's `typecheck`
-              recipe runs `pyright --stats` to make the count observable
+  jest     -- `No tests found, exiting with code 0` (`--passWithNoTests`)
+  pyright  -- `Total files checked: 0`; the python template's `typecheck`
+              recipe runs `pyright --stats` to make the count visible
   swift    -- the swift template's own `lint` and `build` recipes echo a skip
-              line when no Swift file is tracked and when neither
-              `Package.swift` nor an Xcode project exists. Raven writes those
-              strings, so unlike every other entry here they cannot drift
+              line when no Swift file or package exists; Raven writes them
 
-No detector, because the tool's output is the same either way: `eslint`,
+No detector, because the output is the same either way: `eslint`,
 `xcrun swift-format lint`, `mix format --check-formatted`, `stylua --check`,
-`cargo fmt --check`, `cargo clippy`, and `gofmt -l .` print nothing at all on
-success, matched files or not, and
-`rake test` over an empty `test_files` list prints nothing either -- not even
-minitest's summary, so only a test file that defines no tests leaves the
-`0 runs` evidence below. A silent gate is graded OK.
+`cargo fmt --check`, `cargo clippy`, `gofmt -l .`, and `rake test` over an
+empty `test_files` list print nothing on success, matched files or not. Only
+a test file defining no tests leaves the `0 runs` evidence.
 
-No detector needed, because the tool already fails: `tsc` exits 2 (TS18003),
-`prettier --check` exits 2, `busted` exits 1, `golangci-lint run` exits 5 (`no
-go files to analyze`), `swift test` over an empty `Tests` directory exits 1
-(`no tests found`), and `go test ./...` over zero packages exits 1. `gate_run`
-reports each of those as a failing gate already.
+No detector needed, because the tool already fails: `tsc` (exit 2),
+`prettier --check` (2), `busted` (1), `golangci-lint run` (5), `swift test`
+over an empty `Tests` directory (1), `go test ./...` over zero packages (1).
 
-One string that looks like evidence and is not: `swift test` on a package
-using swift-testing prints XCTest's `Executed 0 tests, with 0 failures` in the
-same run where swift-testing reports the tests it actually ran. Matching it
-would flag a healthy suite, so nothing does -- see the test pinning that.
-
-Everything the templates run has now been probed against a tree with nothing
-to check. Nothing is left unverified.
+Not evidence: on a swift-testing package, `swift test` prints XCTest's
+`Executed 0 tests, with 0 failures` in the same run that ran real tests.
 """
 
 from __future__ import annotations

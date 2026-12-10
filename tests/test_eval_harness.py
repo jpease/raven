@@ -210,13 +210,13 @@ class FixtureTests(unittest.TestCase):
             self._build_with_config(_by_name("fixed-cost"), with_raven=True, config=config)
 
     def test_every_ablation_config_targets_python(self):
-        from raven_lib.config import build_config, parse_simple_toml
+        from raven_lib.config import build_config, parse_config_toml
 
         paths = sorted((REPO_ROOT / "evals" / "ablations").glob("*.toml"))
         self.assertEqual(len(paths), 7)
         for path in paths:
             with self.subTest(config=path.name):
-                raw = parse_simple_toml(path.read_text(encoding="utf-8"))
+                raw = parse_config_toml(path.read_text(encoding="utf-8"))
                 self.assertEqual(build_config(raw, exists=True).template, "python")
 
     def test_both_arms_get_identical_scenario_files(self):

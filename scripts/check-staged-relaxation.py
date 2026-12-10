@@ -1,84 +1,40 @@
 #!/usr/bin/env python3
 r"""Block a staged change that quietly relaxes a quality gate.
 
-Raven's guidance tells an agent not to weaken a gate in eight places -- the
-python rules file, the python quality doc, `raven-write-tests`,
-`raven-dependency-update`, and `raven-guardrails` -- and until this script
-none of them was enforceable. Every one is prose an agent can read, agree
-with, and then edit the config anyway (issue #229). This is the enforcement:
-the relaxation still lands if it is meant to, but only as a line a reviewer
-can see someone chose.
+A relaxation may still land, but only as a line a reviewer can see someone
+chose. Five detectors run over the staged index:
 
-It is the sibling of the gate checks that already exist mechanically: a hook
-that does nothing (`assess._hook_is_trivial`), a recipe nothing reaches
-(`assess._recipes_reachable_from`), a recipe that cannot fail
-(`assess._unfailable_reason`), and a gate that runs over no files
-(`gate_evidence`). Config relaxation is the case where the gate is wired,
-reachable, and able to fail, and has been configured not to look.
-
-Five detectors run over the staged index:
-
-1. **An unexplained suppression comment** added to a `.py` file. A
-   suppression with no rule code silences everything on its line; one with a
-   code and no reason leaves the next reader no way to tell a considered
-   exception from a shortcut. Raven's own python rules ask for "the narrowest
-   scoped suppression with a reason comment", and
-   `.claude/scripts/raven-capability-roster.py` shows the shape that passes:
-   a single code followed by why. File-level blanket forms
-   (`ruff: noqa` with no code, `mypy: ignore-errors`) are always reported --
-   there is no narrow version of them. Like detector 2, this compares the
-   committed and staged versions of the same file: each side is reduced to a
-   multiset of the suppressions that would report, and only a staged one with
-   no committed counterpart is a finding. Reading added diff lines instead
-   meant a whitespace-only reformat reported every suppression the file
-   already had, which made adopting the checker on a codebase that has any
-   impossible (#233). A suppression that only moved, or was reindented, or
-   travelled through a rename matches itself and stays silent; a second copy
-   of one, or one that lost its reason, does not.
-
-2. **A linter config edit that loosens the gate**, found by parsing the
-   committed and staged versions of the same file and comparing them through
-   `raven_lib.gate_config.relaxations`. Widening ruff's `ignore`, adding a
-   `per-file-ignores` entry, dropping a rule from `select`, lowering
-   pyright's `typeCheckingMode`, or setting mypy's `ignore_errors` all
-   report; adding a rule to `select`, or removing one from `ignore`, never
-   does. Only the config files `gate_config` can read are compared -- see its
-   docstring for why ESLint and RuboCop are not among them.
-
+1. **An unexplained suppression comment** added to a `.py` file: no rule
+   code, or a code with no reason. File-level blanket forms (`ruff: noqa`
+   with no code, `mypy: ignore-errors`) always report. The committed and
+   staged versions of the file are each reduced to a multiset of reportable
+   suppressions; only a staged one with no committed counterpart is a
+   finding. A suppression that moved, was reindented, or travelled through a
+   rename stays silent; a second copy, or one that lost its reason, reports.
+2. **A linter config edit that loosens the gate**, found by comparing the
+   committed and staged files through `raven_lib.gate_config.relaxations`:
+   widening ruff's `ignore`, adding a `per-file-ignores` entry, dropping a
+   rule from `select`, lowering pyright's `typeCheckingMode`, setting mypy's
+   `ignore_errors`. Tightening never reports. Only config files `gate_config`
+   can read are compared.
 3. **A test removed or switched off.** An added unconditional skip
    (`@pytest.mark.skip`, `@unittest.skip`, `self.skipTest`) reports;
-   `skipif`/`skipIf`/`skipUnless` never does, because a conditional skip
-   states the condition under which the test does not apply and is how this
-   repo's own suite handles a platform-specific case. A file that ends the
-   diff with fewer test functions than it started with reports the net loss:
-   renaming or replacing a test adds one back and stays silent.
-
+   `skipif`/`skipIf`/`skipUnless` never does, because it states when the test
+   does not apply. A file ending the diff with fewer test functions than it
+   started with reports the net loss; a rename or replacement stays silent.
 4. **A gate limit moved the loose way.** `LIMIT_CONSTANTS` names Raven's own
-   budgets (`check-prose.py`, `self-check.py`, the eval ceilings and trial
-   minimum) and which direction loosens each. Both versions are parsed and
-   every number compared; a removed entry counts as loosened, except a
-   `self-check.py` `THRESHOLDS` budget whose file the same change deletes.
+   budgets and which direction loosens each. A removed entry counts as
+   loosened, except a `self-check.py` `THRESHOLDS` budget whose file the same
+   change deletes.
+5. **A gate dropped from `check-fast`** in the root justfile.
 
-5. **A gate dropped from `check-fast`** in the root justfile, which is what
-   the pre-commit hook runs.
+A line carrying the literal marker `raven-hygiene: allow` is exempt, as in
+`check-staged-hygiene.py`. For a config file the marker is applied before
+parsing. A test-count finding has no line to mark; a marker on any added line
+in the same file suppresses it. For detector 3 the marker also reaches back
+over a construct a closing bracket ends (`marker_covered_lines`).
 
-A line carrying the literal marker `raven-hygiene: allow` is exempt -- the
-same single-line, diff-visible escape hatch `check-staged-hygiene.py`
-established, and for the same reason: a legitimate relaxation must stay
-possible without a file- or directory-level exclusion that would hide the
-next one. For a config file the marker is applied before parsing, so a
-marked line is simply not part of the comparison. A test-count finding has
-no line of its own to mark; a marker on any added line in the same file
-suppresses it. For detector 3 the marker also reaches back over a construct
-a closing bracket ends (`marker_covered_lines`), because `ruff format`
-splits a long skip decorator and carries the trailing marker down to the
-bracket, away from the line the detector reports (#237).
-
-This script is repo-owned, not shipped: it lives in `scripts/`, not
-`common/` or `.raven/git-hooks/`, so installing or upgrading a downstream
-project from this template never pulls it in. It is wired into this repo's
-own gate via the root `justfile`'s `relaxation` recipe.
-
+Repo-owned, not shipped; wired in via the `justfile`'s `relaxation` recipe.
 Exit codes: 0 (clean, including an empty staged diff), 1 (a finding was
 reported -- blocks the commit), 2 (the staged diff could not be read due to
 a tooling/environment problem, not a content finding).
@@ -293,8 +249,7 @@ def _changed_python_paths():
 
     The two differ only for a staged rename or copy, where the committed
     content is at the old path. Without that, `git mv` plus any edit would
-    report every suppression the file already carried -- the same adoption
-    problem #233 is about, in a form a reformat does not reach.
+    report every suppression the file already carried.
     """
     for status, old_path, path in iter_changed_entries():
         if status[0] == "D" or not _is_python(path):
@@ -413,7 +368,7 @@ def _test_findings(diff_text: str) -> list[Finding]:
     A marker's reach comes from `marker_covered_lines`, not from the added
     line alone: `ruff format` splits a long `@pytest.mark.skip(reason=...)`
     and leaves the marker on the closing bracket, two lines below the
-    decorator reported here (#237). `marked_files`, which suppresses the
+    decorator reported here. `marked_files`, which suppresses the
     file-level test-count finding, is still filled only where a marker was
     actually written -- that escape hatch has no bracket to reach back from.
     """

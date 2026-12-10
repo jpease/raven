@@ -1,87 +1,43 @@
 #!/usr/bin/env python3
 r"""Block staged content that leaks a home-directory path or a private repo name.
 
-Enforces AGENTS.md's "Public Repository Hygiene" section: this repo is
-public, so a staged doc, spec, or plan that names a private downstream repo,
-or spells out a contributor's home-directory absolute path, must not land.
-Scans the *added* lines of `git diff --cached` -- a line being removed (e.g.
-the commit that cleans up a leak) is never a reason to block -- plus, since
-#181, the destination *path* of every new, modified, or renamed staged entry
-(a pure rename's path is otherwise invisible: it has no `+++`/hunk body at
-all).
-
-Two independent checks run per added line and per changed path:
+Enforces AGENTS.md's "Public Repository Hygiene" section. Scans the *added*
+lines of `git diff --cached` (a removed line never blocks) plus the
+destination *path* of every new, modified, or renamed staged entry. Two independent checks run per added line and path:
 
 1. A home-directory absolute path: `/Users/<x>`, `/home/<x>`, `~/<x>`,
-   `$HOME/<x>`, `C:\\Users\\<x>`, `C:/Users/<x>`, or the WSL
-   `/mnt/c/Users/<x>` form. Matching is case-insensitive and tolerates a
-   doubled path separator, e.g. two slashes in a row (raven-hygiene:
+   `$HOME/<x>`, `C:\\Users\\<x>`, `C:/Users/<x>`, `/mnt/c/Users/<x>` (WSL).
+   Matching is case-insensitive and tolerates a doubled path separator, e.g.
+   two slashes in a row (raven-hygiene:
    allow -- documentation about the pattern, not a real path). A
-   known-shared, non-personal segment right after the prefix (`Shared`,
-   `Public` -- e.g. `/Users/Shared/...`, `C:\Users\Public\...`) is exempt,
-   as is the documented placeholder (`<name>`, `<downstream-repo>`, ...).
-   This is a narrow, explicit skip-list, not general path/URL
-   disambiguation -- a path whose final segment merely *looks like* a web
-   route (raven-hygiene: allow -- documentation about the pattern, not a
-   real path) still matches; that ambiguity is a known, accepted residual
-   limitation.
+   known-shared segment right after the prefix (`Shared`, `Public` -- e.g.
+   `/Users/Shared/...`, `C:\Users\Public\...`) is exempt, as is the
+   documented placeholder (`<name>`, `<downstream-repo>`, ...). A path whose
+   final segment merely *looks like* a web route (raven-hygiene: allow --
+   documentation about the pattern, not a real path) still matches.
 2. A name from an optional local denylist of private repository names (see
-   `load_denylist`). No denylist present means this half is skipped, not an
-   error -- most contributors never create one. Matching is whole-word
-   (`\b<name>\b`, case-insensitive) so a denylisted name does not fire
-   inside an unrelated longer word (`core` no longer matches `hardcore`).
-   Word boundaries alone do not stop a short, common English word from
-   matching a genuine, unrelated standalone use (`app`, `web`, `api`), so
-   entries shorter than `MIN_DENYLIST_ENTRY_LENGTH` are also rejected at
-   load time, individually, with a warning -- the rest of the denylist
-   still applies.
+   `load_denylist`). No denylist skips this half. Matching is whole-word
+   (`\b<name>\b`, case-insensitive). Entries shorter than
+   `MIN_DENYLIST_ENTRY_LENGTH` are rejected at load time, individually, with
+   a warning: a short common word would match unrelated uses.
 
-Two closely related evasions are also covered:
-
-- A name or path split across exactly two consecutive added lines (no
-  context/removed line between them, same file): each added line is joined
-  with the immediately preceding added line -- both with no separator and
-  with a single space inserted -- and the join is checked too. This is a
-  narrow, targeted fix for the specific two-line-split gap, not a switch to
-  scanning a file's full post-image; content in an added line that is not
-  adjacent to another added line is only ever checked on its own.
-- A binary file's content is never scanned -- a binary diff shows no line
-  content at all, so there is nothing for a text-pattern checker to see.
-  This is an accepted, permanent gap; what *does* get checked is the
-  binary file's own *path*, per the path-scanning behavior above.
-
-Path discovery (`iter_changed_paths`) reads `git diff --cached
---name-status -z`, not `diff --git a/X b/Y` header text: `-z`'s
-NUL-delimited output is immune to path quoting, so a path holding a
-non-ASCII byte, an embedded `"`, or any other character git would
-otherwise quote/escape in the header form is still scanned (#193). Added
-*line* content scanning still walks the full unified diff; a hunk header
-that doesn't match the standard `@@ -a,b +c,d @@` shape (in practice: only
-a git "combined diff" `@@@ ... @@@` header, which no known real `git diff
---cached` invocation actually produces) is never silently skipped either --
-it is reported as its own finding ("could not be scanned"), not swallowed.
+A name or path split across two consecutive added lines is caught: each
+added line is joined with the preceding one, with and without a space, and
+the join is checked too. A binary file's content is never scanned; its *path*
+still is. A hunk header that does not match `@@ -a,b +c,d @@` is reported as
+its own finding ("could not be scanned"), not skipped.
 
 A line carrying the literal marker `raven-hygiene: allow` anywhere on it is
 exempt from both checks. In a `.py` file a marker on a line holding only
 closing brackets and commas also covers back to the line its outermost
-bracket opened on (`marker_covered_lines`): `ruff format` splits a call that
-ran past the line length and carries the trailing marker down to the closing
-bracket, which used to leave the marker on a line with nothing to suppress
-and the commit blocked on text someone had already marked (#237). Reach
-stops at that construct; there is still no file- or directory-level
-suppression, only this diff-visible marker (see AGENTS.md's escape-hatch
-rationale). A path-level finding, and an unparseable-hunk finding, each have
-no single line to carry that marker; the former requires renaming the path,
-the latter requires manual verification before committing.
+bracket opened on (`marker_covered_lines`), because `ruff format` carries a
+trailing marker down to the closing bracket. There is no file- or
+directory-level suppression. A path-level finding requires renaming the path;
+an unparseable-hunk finding requires manual verification.
 
-This script is repo-owned, not shipped: it lives in `scripts/`, not
-`common/` or `.raven/git-hooks/`, so installing/upgrading a downstream
-project from this template never pulls it in. It is wired into this repo's
-own gate via the root `justfile`'s `hygiene` recipe.
-
-Exit codes: 0 (clean, including an empty staged diff), 1 (a finding was
-reported -- blocks the commit), 2 (the staged diff or denylist could not be
-read due to a tooling/environment problem, not a content finding).
+Repo-owned, not shipped; wired in via the `justfile`'s `hygiene` recipe.
+Exit codes: 0 clean (including an empty diff), 1 a finding (blocks the
+commit), 2 the diff or denylist could not be read (tooling, not content).
 """
 
 from __future__ import annotations
@@ -123,8 +79,7 @@ _PLACEHOLDER_SEG = r"<[^>]+>"
 # then allow underscore/dot/hyphen too. Requiring an alnum lead deliberately
 # excludes punctuation-only "segments" -- a closing backtick and sentence
 # period (AGENTS.md's own "`/Users/`." prose), or a bare ellipsis ("/Users/...")
-# used to gesture at "and so on" -- so prose about the pattern never itself
-# supplies a match.
+# -- so prose about the pattern never itself supplies a match.
 _NAME_SEG = r"[A-Za-z0-9][A-Za-z0-9_.\-]*"
 _SEG = rf"(?:{_PLACEHOLDER_SEG}|{_NAME_SEG})"
 
@@ -165,11 +120,9 @@ class Denylist:
     Returned by `load_denylist`. `None` (not a `Denylist` with an empty
     `names`) means "skip the name check entirely" -- callers must test
     `is not None`, not truthiness: a `Denylist` instance is always truthy
-    regardless of how many names it holds, unlike the `list[str] | None`
-    this function used to return. `pattern` is `None` exactly when `names`
-    is empty (nothing to search for) and is compiled once, here, from every
-    entry at once -- see `_denylist_hit`, which used to compile a fresh
-    `\\bname\\b` regex per entry on every call (#193).
+    regardless of how many names it holds. `pattern` is `None` exactly when
+    `names` is empty (nothing to search for) and is compiled once, here,
+    from every entry at once, so `_denylist_hit` does not recompile per line.
     """
 
     names: list[str]
@@ -201,13 +154,10 @@ def _denylist_hit(line: str, denylist: Denylist) -> bool:
     r"""True if `line` contains any of `denylist`'s names as a whole word, case-insensitively.
 
     Matches every name in a single pass against one pattern compiled once by
-    `load_denylist` (`denylist.pattern`), rather than compiling a fresh
-    `\\bname\\b` regex per entry on every call -- this runs per added line
-    (see `find_findings`), so a per-entry-per-call compile was repeated,
-    wasted work on every line of every staged diff (#193). Purely a
-    performance fix: which lines match is unchanged. Word-boundary matching
-    still stops a denylisted name from firing inside an unrelated longer
-    word (e.g. "core" no longer matches "hardcore"); every `denylist.names`
+    `load_denylist` (`denylist.pattern`); this runs per added line (see
+    `find_findings`), so a per-entry compile would be wasted work.
+    Word-boundary matching stops a denylisted name from firing inside an
+    unrelated longer word (e.g. "core" does not match "hardcore"); every `denylist.names`
     entry is already at least `MIN_DENYLIST_ENTRY_LENGTH` long (see
     `load_denylist`), which is what stops a short, common English word from
     matching a genuine, unrelated standalone use -- boundaries alone would
@@ -305,11 +255,11 @@ def find_findings(diff_text: str, denylist: Denylist | None) -> list[Finding]:
     see `iter_changed_paths`), reported with the `line_no == 0` sentinel;
     a hunk header `iter_added_lines` could not parse, reported once per
     path with the `line_no == -1` sentinel rather than silently dropping
-    every added line under it (#193); then added *lines*, each checked
+    every added line under it; then added *lines*, each checked
     alone and, when it is immediately adjacent to the previous added line
     in the same file (no context/removed line between them), also checked
     jointly with it -- closing a name or path split across exactly two
-    consecutive added lines (#181). A line that already fired on its own is
+    consecutive added lines. A line that already fired on its own is
     not also reported via a join, to avoid a triplicate finding for the
     same leak.
 
@@ -404,7 +354,7 @@ def _report(findings: list[Finding]) -> None:
     a denylist name (or any other private detail) reproduced a second time
     outside it. `line_no == 0` marks a path-level finding, which has no
     line to show and no line to carry the `raven-hygiene: allow` marker.
-    `line_no == -1` marks an unparseable-hunk finding (#193): `content` is
+    `line_no == -1` marks an unparseable-hunk finding: `content` is
     the raw hunk header git emitted, not staged file content, and -- same
     reasoning as the path-level case -- there is no single line to carry
     the marker either.

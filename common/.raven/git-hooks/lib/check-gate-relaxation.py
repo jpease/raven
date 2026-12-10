@@ -1,95 +1,42 @@
 #!/usr/bin/env python3
 r"""Block a staged change that adds a blanket lint suppression, in any language.
 
-A blanket suppression turns a quality gate off for a line, a file, or a whole
-crate without naming a rule. It is the cheapest way to make a red gate green,
-and Raven's shipped guidance asks for the opposite -- the narrowest scoped
-suppression -- in the python rules file, the python quality doc,
-``raven-write-tests``, ``raven-dependency-update``, and ``raven-guardrails``.
-Prose an agent can read, agree with, and then edit around. This is the part
-that runs at commit time, where an agent cannot route around it.
+A blanket suppression turns a quality gate off without naming a rule. Raven's
+guidance asks for the narrowest scoped suppression; this check enforces that at
+commit time, where an agent cannot route around it. Nine detectors across eight
+languages, dispatched by the staged file's extension (Python has two, since its
+file-level blankets have no narrow form):
 
-Nine detectors across the eight languages Raven declares gates for, each
-dispatched by the staged file's own extension. Python has two, since its
-file-level blankets have no narrow form and its line-level ones do:
+* ``.py``: a ruff/flake8, mypy, or pyright suppression naming no rule code, and
+  the two file-level blankets
+* ``.ts`` and kin: ``@ts-nocheck``, ``@ts-ignore``, an ESLint disable naming no rule
+* ``.go``: a golangci-lint directive with no linter name, or ``:all``
+* ``.rs``: an ``allow`` attribute naming a whole lint group
+* ``.rb``: a RuboCop directive disabling every cop
+* ``.swift``: a SwiftLint directive disabling every rule
+* ``.ex``: a Credo config comment naming no check
+* ``.lua``: a Luacheck inline option ignoring every warning
 
-===========  ==========================================================
-``.py``      a ruff/flake8, mypy, or pyright suppression naming no rule
-             code, and the two file-level blankets that have no narrow
-             form
-``.ts`` &c   ``@ts-nocheck``, ``@ts-ignore``, and an ESLint disable
-             naming no rule
-``.go``      a golangci-lint directive with no linter name, or ``:all``
-``.rs``      an ``allow`` attribute naming a whole lint group
-``.rb``      a RuboCop directive disabling every cop
-``.swift``   a SwiftLint directive disabling every rule
-``.ex``      a Credo config comment naming no check
-``.lua``     a Luacheck inline option ignoring every warning
-===========  ==========================================================
+Each syntax was run against the real linter first; an unconfirmed one gets none.
 
-Each syntax was run against the real linter before earning a detector, with a
-fixture that violates two rules: the narrow form leaves one reporting, the
-blanket form silences both. The upstream reference and the observed behavior
-sit beside each pattern below. A syntax that could not be confirmed that way
-gets no detector, because a missing detector reports a file as fine -- which
-is where the check already stood -- while a guessed one blocks commits in a
-language nobody tested.
+Grandfathering, not diff-walking. The committed and staged blobs of each file
+are reduced to multisets of reportable suppressions, and only a staged one with
+no committed counterpart is a finding. A suppression that moved, was reindented,
+or travelled through a rename stays silent; a second copy does not. A line
+carrying ``raven-hygiene: allow`` is passed over on both sides, so deleting the
+marker from a still-blanket suppression starts reporting it.
 
-Grandfathering, not diff-walking. For each staged file the committed and
-staged blobs are each reduced to a multiset of the suppressions that would
-report, and only a staged one with no committed counterpart is a finding.
-Reading added diff lines instead would make a whitespace-only reformat report
-every suppression the file already had, which is what made the repo-owned
-checker impossible to adopt on a codebase that has any. A suppression
-that only moved, or was reindented, or travelled through a rename matches
-itself and stays silent; a second copy of one does not.
-
-A line carrying ``raven-hygiene: allow`` is passed over, on the committed side
-as well as the staged one -- deleting the marker from a still-blanket
-suppression has to start reporting it, which only happens if the committed
-side never counted it either.
-
-What this deliberately does NOT do, relative to Raven's own repo-only
-``scripts/check-staged-relaxation.py`` and ``scripts/raven_lib/gate_config.py``
--- the same shape of narrowing ``raven_config.py`` documents for its own
-smaller parser:
-
-* **No config-file comparison.** ``gate_config`` reads ``pyproject.toml``,
-  ``ruff.toml``, ``pyrightconfig.json``, ``mypy.ini``, ``setup.cfg``,
-  ``tsconfig.json``, and ``Cargo.toml``, and reports a widened ``ignore``, a
-  lowered ``typeCheckingMode``, a disabled ``strict``/``noImplicitAny``/
-  ``strictNullChecks``, or a Cargo lint moved to ``warn``/``allow``.
-  This shipped checker still does none of that for any language, deliberately
-  -- config comparison stays repo-only, in ``gate_config.py``. What has no
-  rules at all, in that module or here, is ESLint (a JS file, not a static
-  config) and whichever of the other six templates' gate config is YAML
-  (``.golangci.yml``, ``.swiftlint.yml``, ``.rubocop.yml``) or executable
-  source (``.credo.exs``, ``.luacheckrc``); a stdlib-only runtime
-  cannot read the first without a dependency or a parser whose failure
-  mode is a false accusation, and the second means running it.
-* **No test-deletion detector.** ``def test_`` is Python. The equivalent for
-  eight toolchains is its own piece of work.
-* **No reason requirement.** The repo-owned checker also reports a suppression
-  that names a rule code but gives no reason, because that is Raven's own
-  house rule. Only Python has a settled place to put one; requiring a reason
-  in eight languages would mean eight guesses about what a reason looks like.
-  Blanket-versus-narrow is the property each linter above actually
-  demonstrates.
-* **No bracket-reaching marker.** ``staged_diff.marker_covered_lines`` extends
-  a marker on a closing bracket back over the call it closes, because
-  ``ruff format`` splits a long decorator and strands the marker. That
-  applies to the test-skip detector, which is not shipped here, and every
-  suppression this file reports is a comment that cannot be split across
-  lines by any of the nine formatters. A plain substring rule is what the
-  shipped AI-attribution scanner already uses.
+Left out, relative to the repo-only ``scripts/check-staged-relaxation.py``:
+config-file comparison (ESLint config is JS, and the other templates' YAML or
+executable configs need a parser a stdlib-only runtime lacks), test-deletion
+detection (``def test_`` is Python-only), a reason requirement (only Python has
+a settled place for one), and bracket-reaching markers (they serve the test-skip
+detector; a suppression comment cannot be split across lines).
 
 Config-gated: ``[git_hooks] block_gate_relaxation`` in ``.raven/config.toml``
-(default on) turns the check off for a repository that wants it off, matching
-how ``block_ai_attribution_content`` gates its neighbour.
-
-Exit codes: 0 (clean, including an empty staged index or a disabled check),
-1 (a finding was reported -- blocks the commit), 2 (git could not be read,
-which is a tooling problem, not a content finding).
+(default on). Exit codes: 0 (clean, including an empty staged index or a
+disabled check), 1 (a finding -- blocks the commit), 2 (git could not be read:
+a tooling problem, not a content finding).
 """
 
 from __future__ import annotations
@@ -347,7 +294,7 @@ def _changed_entries(root: Path):
     Parses ``git diff --cached --name-status -z``: ``status\0path\0`` for an
     add, modify or delete, ``status\0old\0new\0`` for a rename or copy. The old
     path is what makes a rename grandfather correctly -- HEAD holds the content
-    where the file used to be. A deletion is skipped: removing a suppression is
+    under the old name. A deletion is skipped: removing a suppression is
     never a reason to block.
     """
     result = _git(root, ["diff", "--cached", "--no-color", "--name-status", "-z"])

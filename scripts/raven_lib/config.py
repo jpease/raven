@@ -44,39 +44,7 @@ class ConfigError(Exception):
     """
 
 
-def strip_comment(line: str) -> str:
-    """Strip a trailing ``#`` comment from one line of TOML text, respecting quoted strings.
-
-    For callers that scan a config's text line by line instead of parsing it.
-    """
-    in_double = False
-    in_single = False
-    escaped = False
-    result = []
-    for char in line:
-        if escaped:
-            result.append(char)
-            escaped = False
-            continue
-        if char == "\\" and in_double:
-            result.append(char)
-            escaped = True
-            continue
-        if char == "'" and not in_double:
-            in_single = not in_single
-            result.append(char)
-            continue
-        if char == '"' and not in_single:
-            in_double = not in_double
-            result.append(char)
-            continue
-        if char == "#" and not in_double and not in_single:
-            break
-        result.append(char)
-    return "".join(result).strip()
-
-
-def parse_simple_toml(text: str) -> dict[str, object]:
+def parse_config_toml(text: str) -> dict[str, object]:
     """Parse config text as TOML; raises `ConfigError` naming the position of anything else.
 
     A dotted header such as ``[components.claude]`` is a table nested inside
@@ -234,7 +202,7 @@ def load_config(destination: Path) -> RavenConfig:
         # returning a valid-looking default config.
         raise ConfigError(f"{path} could not be read: {exc}") from exc
     try:
-        raw = parse_simple_toml(text)
+        raw = parse_config_toml(text)
     except ConfigError as exc:
         raise ConfigError(f"{path} is not valid Raven config: {exc}") from exc
     return build_config(raw, exists=True)
@@ -259,7 +227,7 @@ def default_config_text(template_name: str, include_readme: bool, platform: str 
 def _section_blocks(text: str) -> dict[str, str]:
     """Split config text into ``{section header: block text}``, preamble under ``""``.
 
-    Operates on raw text rather than `parse_simple_toml`'s parsed result
+    Operates on raw text rather than `parse_config_toml`'s parsed result
     because the point of a sync is to carry a section's *comments* across --
     the starter config is the only documentation of what each switch does,
     and a parsed dict has thrown that away. A commented-out header stays part
@@ -318,7 +286,7 @@ def sync_config_sections(destination: Path, template_name: str) -> list[str]:
     """
     path = destination / CONFIG_PATH
     text = path.read_text(encoding="utf-8")
-    config = build_config(parse_simple_toml(text), exists=True)
+    config = build_config(parse_config_toml(text), exists=True)
     template_text = default_config_text(
         template_name, config.include_readme, config.platform or "none"
     )

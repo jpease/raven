@@ -1,15 +1,15 @@
 # Raven's runtime (scripts/raven.py + scripts/raven_lib/) is stdlib-only, so
-# using Raven needs no dependencies. pytest, pytest-xdist, and ruff are development-only
-# dependencies for running this repo's own test suite -- Raven dogfoods the pytest
-# default it ships in the python template, and the eval harness tests run ruff on
-# a scenario fixture. The documented contributor path is `uv run
-# --group dev python -m pytest` (or `just test`, which wraps it); uv resolves
-# and installs this group into a project-local venv automatically. Not using
-# uv? Install the group into your own interpreter with
-# `python -m pip install --group dev`, then override the launcher (see the
-# justfile's `PYTHON` variable / `RAVEN_PYTHON` env var).
+# using Raven needs no dependencies. The dev group holds every tool this
+# repo's own gates run: pytest and pytest-xdist for the suite, ruff, pyright,
+# and ast-grep for the skeleton tests. CI installs the same group from
+# `uv.lock`, so a local run and a CI run use the same versions. The documented
+# contributor path is `uv run --group dev python -m pytest` (or `just test`,
+# which wraps it); uv resolves and installs this group into a project-local
+# venv automatically. Not using uv? Install the group into your own
+# interpreter with `python -m pip install --group dev`, then override the
+# launcher (see the justfile's `PYTHON` variable / `RAVEN_PYTHON` env var).
 [dependency-groups]
-dev = ["pytest", "pytest-xdist", "ruff"]
+dev = ["ast-grep-cli", "pyright", "pytest", "pytest-xdist", "ruff"]
 
 # No runtime package to build here -- this table exists so `uv run`/`uv lock`
 # can resolve a `requires-python` floor instead of silently defaulting to the

@@ -15,13 +15,9 @@ from pathlib import Path
 
 # This file is shared byte-for-byte between the Claude and Codex adapters (the
 # `.codex/hooks/raven-session-checkpoint.py` copy is a template-internal symlink
-# to this one). It used to be two near-identical real files that
-# each hardcoded their own adapter's scripts directory in the subprocess.run
-# call below; that let the Claude copy gain a bugfix (the isinstance guard in
-# _load_payload) without the Codex copy ever being touched. Computing the
-# adapter directory from this script's own install path -- the same pattern
-# `raven-tool-check.py` already uses for the identical problem -- makes that
-# drift structurally impossible instead of relying on a reviewer to catch it.
+# to this one). The adapter directory is computed from this script's own install
+# path, the same pattern `raven-tool-check.py` uses, so one file serves both
+# adapters and the copies cannot drift.
 _ADAPTER_DIRECTORY_NAMES = frozenset({".claude", ".codex", ".gemini"})
 _DEFAULT_ADAPTER_DIRECTORY_NAME = ".claude"
 

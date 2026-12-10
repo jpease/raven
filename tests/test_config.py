@@ -168,7 +168,7 @@ class BuildConfigTests(unittest.TestCase):
         # The TOML parser turns a quoted `include_readme = "false"` into the
         # Python string "false" -- confirm the end-to-end path (parse -> build)
         # also raises, not just a synthetic dict passed directly to build_config.
-        raw = raven.parse_simple_toml('include_readme = "false"\n')
+        raw = raven.parse_config_toml('include_readme = "false"\n')
         self.assertEqual(raw["include_readme"], "false")
         with self.assertRaises(raven.ConfigError):
             raven.build_config(raw, exists=True)
@@ -177,13 +177,13 @@ class BuildConfigTests(unittest.TestCase):
 class SourcesConfigTests(unittest.TestCase):
     """`[sources.<name>]` declarations parse into `RavenConfig.sources`.
 
-    A dotted header arrives from `parse_simple_toml` as a table nested inside
+    A dotted header arrives from `parse_config_toml` as a table nested inside
     ``sources``, so most cases go through the real parser instead of a
     hand-built dict.
     """
 
     def _sources(self, text):
-        return raven.build_config(raven.parse_simple_toml(text), exists=True).sources
+        return raven.build_config(raven.parse_config_toml(text), exists=True).sources
 
     def test_no_sources_section_yields_empty_dict(self):
         self.assertEqual(raven.build_config({}, exists=False).sources, {})
@@ -259,7 +259,7 @@ class SourcesConfigTests(unittest.TestCase):
         self.assertIn('# kind = "claude-plugin"', text)
         self.assertIn("# required = false", text)
         # Commented out, so a fresh install declares nothing.
-        self.assertEqual(raven.build_config(raven.parse_simple_toml(text), exists=True).sources, {})
+        self.assertEqual(raven.build_config(raven.parse_config_toml(text), exists=True).sources, {})
 
     def test_non_section_source_value_raises(self):
         with self.assertRaises(raven.ConfigError):
@@ -267,60 +267,60 @@ class SourcesConfigTests(unittest.TestCase):
 
     def test_non_table_sources_value_raises(self):
         with self.assertRaises(raven.ConfigError):
-            raven.build_config(raven.parse_simple_toml("sources = 3\n"), exists=True)
+            raven.build_config(raven.parse_config_toml("sources = 3\n"), exists=True)
 
 
 class ParseSimpleTomlTests(unittest.TestCase):
     """Issue #28 — TOML parser must handle literal strings, quoted commas, and hash in strings."""
 
     def test_double_quoted_string_decoded(self):
-        result = raven.parse_simple_toml('template = "rust"\n')
+        result = raven.parse_config_toml('template = "rust"\n')
         self.assertEqual(result["template"], "rust")
 
     def test_single_quoted_literal_string_decoded(self):
-        result = raven.parse_simple_toml("template = 'rust'\n")
+        result = raven.parse_config_toml("template = 'rust'\n")
         self.assertEqual(result["template"], "rust")
 
     def test_hash_inside_double_quoted_string_not_treated_as_comment(self):
-        result = raven.parse_simple_toml('key = "val#ue"\n')
+        result = raven.parse_config_toml('key = "val#ue"\n')
         self.assertEqual(result["key"], "val#ue")
 
     def test_hash_inside_single_quoted_string_not_treated_as_comment(self):
-        result = raven.parse_simple_toml("key = 'val#ue'\n")
+        result = raven.parse_config_toml("key = 'val#ue'\n")
         self.assertEqual(result["key"], "val#ue")
 
     def test_array_comma_inside_quoted_string_not_split(self):
-        result = raven.parse_simple_toml('[exclude]\npaths = ["docs/a,b.md"]\n')
+        result = raven.parse_config_toml('[exclude]\npaths = ["docs/a,b.md"]\n')
         self.assertIsInstance(result.get("exclude"), dict)
         paths = result["exclude"]["paths"]  # type: ignore[index]
         self.assertEqual(paths, ["docs/a,b.md"])
 
     def test_array_with_multiple_items_split_correctly(self):
-        result = raven.parse_simple_toml('[exclude]\npaths = ["a/b.md", "c/d.md"]\n')
+        result = raven.parse_config_toml('[exclude]\npaths = ["a/b.md", "c/d.md"]\n')
         paths = result["exclude"]["paths"]  # type: ignore[index]
         self.assertEqual(paths, ["a/b.md", "c/d.md"])
 
     def test_hash_after_value_is_comment(self):
-        result = raven.parse_simple_toml('key = "value"  # this is a comment\n')
+        result = raven.parse_config_toml('key = "value"  # this is a comment\n')
         self.assertEqual(result["key"], "value")
 
     def test_unterminated_double_quoted_string_raises(self):
         # Issue #49 — unterminated string must not silently become a raw scalar.
         with self.assertRaises(raven.ConfigError):
-            raven.parse_simple_toml('template = "python\n')
+            raven.parse_config_toml('template = "python\n')
 
     def test_unterminated_single_quoted_string_raises(self):
         with self.assertRaises(raven.ConfigError):
-            raven.parse_simple_toml("template = 'python\n")
+            raven.parse_config_toml("template = 'python\n")
 
     def test_unterminated_array_raises(self):
         with self.assertRaises(raven.ConfigError):
-            raven.parse_simple_toml('[exclude]\npaths = ["foo"\n')
+            raven.parse_config_toml('[exclude]\npaths = ["foo"\n')
 
     def test_multiline_array_with_bracket_glob_in_quoted_element(self):
         # Issue #66 — a `]` inside a quoted fnmatch pattern must not terminate
         # the array continuation early.
-        result = raven.parse_simple_toml(
+        result = raven.parse_config_toml(
             '[exclude]\npaths = [\n  "src/[ab]*.py",\n  "docs/other.md"\n]\n'
         )
         paths = result["exclude"]["paths"]  # type: ignore[index]
@@ -329,16 +329,16 @@ class ParseSimpleTomlTests(unittest.TestCase):
     def test_single_line_bracket_in_quoted_value_not_misdetected_as_array(self):
         # Issue #66 — a quoted value containing `[` but no `]` must not be
         # treated as the start of a multiline array, swallowing later keys.
-        result = raven.parse_simple_toml('note = "see [1"\ntemplate = "python"\n')
+        result = raven.parse_config_toml('note = "see [1"\ntemplate = "python"\n')
         self.assertEqual(result["note"], "see [1")
         self.assertEqual(result["template"], "python")
 
     def test_dotted_header_is_a_nested_table(self):
-        result = raven.parse_simple_toml("[components.claude]\nhooks = false\n")
+        result = raven.parse_config_toml("[components.claude]\nhooks = false\n")
         self.assertEqual(result, {"components": {"claude": {"hooks": False}}})
 
     def test_escapes_in_a_double_quoted_string_are_decoded(self):
-        result = raven.parse_simple_toml('key = "a\\"b"\n')
+        result = raven.parse_config_toml('key = "a\\"b"\n')
         self.assertEqual(result["key"], 'a"b')
 
     def test_input_that_is_not_toml_is_rejected_naming_the_line(self):
@@ -351,7 +351,7 @@ class ParseSimpleTomlTests(unittest.TestCase):
         }
         for name, text in cases.items():
             with self.subTest(name), self.assertRaises(raven.ConfigError) as ctx:
-                raven.parse_simple_toml(text)
+                raven.parse_config_toml(text)
             self.assertRegex(str(ctx.exception), r"at line [234],")
 
 
@@ -832,7 +832,7 @@ class ComponentSetCoverageTests(unittest.TestCase):
         # The file must state what Raven actually does: a flipped literal in
         # the template would silently change every fresh install's behavior
         # while `build_config` still reported the untouched defaults.
-        raw = raven.parse_simple_toml(raven.default_config_text("python", False))
+        raw = raven.parse_config_toml(raven.default_config_text("python", False))
         config = raven.build_config(raw, exists=True)
         for section, field, defaults in self.COMPONENT_SETS:
             with self.subTest(section=section):

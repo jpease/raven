@@ -437,8 +437,7 @@ def duplicated_template_headings(existing_text: str, raven_text: str) -> list[st
     drives a *recommendation to delete* the destination's existing section, so
     a false positive is actively harmful advice, while a false negative
     (missing, say, "## Safety" as a partial match for "## Safety Rules") just
-    leaves today's plain append-and-review advice in place -- no worse than
-    before this change. Real heading reuse -- someone adopting a convention
+    leaves the plain append-and-review advice in place. Real heading reuse -- someone adopting a convention
     that happens to coincide with Raven's own section names -- is normally a
     near-verbatim copy, so this still catches the common case the issue is
     about.
@@ -649,8 +648,7 @@ def ensure_hook_bytecode_gitignored(destination: Path) -> None:
     under `.raven/git-hooks/lib/`, `.claude/scripts/`, `.codex/scripts/`,
     and `.gemini/scripts/`. A Python project ignores that already; a Swift,
     Rust, Lua, TypeScript, or Elixir one has no reason to, so Raven's own
-    machinery leaves untracked junk in the destination -- and one repo had
-    two `.pyc` files committed by a broad `git add` before this landed.
+    machinery would leave untracked junk a broad `git add` can commit.
 
     One conventional `__pycache__/` line rather than four path-specific
     ones: it covers every location Raven puts a Python file in, now and

@@ -86,7 +86,7 @@ def render_apply_summary(
     ``adopted`` is every path an adoption wrote, backups included, in the
     order `apply_plan` wrote them.
 
-    ``deactivated_preserved`` means, as of #179, only the genuinely-modified
+    ``deactivated_preserved`` means only the genuinely-modified
     subset -- callers must exclude ``deactivated_stale``/``deactivated_
     customized`` from the raw `DeactivatedClassification.preserved` before
     passing it in. Those two are separate, informational dispositions with
@@ -595,7 +595,7 @@ def apply_plan(
             adopted.extend(written)
             adopted_targets.append(path)
 
-    # Before any copy: a pre-#274 install has `.claude/skills` as a symlink,
+    # Before any copy: an older install has `.claude/skills` as a symlink,
     # and the entries below write individual files underneath it. Writing
     # through the link would put them in `.agents/skills` instead.
     migrated_skills_link = migrate_skills_compat_dir(destination)

@@ -8,23 +8,19 @@ command line grants nothing, and an untrusted project's hooks are parsed and
 then skipped without a word). Raven installs that layer; nothing on either side
 says when it is inert. This module is what lets `raven doctor` say so.
 
-Codex's config is Codex's file, not Raven's: it holds arrays, inline tables,
-and sections this repository's TOML subset rejects outright. So this is a
-scanner for one table shape, not a parser -- it reads ``[projects.*]`` headers
-and the ``trust_level`` key beneath them and ignores everything else.
+Codex's config is Codex's file: it holds arrays, inline tables, and sections
+Raven has no use for. This module parses it with `tomllib` and reads the
+``projects`` table only.
 """
 
 from __future__ import annotations
 
 import os
+import tomllib
 from pathlib import Path
-
-from .config import strip_comment
 
 TRUSTED = "trusted"
 UNTRUSTED = "untrusted"
-
-_PROJECTS_PREFIX = "projects."
 
 
 def codex_home() -> Path:
@@ -39,53 +35,24 @@ def codex_home() -> Path:
     return Path.home() / ".codex"
 
 
-def _section_name(line: str) -> str | None:
-    """The header name of a ``[section]`` line, or None for any other line.
-
-    ``[[array.of.tables]]`` headers are not sections this cares about and
-    return None rather than a name with a stray bracket.
-    """
-    if not (line.startswith("[") and line.endswith("]")):
-        return None
-    if line.startswith("[["):
-        return None
-    return line[1:-1].strip()
-
-
-def _unquote(value: str) -> str:
-    value = value.strip()
-    if len(value) >= 2 and value[0] == value[-1] and value[0] in ("'", '"'):
-        return value[1:-1]
-    return value
-
-
 def trust_entries(text: str) -> dict[str, str]:
     """``{project path: trust_level}`` for every ``[projects.<path>]`` table in ``text``.
 
-    The path is returned exactly as written, unquoted; the caller decides how
-    to compare it. A ``[projects.<path>]`` table with no ``trust_level`` key is
+    The path is returned as TOML reads it; the caller decides how to compare
+    it. A ``[projects.<path>]`` table with no ``trust_level`` string is
     recorded with an empty value, so "present but unset" and "absent" stay
-    distinguishable. A commented-out header is not a header.
+    distinguishable. Text that is not TOML yields nothing.
     """
+    try:
+        projects = tomllib.loads(text).get("projects")
+    except tomllib.TOMLDecodeError:
+        return {}
+    if not isinstance(projects, dict):
+        return {}
     entries: dict[str, str] = {}
-    current: str | None = None
-    for raw_line in text.splitlines():
-        line = strip_comment(raw_line)
-        if not line:
-            continue
-        section = _section_name(line)
-        if section is not None:
-            if section.startswith(_PROJECTS_PREFIX):
-                current = _unquote(section[len(_PROJECTS_PREFIX) :])
-                entries.setdefault(current, "")
-            else:
-                current = None
-            continue
-        if current is None or "=" not in line:
-            continue
-        key, value = (part.strip() for part in line.split("=", 1))
-        if key == "trust_level":
-            entries[current] = _unquote(value)
+    for path, table in projects.items():
+        level = table.get("trust_level") if isinstance(table, dict) else None
+        entries[path] = level if isinstance(level, str) else ""
     return entries
 
 
