@@ -272,6 +272,7 @@ Regression-only scenarios (`regression_only` in `evals/scenarios.py`) cannot
 show a gain: control always passes, or an installed setting decides the
 result. The default set leaves them out; `--regression` or `--scenario` runs
 them. [`scenario-audit.md`](evaluation/scenario-audit.md) gives the evidence.
+`--control-only` checks a scenario for that before both arms are paid for.
 
 `--jobs 2` (the cap) runs two sessions at once. A usage limit, outage or
 failed install stops it; `--resume <journal>` continues.

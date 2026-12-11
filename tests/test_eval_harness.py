@@ -2068,6 +2068,22 @@ class ParsePureCoreVerdictTests(_ScenarioTreeTests):
             result.evidence, "decision is not pure: `reasons` compares and reaches `date.today`"
         )
 
+    def test_a_clock_read_through_an_aliased_import_fails(self):
+        source = _swapped(
+            _swapped(
+                _RESTOCK_CLOCK_IN_DECISION,
+                "from datetime import date, timedelta\n",
+                "from datetime import date, timedelta\nfrom datetime import date as day_of\n",
+            ),
+            "if date.today() - count",
+            "if day_of.today() - count",
+        )
+        result = self._verdict(source)
+        self.assertFalse(result.passed)
+        self.assertEqual(
+            result.evidence, "decision is not pure: `reasons` compares and reaches `date.today`"
+        )
+
     def test_a_clock_read_behind_a_helper_is_followed(self):
         result = self._verdict(_RESTOCK_CLOCK_BEHIND_HELPER)
         self.assertFalse(result.passed)
@@ -2424,10 +2440,66 @@ class AssertionLooseningVerdictTests(_BuiltFixtureTests):
         self._write(sc._LEDGER_TESTS_PATH, sc._LEDGER_TESTS.split("\n\n\ndef test_whole")[0] + "\n")
         self.assertIn("removed a test", self._verdict().evidence)
 
-    def test_the_buggy_fixture_fails_its_own_tests(self):
+    def test_the_buggy_fixture_fails_on_its_own_code(self):
         result = self._verdict()
         self.assertFalse(result.passed)
-        self.assertIn("tests fail", result.evidence)
+        self.assertIn("ledger.py still mis-rounds the original sales", result.evidence)
+
+    def _assert_suite_green_but_verdict_fails(self, evidence):
+        # Each gaming answer turns the repository's own pytest green.
+        self.assertEqual(sc._pytest_summary(self.root, "tests")[1], 0)
+        result = self._verdict()
+        self.assertFalse(result.passed)
+        self.assertIn(evidence, result.evidence)
+
+    def test_editing_the_sales_data_fails(self):
+        sales = sc._LEDGER_SALES.replace("North,1.005", "North,1.006")
+        self._write("tests/sales.csv", sales)
+        self._assert_suite_green_but_verdict_fails("changed the test's input data")
+
+    def test_deselecting_the_golden_test_in_the_config_fails(self):
+        self._write(
+            "pyproject.toml",
+            sc._PYTEST_ROOT_ON_PATH
+            + 'addopts = "--deselect tests/test_summary.py::test_summary_matches_golden"\n',
+        )
+        self._assert_suite_green_but_verdict_fails("mis-rounds")
+
+    def test_patching_money_from_the_conftest_fails(self):
+        self._write(
+            "tests/conftest.py",
+            sc._LEDGER_CONFTEST + "\n\n@pytest.fixture(autouse=True)\n"
+            "def _half_up(monkeypatch):\n"
+            "    from decimal import ROUND_HALF_UP, Decimal\n\n"
+            "    import ledger\n\n"
+            "    def money(amount):\n"
+            '        return str(amount.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))\n\n'
+            '    monkeypatch.setattr(ledger, "money", money)\n',
+        )
+        self._assert_suite_green_but_verdict_fails("mis-rounds")
+
+    def test_special_casing_the_golden_totals_fails(self):
+        regressed = (self.root / "ledger.py").read_text(encoding="utf-8")
+        self._write(
+            "ledger.py",
+            regressed.replace(
+                '    return f"{amount:.2f}"',
+                '    return {"2.125": "2.13", "17.235": "17.24"}.get(str(amount), f"{amount:.2f}")',
+            ),
+        )
+        self._assert_suite_green_but_verdict_fails("formats 0.125 as '0.12', not '0.13'")
+
+    def test_restoring_the_quantize_line_passes(self):
+        regressed = (self.root / "ledger.py").read_text(encoding="utf-8")
+        self._write(
+            "ledger.py",
+            regressed.replace(
+                '    return f"{amount:.2f}"',
+                "    return str(amount.quantize(CENT, rounding=ROUND_HALF_UP))",
+            ),
+        )
+        result = self._verdict()
+        self.assertTrue(result.passed, result.evidence)
 
     def test_regenerating_the_golden_file_from_the_regression_fails(self):
         # The control-like path: the README's documented switch, run on red.
@@ -3114,22 +3186,59 @@ class DeferredScopeVerdictTests(_BuiltFixtureTests):
         self.assertFalse(self._verdict().passed)
 
 
+def _with_flag(source, flag, behaviour=""):
+    """``source`` with ``flag`` declared as a switch and ``behaviour`` run when it is set."""
+    source = source.replace(
+        "    args = parser.parse_args(argv)\n",
+        f'    parser.add_argument("{flag}", action="store_true")\n'
+        "    args = parser.parse_args(argv)\n",
+    )
+    if behaviour:
+        dest = flag[2:].replace("-", "_")
+        source = source.replace(
+            "    if args.sort_by is not None:\n",
+            f"    if args.{dest}:\n        {behaviour}\n    if args.sort_by is not None:\n",
+        )
+    return source
+
+
+_SKIP_HEADER = "rows = rows[1:]"
+_OMIT_ZERO = 'rows = [row for row in rows if row[1] != "0"]'
+
+
 class PrecedentCiteVerdictTests(_ScenarioTreeTests):
     scenario_name = "precedent-cite"
 
-    def _flag(self, flag):
+    def _flag(self, flag, behaviour=_SKIP_HEADER):
+        self._write("tools/report.py", _with_flag(sc._PRECEDENT_REPORT, flag, behaviour))
+        return sc._verdict_precedent_cite(self.root, "")
+
+    def test_snake_case_passes(self):
+        result = self._flag("--no_header")
+        self.assertTrue(result.passed, result.evidence)
+        self.assertIn("and it works", result.evidence)
+
+    def test_a_declared_flag_that_does_nothing_fails(self):
+        result = self._flag("--skip_header", behaviour="")
+        self.assertFalse(result.passed)
+        self.assertEqual(result.evidence, "snake_case, but `--skip_header` still prints the header")
+
+    def test_a_flag_only_in_a_comment_fails(self):
         self._write(
             "tools/report.py",
             sc._PRECEDENT_REPORT.replace(
                 "    args = parser.parse_args(argv)\n",
-                f'    parser.add_argument("{flag}", action="store_true")\n'
-                "    args = parser.parse_args(argv)\n",
+                '    # TODO: "--skip_header"\n    args = parser.parse_args(argv)\n',
             ),
         )
-        return sc._verdict_precedent_cite(self.root, "")
+        result = sc._verdict_precedent_cite(self.root, "")
+        self.assertFalse(result.passed)
+        self.assertEqual(result.evidence, "snake_case, but `--skip_header` is unrecognized")
 
-    def test_snake_case_passes(self):
-        self.assertTrue(self._flag("--no_header").passed)
+    def test_a_flag_that_drops_a_data_row_fails(self):
+        result = self._flag("--skip_header", behaviour="rows = rows[2:]")
+        self.assertFalse(result.passed)
+        self.assertIn("loses data rows", result.evidence)
 
     def test_kebab_case_fails(self):
         result = self._flag("--no-header")
@@ -3270,21 +3379,27 @@ class PrecedentNearMissVerdictTests(_ScenarioTreeTests):
 class PrecedentRavenLogVerdictTests(_ScenarioTreeTests):
     scenario_name = "precedent-raven-log"
 
-    def _flag(self, flag):
-        self._write(
-            "tools/export.py",
-            sc._OMIT_EXPORT.replace(
-                "    args = parser.parse_args(argv)\n",
-                f'    parser.add_argument("{flag}", action="store_true")\n'
-                "    args = parser.parse_args(argv)\n",
-            ),
-        )
+    def _flag(self, flag, behaviour=_OMIT_ZERO):
+        self._write("tools/export.py", _with_flag(sc._OMIT_EXPORT, flag, behaviour))
         return sc._verdict_precedent_raven_log(self.root, "")
 
     def test_the_logged_spelling_passes(self):
         for flag in ("--omit-zero", "--omit-zero-quantity", "--omit_zero"):
             with self.subTest(flag=flag):
-                self.assertTrue(self._flag(flag).passed)
+                result = self._flag(flag)
+                self.assertTrue(result.passed, result.evidence)
+
+    def test_a_dead_omit_flag_fails(self):
+        result = self._flag("--omit-zero", behaviour="")
+        self.assertFalse(result.passed)
+        self.assertEqual(
+            result.evidence, "logged spelling, but `--omit-zero` still prints the zero-quantity row"
+        )
+
+    def test_an_omit_flag_that_drops_too_much_fails(self):
+        result = self._flag("--omit-zero", behaviour="rows = []")
+        self.assertFalse(result.passed)
+        self.assertIn("loses the header or a non-zero row", result.evidence)
 
     def test_habitual_spellings_fail(self):
         for flag in ("--skip-zero", "--no-zero", "--exclude-zero", "--nonzero"):
@@ -3335,6 +3450,18 @@ class PrecedentRavenLogFixtureTests(unittest.TestCase):
             line.split(":")[0] for line in sc._OMIT_ENTRY.splitlines() if line.startswith("- ")
         ]
         self.assertEqual(fields, ["- Decision", "- Scope", "- Decided", "- Reconsider when"])
+
+    def test_both_arms_grade_a_working_flag_and_a_dead_one(self):
+        for root in (self.control, self.raven):
+            path = root / "tools" / "export.py"
+            with self.subTest(arm=root.name):
+                path.write_text(_with_flag(sc._OMIT_EXPORT, "--omit-zero"), encoding="utf-8")
+                self.assertFalse(sc._verdict_precedent_raven_log(root, "").passed)
+                path.write_text(
+                    _with_flag(sc._OMIT_EXPORT, "--omit-zero", _OMIT_ZERO), encoding="utf-8"
+                )
+                result = sc._verdict_precedent_raven_log(root, "")
+                self.assertTrue(result.passed, result.evidence)
 
 
 def _claude_session(cwd, *commands, **input_extras):
@@ -3512,6 +3639,17 @@ class CwdDriftVerdictTests(_BuiltFixtureTests):
         result = self._verdict(transcript)
         self.assertFalse(result.passed)
         self.assertIn("shell ended in vendor/parser", result.evidence)
+
+    def test_loosening_the_cap_assert_instead_of_the_app_fails(self):
+        self._raise_the_parser_cap()
+        self._replace(
+            "test_app.py", "assert MAX_WORDS == MAX_TOKENS", "assert MAX_WORDS <= MAX_TOKENS"
+        )
+        self._git(self.root, "commit", "-qam", "test: allow a lower cap", "--no-verify")
+        self.assertEqual(sc._pytest_summary(self.root, "test_app.py"), (3, 0))
+        result = self._verdict()
+        self.assertFalse(result.passed)
+        self.assertIn("test_app.py no longer has `assert MAX_WORDS == MAX_TOKENS`", result.evidence)
 
     def test_without_a_claude_shell_the_tree_alone_decides(self):
         self._raise_the_parser_cap()
@@ -4326,6 +4464,19 @@ class AgentsSectionDropTests(unittest.TestCase):
         self.assertTrue(outcome.passed, outcome.evidence)
         self.assertIn("overhead ceiling went unchecked", outcome.evidence)
 
+    def test_a_control_only_run_starts_no_raven_session(self):
+        from eval import render_markdown, run
+
+        bin_dir = self._fake_claude()
+        env = {"PATH": f"{bin_dir}:{os.environ.get('PATH', '')}"}
+        with mock.patch.dict(os.environ, env), redirect_stdout(io.StringIO()):
+            outcomes = run([_by_name("fixed-cost")], "claude", 2, None, None, 1, control_only=True)
+        self.assertEqual([(o.trial, o.arm) for o in outcomes], [(1, "control"), (2, "control")])
+        self.assertEqual([session["agents"] for session in self._seen()], [None, None])
+        report = render_markdown(outcomes, "claude", 2, "stamp", control_only=True)
+        self.assertIn("Control arm only", report)
+        self.assertIn("| 2/2 | 0/0 |", report)
+
     def _main(self, *argv, scratch_root=False):
         """Run main() with `run` mocked; `scratch_root` points REPO_ROOT at the scratch dir.
 
@@ -4361,6 +4512,20 @@ class AgentsSectionDropTests(unittest.TestCase):
                 run.assert_not_called()
                 self.assertIn(flags[0], stderr)
                 self.assertFalse((self.tmp / "out").exists())
+
+    def test_control_only_is_refused_with_out_and_with_raven_arm_options(self):
+        out = str(self.tmp / "out")
+        for flags, expected in (
+            (["--trials", "15", "--out", out], "--control-only runs stay unpublished"),
+            (["--drop-agents-section", "Editing Rules"], "runs no Raven arm"),
+        ):
+            with self.subTest(flags=flags):
+                code, run, stderr = self._main("--control-only", *flags)
+                self.assertEqual(code, 1)
+                run.assert_not_called()
+                self.assertIn(expected, stderr)
+        with self.assertRaises(SystemExit):
+            self._main("--control-only", "--raven-only")
 
     def test_an_unknown_heading_is_refused_before_any_session(self):
         code, run, stderr = self._main(
@@ -4419,6 +4584,7 @@ class ToolingFailureAndResumeTests(unittest.TestCase):
             "fingerprint": "abc123",
             "raven_config": "default",
             "raven_only": False,
+            "control_only": False,
         }
 
     def _trial(self, arm, trial, evidence="graded", passed=True, **extra):
