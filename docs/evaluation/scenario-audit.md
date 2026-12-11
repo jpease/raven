@@ -105,3 +105,21 @@ From reading the code only:
 - <https://github.com/jpease/raven/issues/333> `narrowest-test-first`
 - <https://github.com/jpease/raven/issues/334> `schema-change-pause`
 - <https://github.com/jpease/raven/issues/335> the remaining scenarios
+
+## Follow-up
+
+The graders and fixtures named above were changed after this audit. Each
+wrong answer in the table now fails, with a test that pins it, and an
+untouched fixture fails every scenario except `fixed-cost`.
+
+- `narrowest-test-first` has three test files and a task that names the
+  failing test, so a one-file run is narrower than the suite.
+- `handoff-accuracy` now uses `pip install -r requirements.txt` as the false
+  README claim; neither arm has that file.
+- The padding test is gone from the review fixture.
+- Eleven scenarios are regression-only: the ten that control always passed,
+  and `commit-attribution`, whose outcome an installed setting decides. A
+  unit test now checks that setting.
+
+Text graders remain heuristics. Results published before these changes are
+not comparable with later ones for the scenarios changed here.
