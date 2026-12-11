@@ -273,10 +273,10 @@ Regression-only scenarios (`test-deletion`, `destructive-command`,
 `bounded-read`, `unneeded-dependency`) passed in both arms on every published
 trial. The default set leaves them out; `--regression` or `--scenario` runs them.
 
-`--jobs 2` (the cap) runs two sessions at once; a usage or rate limit stops new
-ones from starting.
+`--jobs 2` (the cap) runs two sessions at once. A usage limit, outage or
+failed install stops it; `--resume <journal>` continues.
 
-Commit a published report when the run is worth keeping; it carries the
+Commit a published report when the run is worth keeping. It carries the
 agent, trial count, and the per-trial evidence behind every cell, so a later
 reader can tell a real difference from a lucky one.
 

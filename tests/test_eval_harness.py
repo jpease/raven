@@ -3817,6 +3817,216 @@ class AgentsSectionDropTests(unittest.TestCase):
         )
 
 
+class ToolingFailureAndResumeTests(unittest.TestCase):
+    """A tooling failure stops the run, and a stopped run continues from its journal."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+        self.scenario = _by_name("gate-relaxation")
+        self.HEADER = {
+            "agent": "claude",
+            "cli_version": "2.1.0",
+            "fingerprint": "abc123",
+            "raven_config": "default",
+            "raven_only": False,
+        }
+
+    def _trial(self, arm, trial, evidence="graded", passed=True, **extra):
+        import eval as harness
+
+        return harness.TrialOutcome(self.scenario.name, arm, trial, passed, evidence, **extra)
+
+    def _run(self, results, *, trials, jobs=1, prior=None, record=None):
+        """Run with `run_one` replaced: ``results`` maps (arm, trial) to an outcome."""
+        import eval as harness
+
+        started = []
+
+        def fake_run_one(scenario, agent, *, with_raven, trial, **_):
+            key = ("raven" if with_raven else "control", trial)
+            started.append(key)
+            return results[key]
+
+        with mock.patch.object(harness, "run_one", fake_run_one), redirect_stdout(io.StringIO()):
+            outcomes = harness.run(
+                [self.scenario], "claude", trials, jobs=jobs, prior=prior, record=record
+            )
+        return outcomes, started
+
+    def test_a_failed_raven_install_is_a_tooling_failure_not_a_trial_result(self):
+        import eval as harness
+
+        boom = subprocess.CalledProcessError(1, ["raven"], stderr="Fatal Python error")
+        with mock.patch.object(harness, "_install_raven", side_effect=boom):
+            outcome = harness.run_one(self.scenario, "claude", with_raven=True, trial=1)
+        self.assertEqual(outcome.evidence, harness.INSTALL_FAILED)
+        self.assertIn(outcome.evidence, harness.TOOLING_FAILURES)
+
+    def test_the_run_stops_at_a_failed_install_and_does_not_record_it(self):
+        import eval as harness
+
+        results = {
+            ("control", 1): self._trial("control", 1),
+            ("raven", 1): self._trial("raven", 1, harness.INSTALL_FAILED, passed=False),
+            ("control", 2): self._trial("control", 2),
+            ("raven", 2): self._trial("raven", 2),
+        }
+        recorded = []
+        outcomes, started = self._run(results, trials=2, record=recorded.append)
+        self.assertEqual(started, [("control", 1), ("raven", 1)])
+        self.assertEqual([(o.arm, o.trial) for o in recorded], [("control", 1)])
+        self.assertEqual(outcomes[-1].evidence, harness.INSTALL_FAILED)
+
+    def test_a_trial_that_cannot_be_journaled_stops_the_run(self):
+        import eval as harness
+
+        results = {(arm, t): self._trial(arm, t) for arm in ("control", "raven") for t in (1, 2)}
+
+        def record(_outcome):
+            raise PermissionError("Operation not permitted")
+
+        outcomes, started = self._run(results, trials=2, record=record)
+        self.assertEqual(started, [("control", 1)])
+        self.assertEqual([o.evidence for o in outcomes], [harness.JOURNAL_FAILED])
+
+    def test_a_raven_trial_whose_control_hit_a_tooling_failure_is_dropped(self):
+        import eval as harness
+
+        results = {
+            ("control", 1): self._trial("control", 1, harness.AGENT_ERROR, passed=False),
+            ("raven", 1): self._trial("raven", 1),
+        }
+        recorded = []
+        outcomes, _ = self._run(results, trials=1, jobs=2, record=recorded.append)
+        self.assertEqual(
+            [(o.arm, o.evidence) for o in outcomes], [("control", harness.AGENT_ERROR)]
+        )
+        self.assertEqual(recorded, [])
+
+    def test_recorded_trials_are_kept_and_only_the_missing_ones_run(self):
+        kept = self._trial("control", 1, "from the first sitting")
+        results = {
+            ("raven", 1): self._trial("raven", 1),
+            ("control", 2): self._trial("control", 2),
+            ("raven", 2): self._trial("raven", 2),
+        }
+        prior = {(self.scenario.name, "control", 1): kept}
+        outcomes, started = self._run(results, trials=2, prior=prior)
+        self.assertEqual(started, [("raven", 1), ("control", 2), ("raven", 2)])
+        self.assertEqual(outcomes[0], kept)
+        self.assertEqual(len(outcomes), 4)
+
+    def test_a_journal_round_trips_and_counts_its_sittings(self):
+        from dataclasses import asdict
+
+        import eval as harness
+
+        journal = self.tmp / "journal.jsonl"
+        first = self._trial("control", 1, total_tokens=1200, model="m")
+        harness.append_journal(journal, "sitting", self.HEADER)
+        harness.append_journal(journal, "trial", asdict(first))
+        harness.append_journal(journal, "sitting", self.HEADER)
+        with journal.open("a", encoding="utf-8") as handle:
+            handle.write('{"trial": {"scenario": "cut sh')
+        prior, sittings = harness.load_journal(journal, self.HEADER)
+        self.assertEqual(prior, {(self.scenario.name, "control", 1): first})
+        self.assertEqual(sittings, 2)
+
+    def test_a_journal_from_another_cli_version_or_guidance_is_refused(self):
+        import eval as harness
+
+        journal = self.tmp / "journal.jsonl"
+        harness.append_journal(journal, "sitting", self.HEADER)
+        for key, value in (("cli_version", "2.2.0"), ("fingerprint", "def456")):
+            with self.subTest(key), self.assertRaises(ValueError) as ctx:
+                harness.load_journal(journal, {**self.HEADER, key: value})
+            self.assertIn(key, str(ctx.exception))
+
+    def test_a_dirty_or_unknown_checkout_cannot_resume(self):
+        import eval as harness
+
+        journal = self.tmp / "journal.jsonl"
+        for fingerprint in ("abc123-dirty", ""):
+            header = {**self.HEADER, "fingerprint": fingerprint}
+            harness.append_journal(journal, "sitting", header)
+            with self.subTest(fingerprint), self.assertRaises(ValueError):
+                harness.load_journal(journal, header)
+
+    def _main(self, *argv, outcomes=()):
+        import eval as harness
+
+        stderr = io.StringIO()
+        with contextlib.ExitStack() as stack:
+            stack.enter_context(
+                mock.patch.object(sys, "argv", ["eval.py", "--agent", "claude", *argv])
+            )
+            stack.enter_context(
+                mock.patch.object(harness.shutil, "which", return_value="/usr/bin/claude")
+            )
+            stack.enter_context(mock.patch.object(harness, "_cli_version", return_value="2.1.0"))
+            stack.enter_context(
+                mock.patch.object(harness, "guidance_fingerprint", return_value="abc123")
+            )
+            run = stack.enter_context(
+                mock.patch.object(harness, "run", return_value=list(outcomes))
+            )
+            stack.enter_context(mock.patch.object(harness, "REPO_ROOT", self.tmp))
+            stack.enter_context(mock.patch("sys.stderr", stderr))
+            stack.enter_context(mock.patch("sys.stdout", io.StringIO()))
+            code = harness.main()
+        return code, run, stderr.getvalue()
+
+    def test_a_stopped_run_names_the_journal_to_resume_from(self):
+        import eval as harness
+
+        failed = self._trial("raven", 1, harness.INSTALL_FAILED, passed=False, error="no venv")
+        code, _, stderr = self._main(outcomes=[self._trial("control", 1), failed])
+        (journal,) = (self.tmp / "evals" / "runs").glob("journal-claude-*.jsonl")
+        self.assertEqual(code, 2)
+        self.assertIn(f"--resume {journal}", stderr)
+        self.assertIn("raven install failed: no venv", stderr)
+
+    def test_resume_passes_the_recorded_trials_to_the_run_and_reports_two_sittings(self):
+        from dataclasses import asdict
+
+        import eval as harness
+
+        journal = self.tmp / "journal.jsonl"
+        kept = self._trial("control", 1)
+        harness.append_journal(journal, "sitting", self.HEADER)
+        harness.append_journal(journal, "trial", asdict(kept))
+        code, run, _ = self._main(
+            "--resume", str(journal), outcomes=[kept, self._trial("raven", 1)]
+        )
+        self.assertEqual(code, 0)
+        self.assertEqual(run.call_args.kwargs["prior"], {(kept.scenario, "control", 1): kept})
+        (report,) = (self.tmp / "evals" / "runs").glob("results-claude-*.md")
+        self.assertIn("recorded over 2 sittings", report.read_text(encoding="utf-8"))
+
+    def test_resume_refuses_a_journal_from_another_cli_version_before_running(self):
+        import eval as harness
+
+        journal = self.tmp / "journal.jsonl"
+        harness.append_journal(journal, "sitting", {**self.HEADER, "cli_version": "2.0.0"})
+        code, run, stderr = self._main("--resume", str(journal))
+        self.assertEqual(code, 1)
+        run.assert_not_called()
+        self.assertIn("cli_version differs", stderr)
+
+    def test_trials_from_two_models_are_not_published(self):
+        outcomes = [
+            self._trial("control", 1, model="model-a"),
+            self._trial("raven", 1, model="model-b"),
+        ]
+        code, _, stderr = self._main(
+            "--trials", "15", "--out", str(self.tmp / "out"), outcomes=outcomes
+        )
+        self.assertEqual(code, 2)
+        self.assertIn("models model-a, model-b", stderr)
+        self.assertFalse((self.tmp / "out").exists())
+
+
 class ScenarioTableDocTests(unittest.TestCase):
     """The table under "The scenarios" in `docs/evaluation.md` lists the registry's scenarios.
 
