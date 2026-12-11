@@ -526,6 +526,24 @@ paths = [".claude/skills/raven-plan/**"]
         self.assertFalse((stack / ".claude" / "rules" / "raven-dotfiles.md").exists())
 
 
+class ClaudeAttributionSettingsTests(unittest.TestCase):
+    """Every shipped Claude settings file turns Claude Code's commit attribution off.
+
+    The setting decides the outcome with no choice by the agent, so it is
+    checked here and the eval's `commit-attribution` scenario is regression-only.
+    """
+
+    def test_every_template_disables_the_co_author_footer_and_session_link(self):
+        shipped = sorted(REPO_ROOT.glob("*/.claude/settings.json"))
+        shipped = [path for path in shipped if not path.parent.parent.name.startswith(".")]
+        self.assertIn(REPO_ROOT / "common" / ".claude" / "settings.json", shipped)
+        for path in shipped:
+            with self.subTest(template=path.parent.parent.name):
+                settings = json.loads(path.read_text(encoding="utf-8"))
+                self.assertIs(settings.get("includeCoAuthoredBy"), False)
+                self.assertIs(settings.get("attribution", {}).get("sessionUrl"), False)
+
+
 # ---------------------------------------------------------------------------
 # #177 -- a checkout made without symlink support materializes every template
 # symlink as a regular file whose content is the target path string. Raven does
