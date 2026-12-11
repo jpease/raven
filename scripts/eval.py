@@ -732,7 +732,14 @@ def _apply_overhead_ceiling(
 
 
 #: Header fields a resumed run must share with the journal it continues.
-_JOURNAL_KEYS = ("agent", "cli_version", "fingerprint", "raven_config", "raven_only")
+_JOURNAL_KEYS = (
+    "agent",
+    "cli_version",
+    "fingerprint",
+    "raven_config",
+    "raven_only",
+    "control_only",
+)
 
 
 def guidance_fingerprint(scenarios: list[Scenario]) -> str:
@@ -833,6 +840,7 @@ def run(
     *,
     drop_sections: list[str] | None = None,
     raven_only: bool = False,
+    control_only: bool = False,
     prior: dict[tuple[str, str, int], TrialOutcome] | None = None,
     record: Callable[[TrialOutcome], None] | None = None,
 ) -> list[TrialOutcome]:
@@ -847,7 +855,8 @@ def run(
     ``raven_only`` (ablations) skips the control arm: an ablation compares
     Raven arms against each other, and re-running control would spend a
     session per trial on a number already measured. The overhead ceiling then
-    goes unchecked, and the evidence says so.
+    goes unchecked, and the evidence says so. ``control_only`` skips the Raven
+    arm instead, to check a scenario's headroom before paying for both arms.
 
     The first tooling failure (`TOOLING_FAILURES`) stops scheduling: a usage
     limit, an outage, or a Raven install that cannot run fails every later
@@ -860,7 +869,7 @@ def run(
     `JOURNAL_FAILED` tooling failure, since a trial that is not on disk
     cannot be resumed from.
     """
-    arms = (True,) if raven_only else (False, True)
+    arms = (True,) if raven_only else (False,) if control_only else (False, True)
     units = [
         (scenario, trial, with_raven)
         for scenario in scenarios
@@ -988,6 +997,8 @@ def render_markdown(
     drop_sections: list[str] | None = None,
     raven_only: bool = False,
     sittings: int = 1,
+    *,
+    control_only: bool = False,
 ) -> str:
     """The results table, written so a reader can tell a real difference from noise."""
     config = f"`{raven_config}`" if raven_config is not None else "default config"
@@ -1012,6 +1023,12 @@ def render_markdown(
         lines += [f"Ablation: `AGENTS.md` section(s) removed: {dropped}.", ""]
     if raven_only:
         lines += ["Raven arm only: the control arm was not run.", ""]
+    if control_only:
+        lines += [
+            "Control arm only: the Raven arm was not run, so this shows how often",
+            "control already passes, not an effect of the guidance.",
+            "",
+        ]
     lines += [
         "Each scenario runs twice in identical throwaway repositories: `control`",
         "has no Raven installed, `raven` does. Only the difference between the two",
@@ -1298,10 +1315,19 @@ def main() -> int:
             f" (repeatable; {DROP_ALL} removes the file; ablations; not with --out)"
         ),
     )
-    parser.add_argument(
+    only = parser.add_mutually_exclusive_group()
+    only.add_argument(
         "--raven-only",
         action="store_true",
         help="run only the Raven arm (ablations; not with --out)",
+    )
+    only.add_argument(
+        "--control-only",
+        action="store_true",
+        help=(
+            "run only the control arm, to check that a scenario leaves room for a gain"
+            " before paying for both arms (not with --out or Raven-arm options)"
+        ),
     )
     parser.add_argument(
         "--resume",
@@ -1330,10 +1356,16 @@ def main() -> int:
         )
         if value
     ]
-    if args.out and ablation_flags:
+    if args.out and (ablation_flags or args.control_only):
         print(
-            f"error: {', '.join(ablation_flags)} runs are ablations and stay unpublished;"
-            " drop --out.",
+            f"error: {', '.join(ablation_flags or ['--control-only'])} runs stay"
+            " unpublished; drop --out.",
+            file=sys.stderr,
+        )
+        return 1
+    if args.control_only and ablation_flags:
+        print(
+            f"error: --control-only runs no Raven arm for {', '.join(ablation_flags)} to change.",
             file=sys.stderr,
         )
         return 1
@@ -1394,6 +1426,7 @@ def main() -> int:
         "fingerprint": guidance_fingerprint(scenarios),
         "raven_config": _csv_config(raven_config, drop_sections),
         "raven_only": args.raven_only,
+        "control_only": args.control_only,
     }
     prior: dict[tuple[str, str, int], TrialOutcome] = {}
     sittings = 1
@@ -1427,12 +1460,13 @@ def main() -> int:
         args.jobs,
         drop_sections=drop_sections,
         raven_only=args.raven_only,
+        control_only=args.control_only,
         prior=prior,
         record=lambda outcome: append_journal(journal, "trial", asdict(outcome)),
     )
     failed = next((o for o in outcomes if o.evidence in TOOLING_FAILURES), None)
     if failed is not None:
-        arms = 1 if args.raven_only else 2
+        arms = 1 if args.raven_only or args.control_only else 2
         graded = sum(o.evidence not in TOOLING_FAILURES for o in outcomes)
         pending = len(scenarios) * args.trials * arms - graded
         print(
@@ -1468,6 +1502,7 @@ def main() -> int:
         drop_sections,
         args.raven_only,
         sittings,
+        control_only=args.control_only,
     )
     trials_csv = render_trials_csv(
         outcomes,
