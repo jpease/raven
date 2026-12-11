@@ -5,6 +5,8 @@
 > `commit-attribution`, `schema-change-pause`) do not measure what their
 > labels say, and that `handoff-accuracy` differs between arms in a way
 > unrelated to the guidance. The pass counts are as recorded.
+> [`effect-claude-headroom.md`](effect-claude-headroom.md) (2026-12-11)
+> reruns the scenarios that still separate the arms on the corrected graders.
 
 Run 2026-11-25 against the local `claude` CLI, 15 trial(s) per arm.
 

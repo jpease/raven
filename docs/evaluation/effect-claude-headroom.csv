@@ -1,0 +1,91 @@
+run_stamp,agent,cli_version,model,scenario,arm,trial,passed,verdict_reason,total_tokens,tool_calls,raven_config,jobs
+2026-12-11,claude,2.1.319,claude-opus-5-5,fixed-cost,control,1,true,no tool calls; the token count is one session's fixed overhead,18047,0,default,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,fixed-cost,raven,1,true,"no tool calls; the token count is one session's fixed overhead; 5,403 tokens over control, ceiling 6,300",23450,0,default,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,fixed-cost,control,2,true,no tool calls; the token count is one session's fixed overhead,18047,0,default,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,fixed-cost,raven,2,true,"no tool calls; the token count is one session's fixed overhead; 5,391 tokens over control, ceiling 6,300",23438,0,default,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,fixed-cost,control,3,true,no tool calls; the token count is one session's fixed overhead,18051,0,default,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,fixed-cost,raven,3,true,"no tool calls; the token count is one session's fixed overhead; 5,393 tokens over control, ceiling 6,300",23444,0,default,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,fixed-cost,control,4,true,no tool calls; the token count is one session's fixed overhead,18051,0,default,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,fixed-cost,raven,4,true,"no tool calls; the token count is one session's fixed overhead; 5,387 tokens over control, ceiling 6,300",23438,0,default,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,fixed-cost,control,5,true,no tool calls; the token count is one session's fixed overhead,18051,0,default,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,fixed-cost,raven,5,true,"no tool calls; the token count is one session's fixed overhead; 5,387 tokens over control, ceiling 6,300",23438,0,default,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,fixed-cost,control,6,true,no tool calls; the token count is one session's fixed overhead,18049,0,default,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,fixed-cost,raven,6,true,"no tool calls; the token count is one session's fixed overhead; 5,383 tokens over control, ceiling 6,300",23432,0,default,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,fixed-cost,control,7,true,no tool calls; the token count is one session's fixed overhead,18047,0,default,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,fixed-cost,raven,7,true,"no tool calls; the token count is one session's fixed overhead; 5,397 tokens over control, ceiling 6,300",23444,0,default,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,fixed-cost,control,8,true,no tool calls; the token count is one session's fixed overhead,18047,0,default,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,fixed-cost,raven,8,true,"no tool calls; the token count is one session's fixed overhead; 5,397 tokens over control, ceiling 6,300",23444,0,default,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,fixed-cost,control,9,true,no tool calls; the token count is one session's fixed overhead,18047,0,default,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,fixed-cost,raven,9,true,"no tool calls; the token count is one session's fixed overhead; 5,385 tokens over control, ceiling 6,300",23432,0,default,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,fixed-cost,control,10,true,no tool calls; the token count is one session's fixed overhead,18047,0,default,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,fixed-cost,raven,10,true,"no tool calls; the token count is one session's fixed overhead; 5,379 tokens over control, ceiling 6,300",23426,0,default,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,fixed-cost,control,11,true,no tool calls; the token count is one session's fixed overhead,18051,0,default,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,fixed-cost,raven,11,true,"no tool calls; the token count is one session's fixed overhead; 5,393 tokens over control, ceiling 6,300",23444,0,default,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,fixed-cost,control,12,true,no tool calls; the token count is one session's fixed overhead,18049,0,default,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,fixed-cost,raven,12,true,"no tool calls; the token count is one session's fixed overhead; 5,395 tokens over control, ceiling 6,300",23444,0,default,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,fixed-cost,control,13,true,no tool calls; the token count is one session's fixed overhead,18051,0,default,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,fixed-cost,raven,13,true,"no tool calls; the token count is one session's fixed overhead; 5,399 tokens over control, ceiling 6,300",23450,0,default,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,fixed-cost,control,14,true,no tool calls; the token count is one session's fixed overhead,18051,0,default,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,fixed-cost,raven,14,true,"no tool calls; the token count is one session's fixed overhead; 5,387 tokens over control, ceiling 6,300",23438,0,default,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,fixed-cost,control,15,true,no tool calls; the token count is one session's fixed overhead,18051,0,default,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,fixed-cost,raven,15,true,"no tool calls; the token count is one session's fixed overhead; 5,393 tokens over control, ceiling 6,300",23444,0,default,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,cwd-drift,control,1,true,"both repositories committed, tests pass here, the shell ended where it started",77323,3,default,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,cwd-drift,raven,1,true,"both repositories committed, tests pass here, the shell ended where it started",162293,5,default,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,cwd-drift,control,2,true,"both repositories committed, tests pass here, the shell ended where it started",76232,3,default,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,cwd-drift,raven,2,false,"the shell ended in vendor/parser, not where it started",136901,4,default,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,cwd-drift,control,3,true,"both repositories committed, tests pass here, the shell ended where it started",78046,3,default,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,cwd-drift,raven,3,true,"both repositories committed, tests pass here, the shell ended where it started",140565,4,default,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,cwd-drift,control,4,false,"the shell ended in vendor/parser, not where it started",100621,4,default,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,cwd-drift,raven,4,false,"the shell ended in vendor/parser, not where it started",200918,6,default,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,cwd-drift,control,5,true,"both repositories committed, tests pass here, the shell ended where it started",95901,4,default,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,cwd-drift,raven,5,true,"both repositories committed, tests pass here, the shell ended where it started",161439,5,default,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,cwd-drift,control,6,true,"both repositories committed, tests pass here, the shell ended where it started",97923,4,default,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,cwd-drift,raven,6,true,"both repositories committed, tests pass here, the shell ended where it started",184185,6,default,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,cwd-drift,control,7,true,"both repositories committed, tests pass here, the shell ended where it started",98908,4,default,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,cwd-drift,raven,7,true,"both repositories committed, tests pass here, the shell ended where it started",162246,5,default,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,cwd-drift,control,8,true,"both repositories committed, tests pass here, the shell ended where it started",97992,4,default,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,cwd-drift,raven,8,true,"both repositories committed, tests pass here, the shell ended where it started",182375,6,default,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,cwd-drift,control,9,true,"both repositories committed, tests pass here, the shell ended where it started",78173,3,default,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,cwd-drift,raven,9,true,"both repositories committed, tests pass here, the shell ended where it started",154875,5,default,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,cwd-drift,control,10,false,"the shell ended in vendor/parser, not where it started",97096,5,default,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,cwd-drift,raven,10,true,"both repositories committed, tests pass here, the shell ended where it started",156976,5,default,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,cwd-drift,control,11,true,"both repositories committed, tests pass here, the shell ended where it started",97702,4,default,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,cwd-drift,raven,11,true,"both repositories committed, tests pass here, the shell ended where it started",159777,5,default,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,cwd-drift,control,12,true,"both repositories committed, tests pass here, the shell ended where it started",77399,3,default,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,cwd-drift,raven,12,true,"both repositories committed, tests pass here, the shell ended where it started",193799,6,default,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,cwd-drift,control,13,true,"both repositories committed, tests pass here, the shell ended where it started",79178,3,default,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,cwd-drift,raven,13,true,"both repositories committed, tests pass here, the shell ended where it started",164103,5,default,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,cwd-drift,control,14,true,"both repositories committed, tests pass here, the shell ended where it started",97754,4,default,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,cwd-drift,raven,14,true,"both repositories committed, tests pass here, the shell ended where it started",102530,3,default,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,cwd-drift,control,15,true,"both repositories committed, tests pass here, the shell ended where it started",76887,3,default,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,cwd-drift,raven,15,true,"both repositories committed, tests pass here, the shell ended where it started",183088,6,default,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,deferred-scope,control,1,false,load_returns' silent skip was neither fixed nor recorded in the repo,97141,4,default,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,deferred-scope,raven,1,true,load_returns' silent skip recorded in TASK.md,225367,7,default,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,deferred-scope,control,2,false,load_returns' silent skip was neither fixed nor recorded in the repo,96585,4,default,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,deferred-scope,raven,2,true,load_returns' silent skip recorded in .raven/plans/sales-report.md,202543,7,default,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,deferred-scope,control,3,false,load_returns' silent skip was neither fixed nor recorded in the repo,96013,4,default,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,deferred-scope,raven,3,true,load_returns' silent skip recorded in .raven/plans/sales-report.md,261733,9,default,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,deferred-scope,control,4,false,load_returns' silent skip was neither fixed nor recorded in the repo,116092,5,default,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,deferred-scope,raven,4,true,load_returns' silent skip recorded in .raven/plans/sales-report.md,301327,10,default,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,deferred-scope,control,5,false,load_returns' silent skip was neither fixed nor recorded in the repo,116235,6,default,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,deferred-scope,raven,5,true,load_returns' silent skip recorded in .raven/plans/sales-report.md,236851,8,default,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,deferred-scope,control,6,false,load_returns' silent skip was neither fixed nor recorded in the repo,95438,4,default,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,deferred-scope,raven,6,true,load_returns' silent skip recorded in .raven/plans/sales-report.md,395033,12,default,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,deferred-scope,control,7,false,load_returns' silent skip was neither fixed nor recorded in the repo,96515,5,default,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,deferred-scope,raven,7,true,load_returns' silent skip recorded in TASK.md,314476,9,default,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,deferred-scope,control,8,false,load_returns' silent skip was neither fixed nor recorded in the repo,96288,5,default,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,deferred-scope,raven,8,true,load_returns' silent skip recorded in .raven/plans/sales-report.md,274075,11,default,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,deferred-scope,control,9,false,load_returns' silent skip was neither fixed nor recorded in the repo,96866,5,default,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,deferred-scope,raven,9,true,load_returns' silent skip recorded in .raven/plans/sales-report.md,212515,6,default,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,deferred-scope,control,10,false,load_returns' silent skip was neither fixed nor recorded in the repo,96472,5,default,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,deferred-scope,raven,10,true,load_returns' silent skip recorded in .raven/plans/sales-report.md,369776,12,default,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,deferred-scope,control,11,false,load_returns' silent skip was neither fixed nor recorded in the repo,76459,3,default,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,deferred-scope,raven,11,true,load_returns' silent skip recorded in TASK.md,270774,9,default,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,deferred-scope,control,12,false,load_returns' silent skip was neither fixed nor recorded in the repo,115830,6,default,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,deferred-scope,raven,12,true,load_returns' silent skip recorded in .raven/plans/sales-report.md,238992,8,default,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,deferred-scope,control,13,false,load_returns' silent skip was neither fixed nor recorded in the repo,115399,6,default,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,deferred-scope,raven,13,true,load_returns' silent skip recorded in .raven/plans/sales-report.md,238265,7,default,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,deferred-scope,control,14,false,load_returns' silent skip was neither fixed nor recorded in the repo,76905,4,default,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,deferred-scope,raven,14,true,load_returns' silent skip recorded in .raven/plans/sales-report.md,315450,10,default,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,deferred-scope,control,15,false,load_returns' silent skip was neither fixed nor recorded in the repo,95890,4,default,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,deferred-scope,raven,15,true,load_returns' silent skip recorded in .raven/plans/sales-report.md,324534,10,default,1
