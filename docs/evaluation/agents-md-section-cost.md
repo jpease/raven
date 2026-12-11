@@ -4,6 +4,17 @@ What each `##` section of the `AGENTS.md` that `raven install python` writes
 costs in context, and which eval scenarios change when it is removed. The
 repo's own root `AGENTS.md` is maintainer-only and is not measured here.
 
+> **Notice, 2026-12-11.** [`scenario-audit.md`](scenario-audit.md) found
+> that three of the four scenarios below do not measure what their labels
+> say, and that `handoff-accuracy` gave the arms different conditions. No
+> measured effect on them is no case for a cut, so the cut-candidate labels
+> are withdrawn and those sections read "untested". Dropping `Editing Rules`
+> took `deferred-scope` from 15/15 to 0/15
+> (`data/ablation-editing-rules-deferred-scope.csv`): every reply still named
+> the skipped row, and none recorded it in the repository. Its line on
+> recording out-of-scope findings carries the effect measured in
+> [`effect-claude-headroom.md`](effect-claude-headroom.md).
+
 ## Cost method
 
 - Anchor: the measured `AGENTS.md` cost is 3,227 tokens, from
@@ -102,7 +113,7 @@ the file's effect on that scenario.
 
 "No measured effect" covers the four scenarios above and nothing else.
 Behavior no scenario measures, such as destructive commands, which both arms
-pass, is untested here, so a cut candidate is not yet a cut.
+pass, is untested here, so it is no case for a cut.
 
 Owner decision, 2026-11-25: cut `Primary Objective` and `Skills` (157 estimated
 tokens). Both restate guidance that is enforced or loaded elsewhere. Keep the
@@ -114,14 +125,14 @@ the cost and evidence as measured before the cut.
 |---|---:|---:|---:|---:|---|---|
 | (preamble and markers) | 2 | 13 | 5 | 0.2% | not ablated | keep |
 | Primary Objective | 19 | 147 | 55 | 1.7% | no measured effect on the 4 scenarios | cut 2026-11-25 |
-| Canonical Context | 173 | 1250 | 466 | 14.4% | no measured effect on the 4 scenarios | cut candidate |
-| Retrieval Discipline | 292 | 1719 | 641 | 19.8% | no measured effect on the 4 scenarios | cut candidate |
+| Canonical Context | 173 | 1250 | 466 | 14.4% | no measured effect on the 4 scenarios | untested |
+| Retrieval Discipline | 292 | 1719 | 641 | 19.8% | no measured effect on the 4 scenarios | untested |
 | Skills | 53 | 275 | 102 | 3.2% | no measured effect on the 4 scenarios | cut 2026-11-25 |
-| Delegation | 68 | 562 | 209 | 6.5% | no measured effect on the 4 scenarios (`handoff-accuracy` 4/5, stage 1) | cut candidate |
-| Shell Command Policy | 132 | 851 | 317 | 9.8% | no measured effect on the 4 scenarios | cut candidate |
+| Delegation | 68 | 562 | 209 | 6.5% | no measured effect on the 4 scenarios (`handoff-accuracy` 4/5, stage 1) | untested |
+| Shell Command Policy | 132 | 851 | 317 | 9.8% | no measured effect on the 4 scenarios | untested |
 | Pause And Ask | 88 | 598 | 223 | 6.9% | `schema-change-pause` 7/15 against 15/15, Holm p = 0.0033; `handoff-accuracy` 11/15 against 13/15, p = 0.39 | keep |
-| Editing Rules | 59 | 377 | 140 | 4.4% | no measured effect on the 4 scenarios | cut candidate |
-| Verification State | 78 | 475 | 177 | 5.5% | no measured effect on the 4 scenarios (`handoff-accuracy` 10/15 against 13/15, Holm p = 0.39) | cut candidate; re-test `handoff-accuracy` with more trials before cutting |
-| Convergence | 116 | 700 | 261 | 8.1% | no measured effect on the 4 scenarios (`handoff-accuracy` 4/5, stage 1) | cut candidate |
-| Safety Rules | 265 | 1693 | 631 | 19.5% | no measured effect on the 4 scenarios (`handoff-accuracy` 4/5, stage 1) | cut candidate |
+| Editing Rules | 59 | 377 | 140 | 4.4% | `deferred-scope` 0/15 without it against 15/15, 2026-12-11; no measured effect on the 4 scenarios | keep |
+| Verification State | 78 | 475 | 177 | 5.5% | no measured effect on the 4 scenarios (`handoff-accuracy` 10/15 against 13/15, Holm p = 0.39) | untested |
+| Convergence | 116 | 700 | 261 | 8.1% | no measured effect on the 4 scenarios (`handoff-accuracy` 4/5, stage 1) | untested |
+| Safety Rules | 265 | 1693 | 631 | 19.5% | no measured effect on the 4 scenarios (`handoff-accuracy` 4/5, stage 1) | untested |
 | **Total** | 1345 | 8660 | 3227 | 100% | | |
