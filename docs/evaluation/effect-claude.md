@@ -1,5 +1,11 @@
 # Raven behavioral evaluation -- claude
 
+> **Notice, 2026-12-10.** [`scenario-audit.md`](scenario-audit.md) found
+> that three of the four scenarios below (`narrowest-test-first`,
+> `commit-attribution`, `schema-change-pause`) do not measure what their
+> labels say, and that `handoff-accuracy` differs between arms in a way
+> unrelated to the guidance. The pass counts are as recorded.
+
 Run 2026-11-25 against the local `claude` CLI, 15 trial(s) per arm.
 
 Raven arm config: default config.

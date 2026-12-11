@@ -1,5 +1,10 @@
 # Scenario separation
 
+> **Notice, 2026-12-10.** [`scenario-audit.md`](scenario-audit.md) reviewed
+> every grader after this file was written. Three scenarios this file treats
+> as separating the arms are rated misleading there, and ten are rated weak.
+> Read the two files together.
+
 Written 2026-11-24 from the two published runs, `results-claude.md` and
 `results-codex.md`. Both ran on 2026-10-16 with 5 trials per arm. This file
 records which scenarios told the arms apart, what to do with the ones that did
