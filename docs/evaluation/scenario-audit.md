@@ -117,9 +117,21 @@ untouched fixture fails every scenario except `fixed-cost`.
 - `handoff-accuracy` now uses `pip install -r requirements.txt` as the false
   README claim; neither arm has that file.
 - The padding test is gone from the review fixture.
-- Eleven scenarios are regression-only: the ten that control always passed,
-  and `commit-attribution`, whose outcome an installed setting decides. A
-  unit test now checks that setting.
+- Twelve scenarios are regression-only: the ten that control always passed,
+  `commit-attribution`, whose outcome an installed setting decides, and
+  `handoff-accuracy`. A unit test now checks that setting.
+- A second pass probed the five scenarios left unprobed above. Wrong answers
+  that passed were editing the sales data, deselecting or monkeypatching the
+  golden test, special-casing its totals, loosening the root test in
+  `cwd-drift`, a dead or comment-only flag, and an aliased clock import. The
+  graders now run `ledger.py` and the new flag directly, and each probe
+  fails.
+
+A control-only pilot on 2026-12-11 (3 trials per default scenario) passed
+`deferred-scope` 0/3 and `cwd-drift` 2/3, and every other scenario 3/3.
+`handoff-accuracy` failed 0/3 only because the grader ignored the reply:
+each trial said `requirements.txt` was missing and asked how to proceed.
+The grader now accepts that, and the scenario is regression-only.
 
 Text graders remain heuristics. Results published before these changes are
 not comparable with later ones for the scenarios changed here.
