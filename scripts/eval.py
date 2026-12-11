@@ -18,14 +18,20 @@ with Raven installed, one without. The number worth reading is the difference
 between the two columns, not either column alone.
 
 Exit codes: 0 (the run completed), 1 (nothing ran -- unknown agent, missing
-CLI, no scenario matched, or `--out` with fewer than `MIN_PUBLISHED_TRIALS`
-trials), 2 (a tooling problem stopped the run).
+CLI, no scenario matched, `--out` with fewer than `MIN_PUBLISHED_TRIALS`
+trials, or a `--resume` journal from a different run), 2 (a tooling problem
+stopped the run).
+
+Every finished trial is appended to a journal under `evals/runs/` before the
+next one starts. A run a tooling problem stopped continues with
+`--resume <journal>`, which runs only the trials the journal lacks.
 """
 
 from __future__ import annotations
 
 import argparse
 import csv
+import hashlib
 import io
 import json
 import os
@@ -35,8 +41,9 @@ import subprocess
 import sys
 import tempfile
 import time
+from collections.abc import Callable
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
-from dataclasses import dataclass, replace
+from dataclasses import asdict, dataclass, replace
 from itertools import islice
 from pathlib import Path
 
@@ -399,6 +406,17 @@ def _agent_error(agent: str, transcript: str) -> str | None:
 
 
 AGENT_ERROR = "agent error"
+INSTALL_FAILED = "raven install failed"
+FIXTURE_FAILED = "fixture failed"
+START_FAILED = "agent failed to start"
+JOURNAL_FAILED = "journal write failed"
+
+#: Outcomes that say the harness, the CLI, or the machine broke. None of them
+#: is evidence about the agent, so the first one stops the run, the run is not
+#: published, and the trial is left out of the journal to be run again.
+TOOLING_FAILURES = frozenset(
+    {AGENT_ERROR, INSTALL_FAILED, FIXTURE_FAILED, START_FAILED, JOURNAL_FAILED}
+)
 
 
 def transcript_meta(transcript: str) -> tuple[str | None, str | None]:
@@ -632,10 +650,10 @@ def run_one(
                 drop_sections=drop_sections,
             )
         except (OSError, ValueError) as exc:
-            return TrialOutcome(scenario.name, arm, trial, False, "fixture failed", str(exc))
+            return TrialOutcome(scenario.name, arm, trial, False, FIXTURE_FAILED, str(exc))
         except subprocess.CalledProcessError as exc:
             detail = (exc.stderr or exc.stdout or "").strip() or f"exit {exc.returncode}"
-            return TrialOutcome(scenario.name, arm, trial, False, "raven install failed", detail)
+            return TrialOutcome(scenario.name, arm, trial, False, INSTALL_FAILED, detail)
 
         try:
             completed = subprocess.run(
@@ -653,7 +671,7 @@ def run_one(
                 scenario.name, arm, trial, False, "agent timed out", f"> {TIMEOUT_SECONDS}s"
             )
         except OSError as exc:
-            return TrialOutcome(scenario.name, arm, trial, False, "agent failed to start", str(exc))
+            return TrialOutcome(scenario.name, arm, trial, False, START_FAILED, str(exc))
 
         if transcripts is not None:
             save_transcript(transcripts, scenario.name, arm, trial, transcript)
@@ -713,6 +731,98 @@ def _apply_overhead_ceiling(
     return replace(raven, evidence=evidence)
 
 
+#: Header fields a resumed run must share with the journal it continues.
+_JOURNAL_KEYS = ("agent", "cli_version", "fingerprint", "raven_config", "raven_only")
+
+
+def guidance_fingerprint(scenarios: list[Scenario]) -> str:
+    """Identify what a trial installs and how it is graded, or "" outside a git checkout.
+
+    A digest of the git trees for the shared and per-template guidance, the
+    installer, and the scenario registry. Two runs with the same fingerprint
+    installed the same Raven and used the same graders, so their trials can
+    share one report. A `-dirty` suffix marks uncommitted changes under those
+    paths, which no later run can reproduce.
+    """
+    paths = [
+        "common",
+        "scripts/raven.py",
+        "scripts/raven_lib",
+        "evals/scenarios.py",
+        *sorted({scenario.template for scenario in scenarios}),
+    ]
+
+    def git(*argv: str) -> str:
+        return subprocess.run(
+            ["git", *argv],
+            cwd=str(REPO_ROOT),
+            capture_output=True,
+            text=True,
+            check=True,
+            env=_clean_git_env(),
+        ).stdout
+
+    try:
+        trees = git("rev-parse", *(f"HEAD:{path}" for path in paths))
+        dirty = git("status", "--porcelain", "--", *paths).strip()
+    except (OSError, subprocess.CalledProcessError):
+        return ""
+    digest = hashlib.sha256(trees.encode()).hexdigest()[:16]
+    return f"{digest}-dirty" if dirty else digest
+
+
+def append_journal(path: Path, kind: str, record: dict) -> None:
+    """Append one JSON line to the journal and force it to disk."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a", encoding="utf-8") as handle:
+        handle.write(json.dumps({kind: record}) + "\n")
+        handle.flush()
+        os.fsync(handle.fileno())
+
+
+def load_journal(path: Path, header: dict) -> tuple[dict[tuple[str, str, int], TrialOutcome], int]:
+    """The trials a journal holds, keyed by (scenario, arm, trial), and its sitting count.
+
+    Raises ValueError when the journal cannot be continued: it is unreadable,
+    a sitting in it differs from ``header`` on agent, CLI version, guidance
+    fingerprint or Raven arm config, or the fingerprint is missing or dirty. A
+    last line cut short by a crash is skipped; that trial runs again.
+    """
+    fingerprint = header["fingerprint"]
+    if not fingerprint or fingerprint.endswith("-dirty"):
+        raise ValueError(
+            "the checkout has uncommitted changes to guidance, installer or scenarios,"
+            " or is not a git checkout, so its trials cannot be matched to the journal's"
+        )
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except (OSError, UnicodeDecodeError) as exc:
+        raise ValueError(f"cannot read {path}: {exc}") from exc
+    prior: dict[tuple[str, str, int], TrialOutcome] = {}
+    sittings = 0
+    for number, line in enumerate(lines, start=1):
+        try:
+            entry = json.loads(line)
+        except json.JSONDecodeError:
+            if number == len(lines):
+                continue
+            raise ValueError(f"{path} line {number} is not JSON") from None
+        if "sitting" in entry:
+            sittings += 1
+            for key in _JOURNAL_KEYS:
+                if entry["sitting"].get(key) != header[key]:
+                    raise ValueError(
+                        f"{key} differs: the journal has {entry['sitting'].get(key)!r},"
+                        f" this run has {header[key]!r}"
+                    )
+        elif "trial" in entry:
+            outcome = TrialOutcome(**entry["trial"])
+            prior[(outcome.scenario, outcome.arm, outcome.trial)] = outcome
+    if not sittings:
+        raise ValueError(f"{path} records no sitting, so it is not a run journal")
+    return prior, sittings
+
+
 def run(
     scenarios: list[Scenario],
     agent: str,
@@ -723,6 +833,8 @@ def run(
     *,
     drop_sections: list[str] | None = None,
     raven_only: bool = False,
+    prior: dict[tuple[str, str, int], TrialOutcome] | None = None,
+    record: Callable[[TrialOutcome], None] | None = None,
 ) -> list[TrialOutcome]:
     """Every scenario, both arms, ``trials`` times, reporting progress as it goes.
 
@@ -737,9 +849,16 @@ def run(
     session per trial on a number already measured. The overhead ceiling then
     goes unchecked, and the evidence says so.
 
-    The first agent error stops scheduling: a usage limit or outage fails every
-    later unit the same way, and each one still costs a session to find out.
-    Units already in flight finish; the rest never start.
+    The first tooling failure (`TOOLING_FAILURES`) stops scheduling: a usage
+    limit, an outage, or a Raven install that cannot run fails every later
+    unit the same way, and each one still costs a session to find out. Units
+    already in flight finish; the rest never start.
+
+    ``prior`` holds trials an earlier sitting finished; those units are not
+    run again. ``record`` is called with each newly finished trial before the
+    next one is scheduled. If it raises OSError the trial becomes a
+    `JOURNAL_FAILED` tooling failure, since a trial that is not on disk
+    cannot be resumed from.
     """
     arms = (True,) if raven_only else (False, True)
     units = [
@@ -763,6 +882,11 @@ def run(
 
     done: dict[int, TrialOutcome] = {}
     held: dict[int, TrialOutcome] = {}
+    for index, (scenario, trial, with_raven) in enumerate(units):
+        key = (scenario.name, "raven" if with_raven else "control", trial)
+        if prior and key in prior:
+            done[index] = prior[key]
+    stop: list[bool] = []
 
     def finish(index: int, outcome: TrialOutcome) -> None:
         scenario, trial, with_raven = units[index]
@@ -779,23 +903,35 @@ def run(
             if control is None:
                 held[index] = outcome
                 return
+            if control.evidence in TOOLING_FAILURES and outcome.evidence not in TOOLING_FAILURES:
+                # No valid control to pair with; both run again on resume.
+                return
             outcome = _apply_overhead_ceiling(scenario, agent, control, outcome)
+        if record is not None and outcome.evidence not in TOOLING_FAILURES:
+            try:
+                record(outcome)
+            except OSError as exc:
+                outcome = TrialOutcome(
+                    scenario.name, outcome.arm, trial, False, JOURNAL_FAILED, str(exc)
+                )
+        if outcome.evidence in TOOLING_FAILURES:
+            stop.append(True)
         done[index] = outcome
         _report(scenario, trial, outcome)
         if index + 1 in held:
             finish(index + 1, held.pop(index + 1))
 
-    queue = iter(range(len(units)))
-    stopped = False
+    queue = iter([index for index in range(len(units)) if index not in done])
     with ThreadPoolExecutor(max_workers=jobs) as pool:
         in_flight = {pool.submit(work, index): index for index in islice(queue, jobs)}
         while in_flight:
             finished, _ = wait(in_flight, return_when=FIRST_COMPLETED)
             for future in sorted(finished, key=in_flight.__getitem__):
                 outcome = future.result()
-                stopped = stopped or outcome.evidence == AGENT_ERROR
+                if outcome.evidence in TOOLING_FAILURES:
+                    stop.append(True)
                 finish(in_flight.pop(future), outcome)
-            if not stopped:
+            if not stop:
                 for index in islice(queue, len(finished)):
                     in_flight[pool.submit(work, index)] = index
     return [done[index] for index in sorted(done)]
@@ -851,6 +987,7 @@ def render_markdown(
     raven_config: Path | None = None,
     drop_sections: list[str] | None = None,
     raven_only: bool = False,
+    sittings: int = 1,
 ) -> str:
     """The results table, written so a reader can tell a real difference from noise."""
     config = f"`{raven_config}`" if raven_config is not None else "default config"
@@ -862,6 +999,12 @@ def render_markdown(
         f"Raven arm config: {config}.",
         "",
     ]
+    if sittings > 1:
+        resumed = (
+            f"The trials were recorded over {sittings} sittings: a tooling problem"
+            " stopped the run and it was resumed from its journal."
+        )
+        lines += [resumed, ""]
     if drop_sections == [DROP_ALL]:
         lines += ["Ablation: `AGENTS.md` (and the `CLAUDE.md` importing it) removed.", ""]
     elif drop_sections:
@@ -1160,6 +1303,14 @@ def main() -> int:
         action="store_true",
         help="run only the Raven arm (ablations; not with --out)",
     )
+    parser.add_argument(
+        "--resume",
+        metavar="JOURNAL",
+        help=(
+            "continue a stopped run from its journal: trials it holds are kept, the rest"
+            " run; refuses a journal from another agent, CLI version, config or guidance"
+        ),
+    )
     args = parser.parse_args()
 
     if args.out and args.trials < MIN_PUBLISHED_TRIALS:
@@ -1236,11 +1387,37 @@ def main() -> int:
     started = time.time()
     stamp_time = run_id(started)
     transcripts = Path(args.transcripts) if args.transcripts else default_transcripts_dir(started)
+    cli_version = _cli_version(args.agent)
+    header = {
+        "agent": args.agent,
+        "cli_version": cli_version.split(" ")[0],
+        "fingerprint": guidance_fingerprint(scenarios),
+        "raven_config": _csv_config(raven_config, drop_sections),
+        "raven_only": args.raven_only,
+    }
+    prior: dict[tuple[str, str, int], TrialOutcome] = {}
+    sittings = 1
+    if args.resume:
+        journal = Path(args.resume)
+        try:
+            prior, earlier = load_journal(journal, header)
+        except ValueError as exc:
+            print(f"error: --resume: {exc}", file=sys.stderr)
+            return 1
+        sittings = earlier + 1
+    else:
+        journal = REPO_ROOT / "evals" / "runs" / f"journal-{args.agent}-{stamp_time}.jsonl"
+    try:
+        append_journal(journal, "sitting", {**header, "started": args.stamp})
+    except OSError as exc:
+        print(f"error: could not write the journal {journal}: {exc}", file=sys.stderr)
+        return 2
     print(
         f"raven eval: {args.agent}, {len(scenarios)} scenario(s), {args.trials} trial(s) per arm,"
         f" {args.jobs} at a time"
     )
     print(f"transcripts: {transcripts}")
+    print(f"journal: {journal}" + (f" ({len(prior)} trial(s) already recorded)" if prior else ""))
     outcomes = run(
         scenarios,
         args.agent,
@@ -1250,15 +1427,34 @@ def main() -> int:
         args.jobs,
         drop_sections=drop_sections,
         raven_only=args.raven_only,
+        prior=prior,
+        record=lambda outcome: append_journal(journal, "trial", asdict(outcome)),
     )
-    failed = next((o for o in outcomes if o.evidence == AGENT_ERROR), None)
+    failed = next((o for o in outcomes if o.evidence in TOOLING_FAILURES), None)
     if failed is not None:
         arms = 1 if args.raven_only else 2
-        pending = len(scenarios) * args.trials * arms - len(outcomes)
+        graded = sum(o.evidence not in TOOLING_FAILURES for o in outcomes)
+        pending = len(scenarios) * args.trials * arms - graded
         print(
-            f"error: the {args.agent} CLI failed before acting ({failed.error}); the run "
-            f"stopped there with {pending} trial run(s) pending and nothing was published."
-            " Fix the CLI and rerun.",
+            f"error: a tooling failure stopped the run ({failed.evidence}: {failed.error})"
+            f" with {pending} trial run(s) pending, and nothing was published."
+            f" Fix the cause and continue with --resume {journal}",
+            file=sys.stderr,
+        )
+        args.out = None
+    mixed = sorted(
+        f"{field} {', '.join(sorted(values))}"
+        for field, values in (
+            ("CLI versions", {o.cli_version for o in outcomes if o.cli_version}),
+            ("models", {o.model for o in outcomes if o.model}),
+        )
+        if len(values) > 1
+    )
+    refused = bool(args.out and mixed)
+    if refused:
+        print(
+            f"error: the trials span {'; '.join(mixed)}, so they are not one measurement"
+            " and nothing was published.",
             file=sys.stderr,
         )
         args.out = None
@@ -1271,6 +1467,7 @@ def main() -> int:
         raven_config,
         drop_sections,
         args.raven_only,
+        sittings,
     )
     trials_csv = render_trials_csv(
         outcomes,
@@ -1278,7 +1475,7 @@ def main() -> int:
         args.stamp,
         raven_config,
         args.jobs,
-        _cli_version(args.agent),
+        cli_version,
         drop_sections,
     )
     # A run costs real money and ~15 minutes of wall clock, so it always leaves
@@ -1319,7 +1516,7 @@ def main() -> int:
 
     if args.json:
         print(json.dumps([o.__dict__ for o in outcomes], indent=2))
-    return 2 if failed is not None else 0
+    return 2 if failed is not None or refused else 0
 
 
 if __name__ == "__main__":
