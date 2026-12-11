@@ -2,7 +2,7 @@
 
 > **Notice, 2026-12-10.** [`scenario-audit.md`](scenario-audit.md) reviewed
 > every grader after this file was written. Three scenarios this file treats
-> as separating the arms are rated misleading there, and ten are rated weak.
+> as separating the arms do not measure what their labels say, and thirteen graders accept a wrong answer.
 > Read the two files together.
 
 Written 2026-11-24 from the two published runs, `results-claude.md` and
