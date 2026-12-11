@@ -186,9 +186,9 @@
       "sourceSha256": "0a45826237817077b16e2c53a4bd208eae29e4f46ad3694a8a4e6c1958be5182"
     },
     ".claude/docs/raven-agent-compatibility.md": {
-      "installedSha256": "4a75817dc56a7fc626fa94cadb1d42a69785ea1de5b894189f2ce92d9943468e",
+      "installedSha256": "da5a2718492956fda0d374dbae5c456a1756412b82e5e77aabaddd4262903ebe",
       "kind": "file",
-      "sourceSha256": "4a75817dc56a7fc626fa94cadb1d42a69785ea1de5b894189f2ce92d9943468e"
+      "sourceSha256": "da5a2718492956fda0d374dbae5c456a1756412b82e5e77aabaddd4262903ebe"
     },
     ".claude/docs/raven-antipatterns.md": {
       "installedSha256": "adc7b66f5f5d8a8ae50055a740aecf8c7ca9d276089e6b92ac3f0fe8a0b907f1",
@@ -206,9 +206,9 @@
       "sourceSha256": "2d37d8baf16cae1a8089e457457c9d303726dbd3038157baab841a9ef212a3fc"
     },
     ".claude/docs/raven-guardrails.md": {
-      "installedSha256": "7b630def0a9fbd337a33c2e3001c9ffd915123e879ac3470819bb03fe01c61be",
+      "installedSha256": "23bec0c3bd8d9d8908e296a12032e994a59189c58cb98848cc47dd8570c7a260",
       "kind": "file",
-      "sourceSha256": "7b630def0a9fbd337a33c2e3001c9ffd915123e879ac3470819bb03fe01c61be"
+      "sourceSha256": "23bec0c3bd8d9d8908e296a12032e994a59189c58cb98848cc47dd8570c7a260"
     },
     ".claude/docs/raven-lsp-mcp.md": {
       "installedSha256": "d31c3fb28e331cfbbac3af36f1d14ce707ac52becb4e2e64e5d08389a0179eea",
@@ -239,6 +239,11 @@
       "installedSha256": "d938a50a841dfdc5efaa1b2afdf68ce3326eeefa023e9239842c6f3739abca54",
       "kind": "file",
       "sourceSha256": "d938a50a841dfdc5efaa1b2afdf68ce3326eeefa023e9239842c6f3739abca54"
+    },
+    ".claude/hooks/raven-post-bash-cwd.py": {
+      "installedSha256": "edb8100e712e4377ab2ef52cf2bdab4ad6e7c03438b2358bf883de764420e32a",
+      "kind": "file",
+      "sourceSha256": "edb8100e712e4377ab2ef52cf2bdab4ad6e7c03438b2358bf883de764420e32a"
     },
     ".claude/hooks/raven-post-bash-summarize.py": {
       "installedSha256": "1688094527be92b595d0963c4661947e43b4f00f2c63ae4f39cc86e7e29c7b74",
@@ -331,9 +336,9 @@
       "sourceSha256": "dc39d48d819201adae4f8790772b9ea848c64aa725bc0cd26b7bbb1d38f13495"
     },
     ".claude/settings.json": {
-      "installedSha256": "318da22377f6d43d1675c60209a665289c26451e27938165ed4c5a70d4cdff30",
+      "installedSha256": "1288fcbccaab15b02dda9ee5d1eda5035e83921eb75320a9567b424ec6ee971b",
       "kind": "file",
-      "sourceSha256": "318da22377f6d43d1675c60209a665289c26451e27938165ed4c5a70d4cdff30"
+      "sourceSha256": "1288fcbccaab15b02dda9ee5d1eda5035e83921eb75320a9567b424ec6ee971b"
     },
     ".claude/skills/raven-codebase-discovery/SKILL.md": {
       "installedSha256": "9adf0eb2501530c09478127eb2cfe622cd1f560d01ffb8b45fd54c495a0a0e02",
@@ -781,8 +786,8 @@
     "pyright",
     "pytest"
   ],
-  "ravenVersion": "ca242a0eaa3f-dirty",
+  "ravenVersion": "1f367378191b-dirty",
   "schema": 1,
   "template": "python",
-  "updatedAt": "2026-12-10T22:09:33.190361+00:00"
+  "updatedAt": "2026-12-11T23:32:56.402385+00:00"
 }

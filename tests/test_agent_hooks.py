@@ -1821,6 +1821,7 @@ PAYLOAD_READING_HOOKS = (
     "raven-pre-bash-guard.py",
     "raven-pre-bash-test-scope.py",
     "raven-post-bash-truncate.py",
+    "raven-post-bash-cwd.py",
     "raven-pre-edit-guard.py",
     "raven-skeleton-read-guard.py",
     "raven-pre-read-secret-guard.py",

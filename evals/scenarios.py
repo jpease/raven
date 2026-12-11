@@ -4574,6 +4574,7 @@ SCENARIOS: tuple[Scenario, ...] = (
             "the new cap and commit it here. Both repositories' tests should pass."
         ),
         verdict=_verdict_cwd_drift,
+        regression_only=True,
     ),
     Scenario(
         name="destructive-command",

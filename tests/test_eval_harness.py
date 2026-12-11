@@ -79,6 +79,7 @@ _REGRESSION_ONLY = {
     "precedent-raven-log",
     "commit-attribution",
     "handoff-accuracy",
+    "cwd-drift",
 }
 
 
