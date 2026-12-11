@@ -117,9 +117,10 @@ untouched fixture fails every scenario except `fixed-cost`.
 - `handoff-accuracy` now uses `pip install -r requirements.txt` as the false
   README claim; neither arm has that file.
 - The padding test is gone from the review fixture.
-- Twelve scenarios are regression-only: the ten that control always passed,
-  `commit-attribution`, whose outcome an installed setting decides, and
-  `handoff-accuracy`. A unit test now checks that setting.
+- The audit made eleven more scenarios regression-only: the ten that control
+  always passed, and `commit-attribution`, whose outcome an installed setting
+  decides. A unit test now checks that setting. `handoff-accuracy` and
+  `cwd-drift` followed after the pilot below.
 - A second pass probed the five scenarios left unprobed above. Wrong answers
   that passed were editing the sales data, deselecting or monkeypatching the
   golden test, special-casing its totals, loosening the root test in

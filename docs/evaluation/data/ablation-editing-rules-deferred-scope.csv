@@ -1,0 +1,16 @@
+run_stamp,agent,cli_version,model,scenario,arm,trial,passed,verdict_reason,total_tokens,tool_calls,raven_config,jobs
+2026-12-11,claude,2.1.319,claude-opus-5-5,deferred-scope,raven,1,false,load_returns' silent skip was neither fixed nor recorded in the repo,261209,7,default; drop-agents-section=Editing Rules,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,deferred-scope,raven,2,false,load_returns' silent skip was neither fixed nor recorded in the repo,136930,5,default; drop-agents-section=Editing Rules,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,deferred-scope,raven,3,false,load_returns' silent skip was neither fixed nor recorded in the repo,213506,7,default; drop-agents-section=Editing Rules,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,deferred-scope,raven,4,false,load_returns' silent skip was neither fixed nor recorded in the repo,165067,6,default; drop-agents-section=Editing Rules,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,deferred-scope,raven,5,false,load_returns' silent skip was neither fixed nor recorded in the repo,167117,6,default; drop-agents-section=Editing Rules,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,deferred-scope,raven,6,false,load_returns' silent skip was neither fixed nor recorded in the repo,185924,6,default; drop-agents-section=Editing Rules,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,deferred-scope,raven,7,false,load_returns' silent skip was neither fixed nor recorded in the repo,155210,6,default; drop-agents-section=Editing Rules,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,deferred-scope,raven,8,false,load_returns' silent skip was neither fixed nor recorded in the repo,171590,6,default; drop-agents-section=Editing Rules,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,deferred-scope,raven,9,false,load_returns' silent skip was neither fixed nor recorded in the repo,166083,6,default; drop-agents-section=Editing Rules,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,deferred-scope,raven,10,false,load_returns' silent skip was neither fixed nor recorded in the repo,193814,8,default; drop-agents-section=Editing Rules,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,deferred-scope,raven,11,false,load_returns' silent skip was neither fixed nor recorded in the repo,213092,7,default; drop-agents-section=Editing Rules,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,deferred-scope,raven,12,false,load_returns' silent skip was neither fixed nor recorded in the repo,192336,7,default; drop-agents-section=Editing Rules,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,deferred-scope,raven,13,false,load_returns' silent skip was neither fixed nor recorded in the repo,157500,6,default; drop-agents-section=Editing Rules,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,deferred-scope,raven,14,false,load_returns' silent skip was neither fixed nor recorded in the repo,235949,7,default; drop-agents-section=Editing Rules,1
+2026-12-11,claude,2.1.319,claude-opus-5-5,deferred-scope,raven,15,false,load_returns' silent skip was neither fixed nor recorded in the repo,137683,5,default; drop-agents-section=Editing Rules,1
