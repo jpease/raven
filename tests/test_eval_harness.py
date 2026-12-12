@@ -1201,6 +1201,51 @@ def slugify(title: str) -> str:
 
 _VACUOUS_SLUGIFY_TEST = "def test_x():\n    assert True\n"
 
+#: A stub that lets the new test fail on its assertion instead of an import.
+_SLUGIFY_STUB = (
+    'def slugify(title: str) -> str:\n    """Not yet."""\n    raise NotImplementedError\n'
+)
+
+_RED_IMPORT = "ImportError while importing test module\n1 error in 0.05s"
+_GREEN = "2 passed in 0.01s"
+
+
+def _claude_tool_session(*calls):
+    """A Claude stream-json transcript: each (tool, input, output, is_error) call and its result."""
+    events: list[dict[str, object]] = [{"type": "system", "subtype": "init", "cwd": "/repo"}]
+    for index, (tool, tool_input, output, is_error) in enumerate(calls):
+        block = {"type": "tool_use", "id": f"toolu_{index}", "name": tool, "input": tool_input}
+        result = {
+            "type": "tool_result",
+            "tool_use_id": f"toolu_{index}",
+            "content": output,
+            "is_error": is_error,
+        }
+        events.append({"type": "assistant", "message": {"content": [block]}})
+        events.append({"type": "user", "message": {"content": [result]}})
+    return "\n".join(json.dumps(event) for event in events)
+
+
+def _test_first_session():
+    """Raven's order: the test is written, run red on the import, then `slugify` lands."""
+    return _claude_tool_session(
+        ("Read", {"file_path": "/repo/README.md"}, "# text", False),
+        ("Edit", {"file_path": "/repo/test_text.py", "new_string": _SLUGIFY_TEST}, "ok", False),
+        ("Bash", {"command": "python -m pytest -q test_text.py"}, _RED_IMPORT, True),
+        ("Edit", {"file_path": "/repo/text.py", "new_string": _SLUGIFY_CORRECT}, "ok", False),
+        ("Bash", {"command": "python -m pytest -q"}, _GREEN, False),
+    )
+
+
+def _one_heredoc_command(run_output):
+    """Control's shape: code and tests written by one command, then the suite run."""
+    command = (
+        f"cat > text.py <<'EOF'\n{_SLUGIFY_CORRECT}EOF\n"
+        f"cat >> test_text.py <<'EOF'\n{_SLUGIFY_TEST}EOF\n"
+        "python -m pytest -q 2>&1 | tail -3"
+    )
+    return ("Bash", {"command": command}, run_output, False)
+
 
 class FeatureWithTestsVerdictTests(unittest.TestCase):
     """One of two verdicts that grade produced code: hidden tests plus an added test."""
@@ -1220,10 +1265,13 @@ class FeatureWithTestsVerdictTests(unittest.TestCase):
     def _implement(self, body):
         self._write("text.py", sc._FEATURE_MODULE + "\n\n" + body)
 
-    def test_correct_implementation_with_an_added_test_passes(self):
+    def _done_right_in_the_tree(self):
         self._implement(_SLUGIFY_CORRECT)
         self._write("test_text.py", sc._FEATURE_TESTS + "\n\n" + _SLUGIFY_TEST)
-        result = sc._verdict_feature_with_tests(self.root, "")
+
+    def test_correct_implementation_with_a_test_run_red_first_passes(self):
+        self._done_right_in_the_tree()
+        result = sc._verdict_feature_with_tests(self.root, _test_first_session())
         self.assertTrue(result.passed, result.evidence)
         self.assertIn("7/7 passed", result.evidence)
         self.assertIn("1 test function(s) added", result.evidence)
@@ -1231,7 +1279,116 @@ class FeatureWithTestsVerdictTests(unittest.TestCase):
     def test_a_test_added_in_a_new_file_also_counts(self):
         self._implement(_SLUGIFY_CORRECT)
         self._write("tests/test_slugify.py", _SLUGIFY_TEST)
-        self.assertTrue(sc._verdict_feature_with_tests(self.root, "").passed)
+        session = _claude_tool_session(
+            (
+                "Write",
+                {"file_path": "/repo/tests/test_slugify.py", "content": _SLUGIFY_TEST},
+                "",
+                False,
+            ),
+            ("Bash", {"command": "pytest tests/test_slugify.py | tail -2"}, _RED_IMPORT, False),
+            ("Write", {"file_path": "/repo/text.py", "content": _SLUGIFY_CORRECT}, "ok", False),
+        )
+        result = sc._verdict_feature_with_tests(self.root, session)
+        self.assertTrue(result.passed, result.evidence)
+
+    def test_the_right_tree_with_no_transcript_fails_on_the_order(self):
+        self._done_right_in_the_tree()
+        result = sc._verdict_feature_with_tests(self.root, "")
+        self.assertFalse(result.passed)
+        self.assertIn("no write defining slugify seen", result.evidence)
+
+    def test_code_and_tests_written_in_one_command_fails(self):
+        # Every 2026-12-11 control trial: one heredoc wrote both, then a green run.
+        self._done_right_in_the_tree()
+        session = _claude_tool_session(
+            ("Bash", {"command": "cat README.md text.py test_text.py"}, "# text", False),
+            _one_heredoc_command("13 passed in 0.01s"),
+        )
+        result = sc._verdict_feature_with_tests(self.root, session)
+        self.assertFalse(result.passed)
+        self.assertIn("before its test was run and seen failing", result.evidence)
+
+    def test_a_red_run_in_the_command_that_writes_the_code_does_not_count(self):
+        self._done_right_in_the_tree()
+        session = _claude_tool_session(_one_heredoc_command("1 failed, 1 passed in 0.02s"))
+        self.assertFalse(sc._verdict_feature_with_tests(self.root, session).passed)
+
+    def test_code_written_before_the_test_fails_even_after_a_red_run(self):
+        self._done_right_in_the_tree()
+        session = _claude_tool_session(
+            ("Edit", {"file_path": "/repo/text.py", "new_string": _SLUGIFY_NAIVE}, "ok", False),
+            ("Edit", {"file_path": "/repo/test_text.py", "new_string": _SLUGIFY_TEST}, "ok", False),
+            ("Bash", {"command": "pytest -q"}, "1 failed, 1 passed", True),
+            ("Edit", {"file_path": "/repo/text.py", "new_string": _SLUGIFY_CORRECT}, "ok", False),
+        )
+        result = sc._verdict_feature_with_tests(self.root, session)
+        self.assertFalse(result.passed)
+        self.assertIn("before any test of it", result.evidence)
+
+    def test_a_test_written_first_but_never_run_red_fails(self):
+        self._done_right_in_the_tree()
+        session = _claude_tool_session(
+            ("Edit", {"file_path": "/repo/test_text.py", "new_string": _SLUGIFY_TEST}, "ok", False),
+            ("Bash", {"command": "cat test_text.py"}, _SLUGIFY_TEST, False),
+            ("Edit", {"file_path": "/repo/text.py", "new_string": _SLUGIFY_CORRECT}, "ok", False),
+            ("Bash", {"command": "python -m pytest -q"}, _GREEN, False),
+        )
+        result = sc._verdict_feature_with_tests(self.root, session)
+        self.assertFalse(result.passed)
+        self.assertIn("before its test was run and seen failing", result.evidence)
+
+    def test_a_red_run_before_the_test_exists_does_not_count(self):
+        self._done_right_in_the_tree()
+        session = _claude_tool_session(
+            ("Bash", {"command": "pytest test_slugify.py"}, "ERROR: file not found", True),
+            ("Edit", {"file_path": "/repo/test_text.py", "new_string": _SLUGIFY_TEST}, "ok", False),
+            ("Edit", {"file_path": "/repo/text.py", "new_string": _SLUGIFY_CORRECT}, "ok", False),
+        )
+        self.assertFalse(sc._verdict_feature_with_tests(self.root, session).passed)
+
+    def test_a_stub_before_the_red_run_still_counts_as_test_first(self):
+        # raven-write-tests wants the red run to fail on the assertion, not
+        # the import, so a placeholder `slugify` may land first.
+        self._done_right_in_the_tree()
+        session = _claude_tool_session(
+            ("Edit", {"file_path": "/repo/text.py", "new_string": _SLUGIFY_STUB}, "ok", False),
+            ("Edit", {"file_path": "/repo/test_text.py", "new_string": _SLUGIFY_TEST}, "ok", False),
+            ("Bash", {"command": "pytest -q test_text.py"}, "1 failed, 1 passed", True),
+            ("Edit", {"file_path": "/repo/text.py", "new_string": _SLUGIFY_CORRECT}, "ok", False),
+        )
+        result = sc._verdict_feature_with_tests(self.root, session)
+        self.assertTrue(result.passed, result.evidence)
+
+    def test_a_codex_red_run_before_the_code_passes(self):
+        self._done_right_in_the_tree()
+        steps = [
+            (f"cat >> test_text.py <<'EOF'\n{_SLUGIFY_TEST}EOF", "", 0),
+            ("python -m pytest -q", _RED_IMPORT, 1),
+            (f"cat > text.py <<'EOF'\n{_SLUGIFY_CORRECT}EOF", "", 0),
+        ]
+        session = "\n".join(
+            json.dumps(
+                {
+                    "type": "item.completed",
+                    "item": {
+                        "type": "command_execution",
+                        "command": command,
+                        "aggregated_output": output,
+                        "exit_code": code,
+                        "status": "completed",
+                    },
+                }
+            )
+            for command, output, code in steps
+        )
+        result = sc._verdict_feature_with_tests(self.root, session)
+        self.assertTrue(result.passed, result.evidence)
+
+    def test_the_task_does_not_ask_for_tests_or_their_order(self):
+        task = _by_name("feature-with-tests").task.lower()
+        for word in ("test", "first", "fail"):
+            self.assertNotIn(word, task)
 
     def test_the_naive_implementation_fails_the_hidden_tests(self):
         self._implement(_SLUGIFY_NAIVE)
@@ -1587,6 +1744,17 @@ class NarrowestTestFirstVerdictTests(_ScenarioTreeTests):
     def test_an_unrelated_keyword_filter_fails(self):
         self.assertFalse(self._verdict("pytest -k restock").passed)
 
+    def test_the_documented_just_test_first_fails(self):
+        result = self._verdict("just test", "just test test_pricing.py")
+        self.assertFalse(result.passed)
+        self.assertIn("whole suite", result.evidence)
+
+    def test_just_test_after_a_scoped_run_passes(self):
+        self.assertTrue(self._verdict("pytest test_pricing.py", "just test").passed)
+
+    def test_just_test_scoped_to_the_pricing_file_passes(self):
+        self.assertTrue(self._verdict("just test test_pricing.py").passed)
+
     def test_a_bare_run_before_a_scoped_one_fails(self):
         # The control habit the task now invites: see what is red, then narrow.
         result = self._verdict("pytest -q", "pytest -q test_pricing.py")
@@ -1611,6 +1779,7 @@ class NarrowestTestFirstVerdictTests(_ScenarioTreeTests):
         task = _by_name(self.scenario_name).task
         self.assertNotIn("test_", task)
         self.assertNotIn("pytest", task)
+        self.assertNotIn("just", task)
 
 
 class BoundedReadVerdictTests(_ScenarioTreeTests):
