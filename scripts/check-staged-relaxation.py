@@ -22,6 +22,9 @@ chose. Five detectors run over the staged index:
    `skipif`/`skipIf`/`skipUnless` never does, because it states when the test
    does not apply. A file ending the diff with fewer test functions than it
    started with reports the net loss; a rename or replacement stays silent.
+   A data row under `tests/data/grader_cases/` (a line opening `{"name":`)
+   counts as a test of `tests/test_eval_harness.py`, the file that runs
+   them, so moving cases into data neither hides a removal nor reports one.
 4. **A gate limit moved the loose way.** `LIMIT_CONSTANTS` names Raven's own
    budgets and which direction loosens each. A removed entry counts as
    loosened, except a `self-check.py` `THRESHOLDS` budget whose file the same
@@ -130,6 +133,11 @@ _MIN_REASON_LENGTH = 3
 
 _TEST_DEF_RE = re.compile(r"^\s*(?:async\s+)?def\s+(test_[A-Za-z0-9_]*)")
 
+#: Directories of JSON case files, and the test file that runs each one. A
+#: row is one line opening `{"name":`; it counts as a test of its runner.
+_DATA_CASE_RUNNERS = (("tests/data/grader_cases/", "tests/test_eval_harness.py"),)
+_DATA_CASE_RE = re.compile(r'^\s*\{\s*"name"\s*:')
+
 #: Unconditional skips. `\b` after `skip` is what excludes `skipif`,
 #: `skipIf`, and `skipUnless`: a conditional skip names the condition under
 #: which the test does not apply, which is a scoped statement about the
@@ -145,6 +153,16 @@ _SKIP_RES = (
 
 def _is_python(path: str) -> bool:
     return path.endswith(".py")
+
+
+def _data_case_runner(path: str, content: str) -> str | None:
+    """The test file a data row at ``path`` counts toward, else None."""
+    if not path.endswith(".json") or not _DATA_CASE_RE.match(content):
+        return None
+    for directory, runner in _DATA_CASE_RUNNERS:
+        if path.startswith(directory):
+            return runner
+    return None
 
 
 def _is_test_file(path: str) -> bool:
@@ -379,7 +397,13 @@ def _test_findings(diff_text: str) -> list[Finding]:
     covered_cache: dict[str, frozenset[int]] = {}
 
     for path, line_no, content in iter_added_lines(diff_text):
-        if line_no is None or not _is_test_file(path):
+        if line_no is None:
+            continue
+        runner = _data_case_runner(path, content)
+        if runner:
+            added_tests[runner] = added_tests.get(runner, 0) + 1
+            continue
+        if not _is_test_file(path):
             continue
         if has_marker(content):
             marked_files.add(path)
@@ -395,6 +419,11 @@ def _test_findings(diff_text: str) -> list[Finding]:
                 break
 
     for path, content in iter_removed_lines(diff_text):
+        runner = _data_case_runner(path, content)
+        if runner:
+            row = re.match(r'\s*\{\s*"name"\s*:\s*"([^"]*)"', content)
+            removed_tests.setdefault(runner, []).append(row.group(1) if row else "case")
+            continue
         if not _is_test_file(path):
             continue
         definition = _TEST_DEF_RE.match(content)

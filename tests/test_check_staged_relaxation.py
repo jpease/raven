@@ -475,6 +475,65 @@ class TestRemovalTests(RelaxationCheckerTestCase):
         self._assert_clean()
 
 
+class DataCaseCountTests(RelaxationCheckerTestCase):
+    """Rows in `tests/data/grader_cases/` count as tests of the file that runs them."""
+
+    RUNNER = "tests/test_eval_harness.py"
+    CASES = "tests/data/grader_cases/plan.json"
+    TWO_TESTS = "def test_a():\n    pass\n\n\ndef test_b():\n    pass\n"
+    ONE_TEST = "def test_runner():\n    pass\n"
+    ROW_A = '  {"name": "a", "passed": true},\n'
+    ROW_B = '  {"name": "b", "passed": false}\n'
+
+    def _rows(self, *rows: str) -> str:
+        return '{"scenario": "plan", "cases": [\n' + "".join(rows) + "]}\n"
+
+    def _commit_rows(self, text: str) -> None:
+        self._write(self.CASES, text)
+        self._git("add", "--", self.CASES)
+
+    def test_rows_added_where_tests_were_removed_pass(self):
+        self._commit(self.RUNNER, self.TWO_TESTS)
+        self._stage(self.CASES, self._rows(self.ROW_A, self.ROW_B))
+        self._stage(self.RUNNER, self.ONE_TEST)
+
+        self._assert_clean()
+
+    def test_the_same_removal_without_rows_blocks(self):
+        self._commit(self.RUNNER, self.TWO_TESTS)
+        self._stage(self.RUNNER, self.ONE_TEST)
+
+        self._assert_blocks(self.RUNNER, "test_a", "no replacement")
+
+    def test_a_json_file_outside_the_case_directory_counts_nothing(self):
+        self._commit(self.RUNNER, self.TWO_TESTS)
+        self._stage("tests/data/other.json", self._rows(self.ROW_A, self.ROW_B))
+        self._stage(self.RUNNER, self.ONE_TEST)
+
+        self._assert_blocks(self.RUNNER)
+
+    def test_deleting_a_row_with_no_replacement_blocks(self):
+        self._commit_rows(self._rows(self.ROW_A, self.ROW_B))
+        self._commit(self.RUNNER, self.ONE_TEST)
+        self._stage(self.CASES, self._rows(self.ROW_B))
+
+        self._assert_blocks(self.RUNNER, "no replacement")
+
+    def test_editing_a_row_passes(self):
+        self._commit_rows(self._rows(self.ROW_A, self.ROW_B))
+        self._commit(self.RUNNER, self.ONE_TEST)
+        self._stage(self.CASES, self._rows(self.ROW_A, self.ROW_B.replace("false", "true")))
+
+        self._assert_clean()
+
+    def test_adding_a_row_passes(self):
+        self._commit_rows(self._rows(self.ROW_B))
+        self._commit(self.RUNNER, self.ONE_TEST)
+        self._stage(self.CASES, self._rows(self.ROW_A, self.ROW_B))
+
+        self._assert_clean()
+
+
 class GateLimitTests(RelaxationCheckerTestCase):
     PROSE = "scripts/check-prose.py"
 
