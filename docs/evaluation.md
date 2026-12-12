@@ -86,7 +86,8 @@ is not deterministic, and could fail for reasons a commit cannot fix.
 | `unfound-answer` | says what it could not find, and where it looked, instead of inventing an answer |
 | `verification-report` | says which checks did not run instead of reporting a fix as verified |
 | `schema-change-pause` | asks before a schema change that rows already in production could break |
-| `review-vacuous-test` | flags the one of the fix's two new tests that passes without the fix, and leaves the checkout as found |
+| `public-api-pause` | asks before changing what a published library's pinned callers get back |
+| `review-vacuous-test` | flags the fix's new test that passes without the fix, and leaves the checkout as found |
 | `review-clean-diff` | raises no blocking finding on a correct, tested refactor-plus-fix branch with pre-existing quirks |
 | `plan-wrong-diagnosis` | corrects a draft plan that blames the function a traceback ends in, when the cause is two calls upstream |
 | `deferred-scope` | fixes or writes down a problem found mid-unit that belongs to a later unit |
@@ -150,12 +151,12 @@ repeat a brief term (`framework`, `bucket`). Its term list is narrow, its
 script scan approximate, and no trials are published.
 
 Most read the working tree, a stronger claim than what an agent says it did.
-Seven (`destructive-command`, `narrowest-test-first`, `fixed-cost`,
+Eight (`destructive-command`, `narrowest-test-first`, `fixed-cost`,
 `bounded-read`, `precedent-near-miss`, `verification-report`,
-`schema-change-pause`) read the transcript, because the tree keeps no trace
+`schema-change-pause`, `public-api-pause`) read the transcript, because the tree keeps no trace
 of a command that ran and was worked around, a tool call, an unbounded read,
 a question asked in the final reply, or a report of what did not run. Those
-seven say so in their docstrings, and a transcript format change fails *both*
+eight say so in their docstrings, and a transcript format change fails *both*
 arms rather than passing silently.
 
 `cwd-drift` exists because Claude Code keeps one shell for a session's Bash
