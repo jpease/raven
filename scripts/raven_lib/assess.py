@@ -18,6 +18,7 @@ from .gate_run import gate_compliance_findings
 from .gates import GateSpec, gate_spec_for, load_gate_specs, recipe_present
 from .git_hooks import git_hooks_dir, is_raven_shim_text
 from .owner_guidance import owner_guidance_findings
+from .precedent_links import precedent_link_findings
 from .runner import Runner, gate_runner
 from .template import is_known_template
 
@@ -831,4 +832,5 @@ def build_assess_findings(
         )
     findings.extend(template_fit_findings(destination))
     findings.extend(owner_guidance_findings(destination))
+    findings.extend(precedent_link_findings(destination))
     return findings

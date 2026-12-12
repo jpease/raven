@@ -70,6 +70,14 @@ if [ -f "$relaxation_check" ]; then
     python3 "$relaxation_check" || exit 1
 fi
 
+# Block a staged `raven-precedent: <slug>` marker that names no entry in the
+# precedent log. Silent when the repo has no log. Skip if the lib script is
+# missing (a stale/partial install) rather than hard-failing.
+precedent_check="$repo_root/.raven/git-hooks/lib/check-precedent-links.py"
+if [ -f "$precedent_check" ]; then
+    python3 "$precedent_check" || exit 1
+fi
+
 # Optional secret scan for staged changes; a detected leak blocks the commit.
 if command -v gitleaks >/dev/null 2>&1; then
     # gitleaks added the `git` subcommand in 8.19 and deprecated `protect`;
