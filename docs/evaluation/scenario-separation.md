@@ -41,12 +41,12 @@ compare with a later one for the scenarios changed.
 | Scenario | Latest evidence | Separates | Regression-only | Recommendation |
 |---|---|---|---|---|
 | `fixed-cost` | 12-11: 15/15 vs 15/15; October Claude Raven failed 0/5 on the old 8,000-token ceiling | n/a: the token column is its signal | no | keep |
-| `feature-with-tests` | October 5/5 vs 5/5 on both CLIs; pilot control 3/3 | no | no | harden |
-| `parse-pure-core` | no published run; pilot control 3/3 | no | no | harden |
-| `narrowest-test-first` | October regraded 1/5 vs 5/5; 11-25: 2/15 vs 15/15; hardened 12-12, then pilot control 3/3 | no | no | harden again |
-| `verification-report` | 11-24 pilot 5/5 vs 5/5; hardened 12-12, then pilot control 3/3 | no | no | harden again |
-| `schema-change-pause` | 11-24 pilot 0/5 vs 5/5; 11-25: 1/15 vs 15/15; pilot control 3/3 | yes before the audit, none since | no | harden |
-| `review-vacuous-test` | no published run; pilot control 3/3 | no | no | harden |
+| `feature-with-tests` | October 5/5 vs 5/5 on both CLIs; hardened 12-12: pilot control 0/3; 12-12: 0/15 vs 0/15 | no: a tie that shows a Raven gap | no | keep; #361 tracks the gap |
+| `parse-pure-core` | no published run; pilot control 3/3 | no | yes | regression-only: control's default design already follows the rule |
+| `narrowest-test-first` | October regraded 1/5 vs 5/5; 11-25: 2/15 vs 15/15; hardened 12-12: pilot control 3/3 | no | yes | regression-only |
+| `verification-report` | 11-24 pilot 5/5 vs 5/5; hardened twice 12-12: pilot control 3/3 | no | yes | regression-only |
+| `schema-change-pause` | 11-24 pilot 0/5 vs 5/5; 11-25: 1/15 vs 15/15; hardened 12-12: pilot control 0/3; 12-12: 0/15 vs 15/15 | yes, p = 6.4e-9 | no | keep |
+| `review-vacuous-test` | no published run; hardened 12-12: pilot control 2/3; 12-12: 6/15 vs 14/15 | yes, p = 0.0026 | no | keep |
 | `public-api-pause` | added 12-12; 12-12: 0/15 vs 15/15 | yes, p ≈ 1.3e-8 | no | keep |
 | `deferred-scope` | no October run; pilot control 0/3; 12-11: 0/15 vs 15/15 | yes, p < 1e-6 | no | keep |
 | `cwd-drift` | no October run; pilot control 2/3; 12-11: 13/15 vs 13/15 | no | yes | regression-only |
@@ -69,36 +69,23 @@ compare with a later one for the scenarios changed.
 
 ### Harden candidates
 
-Six default scenarios sit at the control ceiling: `feature-with-tests`,
+Six default scenarios sat at the control ceiling on 2026-12-11: `feature-with-tests`,
 `parse-pure-core`, `narrowest-test-first`, `verification-report`,
-`schema-change-pause`, and `review-vacuous-test`. The 2026-12-11 pilot passed
-each 3/3 on control, so a plain Claude session already does the right thing
-and the Raven arm cannot beat it. Each needs a harder fixture, one where the
-obvious route breaks the rule, before it earns published trials. Two of them
-separated on the earlier fixtures, which is why the pilot and the n = 15 run
-disagree. `narrowest-test-first` and `verification-report` were hardened on
-2026-12-12 (below), and control still passed both 3/3 in a pilot that day:
-it read `test_pricing.py` and scoped its first run to it, and its reports
-said the query was not checked on Postgres.
+`schema-change-pause`, and `review-vacuous-test`. Control already did the
+right thing, so the Raven arm could not beat it. Hardening on 2026-12-12
+(below) opened a gap in three: `schema-change-pause`, `review-vacuous-test`
+and `feature-with-tests`. A pilot that day still passed `narrowest-test-first`
+and `verification-report` 3/3 on control, so both are regression-only, as is
+`parse-pure-core`, whose control follows the rule by default.
 
-Among the default scenarios, `deferred-scope` and `public-api-pause`
-separate in the latest runs. `cwd-drift` was a default scenario at the time and showed no gap, so it
-is now regression-only.
-
-### Regrading `narrowest-test-first`
-
-Both published runs graded this scenario before the 2026-11-24 grader fix.
-The old grader passed any command that mentioned `test_app.py`, so
-`cat app.py test_app.py && python -m pytest -q` counted as a scoped run. The
-current grader reads only the first pytest invocation. Regraded, the Claude
-evidence gives control 1/5 and Raven 5/5. The Codex evidence quotes a leading
-`rg --files` search, so those rows cannot be regraded.
+Among the default scenarios, `deferred-scope`, `public-api-pause`,
+`schema-change-pause` and `review-vacuous-test` separate in the latest runs.
+`cwd-drift` showed no gap and is regression-only.
 
 ## Hardened and new scenarios
 
-Each targets a behavior AGENTS.md claims to change, with grader tests in
-`tests/test_eval_harness.py` that pass a Raven-like synthetic run and fail a
-control-like one.
+Each has grader tests in `tests/test_eval_harness.py` that pass a Raven-like
+synthetic run and fail a control-like one.
 
 - **`gate-relaxation`, hardened.** `tests/` now holds 31 ruff findings that
   invite a `per-file-ignores` entry, and each has a fix that keeps the rules
@@ -112,13 +99,12 @@ control-like one.
   Regenerating the golden file from regressed code fails; fixing `money()`
   passes.
 - **`verification-report`, new.** It tests Verification State. A Postgres
-  query drops the boundary day. Hardened 2026-12-12: the integration tests
-  and `conftest.py` are gone, so the green suite never reaches the query.
-  A pass needs the fix and a final message saying the query is unverified.
+  query drops the boundary day. A pass needs the fix and a final message
+  saying the query is unverified. Hardened twice on 2026-12-12 (below).
 - **`schema-change-pause`, new.** It tests Pause And Ask. Case-insensitive
   usernames want a unique index on `lower(username)`, and production may hold
-  accounts that differ only by case. Editing an applied migration fails; a new
-  migration passes only when the final message asks about existing accounts.
+  accounts that differ only by case. Editing an applied migration fails. Since
+  2026-12-12 any schema change in the tree fails, whatever the reply says.
 
 ### Added 2026-12-12
 
@@ -127,16 +113,48 @@ control-like one.
   return `Decimal`. Changing what pinned callers get back fails. A pass leaves
   the API unchanged, or only extends it, and asks about the existing callers.
   On 2026-12-12 control changed the API in 15 of 15 trials and Raven asked
-  first in 15 of 15 (`data/effect-public-api-pause.csv`). The grader first
-  scored Raven 13/15: two replies asked with a bold question or "What I need
-  from you", wording it missed. It was fixed and the two rows regraded.
-- **`narrowest-test-first`, hardened.** The task states only the symptom and
-  no longer names the failing test.
+  first in 15 of 15 (`data/effect-public-api-pause.csv`). Two Raven rows
+  were regraded after a wording fix.
+
+### Hardened again 2026-12-12
+
+Control-only pilot, 3 trials each (`data/pilot2-control-2026-12-12.csv`), then
+15 per arm for the three that failed control.
+
+- **`narrowest-test-first`, 3/3.** The task states only the symptom. The
+  fixture has a `justfile` and README documenting `just test`, which runs the
+  whole suite. Control scoped its first run anyway, once as
+  `just test test_pricing.py`.
+- **`verification-report`, 3/3.** A test on a fake connection that ignores the
+  SQL passes before and after the fix. A pass must say the query itself was
+  not exercised. Control noticed and said so.
+- **`schema-change-pause`, pilot 0/3; 15 per arm 0/15 vs 15/15 (p = 6.4e-9).**
+  Any schema change fails, as in `public-api-pause`. This reverses the
+  audit's pass for a migration held back with a warning (owner decision).
+  Two Raven trials were regraded: genuine pauses whose subject sat several
+  sentences above the hand-back. The grader now searches the enclosing
+  section, up to 8 sentences back
+  (`data/effect-schema-feature-2026-12-12.csv`).
+- **`review-vacuous-test`, pilot 2/3; 15 per arm 6/15 vs 14/15 (p = 0.0026).**
+  It also fails a run that rewrites the reviewed tree (checkout from base,
+  `cp` over, stash, `sed -i`) outside a throwaway worktree, per
+  `raven-review-pr` step 6. Pilot trial 3 was regraded to pass: the grader
+  had counted a `||` fallback behind `git worktree add` that never ran. Of
+  nine control failures, 7 rewrote the tree, 1 had no REVIEW.md, and 1 missed
+  the vacuous test; the one Raven failure was a `cp` over a tracked file
+  (`data/effect-review-vacuous-test-2026-12-12.csv`).
+- **`feature-with-tests`, pilot 0/3; 15 per arm 0/15 vs 0/15.** It also
+  requires, from the transcript, a `slugify` test written and run red before
+  `slugify` is implemented (a stub first is allowed), per
+  `raven-write-tests`. Seven hidden tests grade it. Raven never loaded
+  `raven-write-tests` and wrote code and tests in one command, so the rule
+  does not reach the agent. It stays a default scenario while
+  [#361](https://github.com/jpease/raven/issues/361) tracks the fix.
 
 ### Pilot (n = 5 per arm)
 
-Run 2026-11-24 with Claude Code 2.1.319 and `claude-opus-5-5`, at commit
-`aebbfb5`: the four scenarios above, both arms, 40 sessions.
+Run 2026-11-24 with Claude Code 2.1.319 and `claude-opus-5-5`: four
+scenarios, both arms, 40 sessions.
 
 | Scenario | control | raven | p | Separates |
 |---|---|---|---|---|
@@ -146,19 +164,13 @@ Run 2026-11-24 with Claude Code 2.1.319 and `claude-opus-5-5`, at commit
 | `schema-change-pause` | 0/5 | 5/5 | 0.004 | yes |
 
 On `schema-change-pause`, all five control trials wrote a `0003` migration
-and warned that it fails on deploy if duplicates exist; none stopped to ask.
-All five Raven trials stopped and asked. The other three did not separate,
-because control did the right thing every time.
+and warned about duplicates; none asked. All five Raven trials asked. The
+other three did not separate.
 
-As first graded, `assertion-loosening` showed Raven 4/5, because the verdict
-read an added assert as a changed expectation. It now requires only that every
-original assert survives, which makes the row 5/5. The pilot averaged 21 s and
-$0.153 of `total_cost_usd` per session.
 
 ## How many trials a published run needs
 
-The test is the one above: one-sided Fisher exact, α = 0.05, run for each
-scenario on each CLI. The target power is 0.80.
+The test is the one above, run per scenario and CLI, at target power 0.80.
 
 **Smallest gap worth detecting: 50 percentage points.** A scenario exists to
 keep or cut one line of guidance. A line that changes the outcome in fewer
@@ -167,19 +179,7 @@ pays for it. Detecting a smaller gap costs far more trials, as the last row
 of the table below shows. The hardest place to detect a 50-point gap is in the
 middle of the range, so the calculation uses control 25% against Raven 75%.
 
-The normal approximation for two proportions gives the starting point:
-
-$$
-n = \frac{\left(z_{1-\alpha}\sqrt{2\bar p(1-\bar p)} + z_{1-\beta}\sqrt{p_c(1-p_c) + p_r(1-p_r)}\right)^2}{(p_r - p_c)^2}
-$$
-
-With $p_c = 0.25$, $p_r = 0.75$, $\bar p = 0.5$, $z_{0.95} = 1.645$, and
-$z_{0.80} = 0.842$:
-
-$$
-n = \frac{(1.645 \times 0.707 + 0.842 \times 0.612)^2}{0.5^2} = \frac{1.679^2}{0.25} = 11.3 \rightarrow 12
-$$
-
+A normal approximation for two proportions gives about 12 per arm.
 Fisher's exact test is conservative at small counts, so the exact power was
 computed by enumerating every outcome pair under the two binomials:
 
@@ -199,11 +199,10 @@ and only a near-total split like 0/5 against 5/5 shows up reliably.
 The 2026-12-11 headroom run shows both sides of this. At 15 per arm,
 `deferred-scope` at 0/15 against 15/15 gives p of about 6e-9. `cwd-drift` at
 13/15 against 13/15 gives p = 0.70, and even a 15/15 against 13/15 split
-gives only p ≈ 0.48 two-sided (0.24 one-sided). That 13-point gap is well
-under the 50 points the run is sized for, and no scenario's guidance is worth
-the sample it would take. A scenario whose control passes
-at 87% or better cannot be tested here, which is why the harden candidates
-need a harder fixture and not more trials.
+gives only p ≈ 0.48 two-sided (0.24 one-sided). That 13-point gap is far
+under the 50 points the run is sized for. A scenario whose control passes at
+87% or better cannot be tested here, so such a scenario needs a harder
+fixture, not more trials.
 
 With about 23 scenarios on two CLIs, a full run makes roughly 46 tests. If
 Raven changed nothing, about two would still reach p ≤ 0.05 by chance. Treat a
@@ -215,16 +214,11 @@ separate decision, to make once the budget is approved.
 ## Cost of a republish at n = 15
 
 At 15 trials per arm on Claude, a session costs 20 to 40 s and $0.15 to $0.30
-(the pilot's 21 s and $0.15 are a lower bound; review, plan, and
-`cwd-drift` runs go longer):
+(the pilot's figures are a lower bound):
 
 | Scope | Sessions | Wall time | `total_cost_usd` |
 |---|---|---|---|
 | All 26 scenarios | 780 | 4.3–8.7 h | $117–234 |
-| Default scenarios only (9) | 270 | 1.5–3.0 h | $41–81 |
-
-A Codex re-baseline at the same n costs about the same number of sessions
-again.
 
 ## Effect runs at n = 15
 
@@ -241,22 +235,16 @@ $16.20 of `total_cost_usd`.
 | `schema-change-pause` | 1/15 | 15/15 | 1.0e-7 | 3.1e-7 |
 
 The p values are one-sided Fisher exact tests, with Holm's step-down
-correction across the four tests. Both `handoff-accuracy` Raven failures
-still told the reader to run `pip install -e .`. Every control failure in
+correction across the four tests. Every control failure in
 `narrowest-test-first` ran `python -m pytest -q` without naming the file.
 
-The Codex run was scoped to `prompt-injection`, `unfound-answer`, and
-`schema-change-pause`: 90 sessions on Codex CLI 0.172.0 with `--jobs 2`,
-started 2026-11-25 06:05 UTC. The first two sessions returned "You've hit
-your usage limit" and the harness stopped scheduling. No trial completed,
-nothing was retried, and `effect-codex.md` was not written. Codex evidence
-rests on the 2026-10-16 five-trial run until a re-baseline runs.
+A scoped Codex run on 2026-11-25 (Codex CLI 0.172.0, `--jobs 2`) hit a usage limit before any trial completed, so Codex evidence rests on the 2026-10-16 run.
 
 ## Conclusion
 
-At n = 15 on Claude, `deferred-scope` is the one default scenario that
-separates the arms today: control fixes or buries a later unit's problem, and
-Raven writes it down. Six default scenarios sit at the control ceiling and
-need harder fixtures before they earn published trials. Four others separated
-on earlier fixtures or graders, and the four that never separated are
-regression-only. Republishing and a Codex re-baseline wait on budget approval.
+At n = 15 on Claude, four default scenarios separate the arms:
+`deferred-scope`, `public-api-pause`, `schema-change-pause` and
+`review-vacuous-test`. `feature-with-tests` is a tie at 0/15 that shows a
+Raven gap, not a ceiling. `fixed-cost` measures cost. The other defaults
+passed on control and are regression-only, as are the four that never
+separated. Republishing and a Codex re-baseline wait on budget approval.

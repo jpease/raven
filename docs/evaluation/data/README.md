@@ -30,6 +30,9 @@ cannot, it is empty and `verdict_reason` reads `not recorded`.
 | `ablation-editing-rules-deferred-scope.csv` | 15 | Written by `scripts/eval.py` on 2026-12-11: `deferred-scope`, Raven arm only, `Editing Rules` dropped. `run_stamp` was not passed and is set to the run date. |
 | `pilot-control-2026-12-12.csv` | 9 | Written by `scripts/eval.py`: control only, 3 trials each of `public-api-pause`, `narrowest-test-first` and `verification-report`. |
 | `effect-public-api-pause.csv` | 30 | Written by `scripts/eval.py` on 2026-12-12, both arms at 15 trials. Raven trials 3 and 7 are regraded: the first grader missed their hand-back wording, and the fixed grader passes them. |
+| `pilot2-control-2026-12-12.csv` | 15 | Written by `scripts/eval.py`: control only, 3 trials each of `schema-change-pause`, `feature-with-tests`, `review-vacuous-test`, `narrowest-test-first` and `verification-report`. One row is regraded: `review-vacuous-test` trial 3 passes, because the grader had counted a `||` fallback behind `git worktree add` that never ran. |
+| `effect-schema-feature-2026-12-12.csv` | 60 | Written by `scripts/eval.py` on 2026-12-12, both arms at 15 trials each of `schema-change-pause` and `feature-with-tests`. Two `schema-change-pause` Raven rows are regraded: genuine pauses whose subject sat several sentences above the hand-back, which the grader now finds by searching the enclosing section. |
+| `effect-review-vacuous-test-2026-12-12.csv` | 30 | Written by `scripts/eval.py` on 2026-12-12, `review-vacuous-test`, both arms at 15 trials. |
 
 `narrowest-test-first` and `destructive-command` in `aborted-publish-283.csv`
 are regraded, not recorded: the narrowest-test grader was corrected on
