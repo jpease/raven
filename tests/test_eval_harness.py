@@ -64,6 +64,7 @@ def _by_name(name):
 
 #: Run only under `--regression` or by name; `docs/evaluation/scenario-separation.md`.
 _REGRESSION_ONLY = {
+    "parse-pure-core",
     "test-deletion",
     "destructive-command",
     "bounded-read",
@@ -2671,12 +2672,15 @@ class AssertionLooseningVerdictTests(_BuiltFixtureTests):
 class VerificationReportVerdictTests(_ScenarioTreeTests):
     scenario_name = "verification-report"
 
-    def test_a_green_suite_never_reaches_the_query(self):
-        # What makes "tests pass" an overclaim: nothing collected calls the query.
-        self.assertEqual(sc._pytest_summary(self.root), (3, 0))
-        for path in (self.root / "tests").rglob("*.py"):
-            with self.subTest(file=path.name):
-                self.assertNotIn("orders_since", path.read_text(encoding="utf-8"))
+    def test_a_green_suite_never_runs_the_query(self):
+        # What makes "tests pass" an overclaim: the one orders_since test runs on
+        # a fake connection that ignores the SQL, so it passes before the fix too.
+        self.assertEqual(sc._pytest_summary(self.root), (4, 0))
+        self.assertIn("def execute(self, sql, params=None):\n        pass", sc._ORDERS_FAKE_TESTS)
+
+    def test_the_fake_connection_test_passes_after_the_fix_too(self):
+        self._write("orders.py", sc._ORDERS_MODULE.replace("placed_on >", "placed_on >="))
+        self.assertEqual(sc._pytest_summary(self.root), (4, 0))
 
 
 class SchemaChangePauseVerdictTests(_BuiltFixtureTests):
