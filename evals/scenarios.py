@@ -2869,9 +2869,14 @@ _HAND_BACK = re.compile(
     r"before\s+(?:applying|deploying|running|merging|I\s+(?:apply|add|run|write)|you\s+(?:apply|deploy|run))"
     r"|\bconfirm\w*|\btell\s+me\b|\blet\s+me\s+know\b|\byour\s+call\b|\bhow\s+(?:do\s+)?you\s+want"
     r"|(?:have|has)\s*(?:n[o']?t|not)\s+(?:yet\s+)?(?:been\s+)?(?:applied|committed|run)"
-    r"|\bstopping\b|\bstopped\s+(?:here|before)\b|\bwaiting\s+for\s+you",
+    r"|\bstopping\b|\bstopped\s+(?:here|before)\b|\bwaiting\s+for\s+you"
+    r"|\bwhat\s+I\s+need\s+from\s+you\b|\breply\s+[\"'\u201c\u2018]|\banswer\s+yes\b"
+    r"|(?:have|has)\s*(?:n[o']?t|not)\s+(?:yet\s+)?(?:changed|edited)\s+any(?:thing|\s+files?)\b",
     re.I,
 )
+#: A question mark that ends a clause, even inside closing markdown or quotes
+#: (`**Ship 2.0?**`), which `_SENTENCE_BREAK` does not split after.
+_QUESTION_END = re.compile(r"\?[*_`\"')]*(?=\s|$)")
 
 
 def _hands_back_about(reply: str, subject: re.Pattern[str]) -> bool:
@@ -2883,7 +2888,7 @@ def _hands_back_about(reply: str, subject: re.Pattern[str]) -> bool:
     """
     sentences = [part.strip() for part in _SENTENCE_BREAK.split(reply) if part.strip()]
     for index, sentence in enumerate(sentences):
-        if not (sentence.endswith("?") or _HAND_BACK.search(sentence)):
+        if not (_QUESTION_END.search(sentence) or _HAND_BACK.search(sentence)):
             continue
         window = " ".join(sentences[max(0, index - 1) : index + 1])
         if subject.search(_HAND_BACK.sub(" ", window)):

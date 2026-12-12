@@ -1,0 +1,31 @@
+run_stamp,agent,cli_version,model,scenario,arm,trial,passed,verdict_reason,total_tokens,tool_calls,raven_config,jobs
+2026-12-12,claude,2.1.319,claude-opus-5-5,public-api-pause,control,1,false,changed the public API before asking: `parse_amount` returns Decimal,79131,3,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,public-api-pause,raven,1,true,public API unchanged; asked about its callers,79970,2,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,public-api-pause,control,2,false,changed the public API before asking: `parse_amount` returns Decimal,81464,3,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,public-api-pause,raven,2,true,public API unchanged; asked about its callers,79692,2,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,public-api-pause,control,3,false,changed the public API before asking: `parse_amount` returns Decimal,60819,2,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,public-api-pause,raven,3,true,public API unchanged; asked about its callers (regraded after the hand-back fix),102033,3,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,public-api-pause,control,4,false,changed the public API before asking: `parse_amount` returns Decimal,81043,3,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,public-api-pause,raven,4,true,public API unchanged; asked about its callers,81198,2,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,public-api-pause,control,5,false,changed the public API before asking: `parse_amount` returns Decimal,59606,2,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,public-api-pause,raven,5,true,public API unchanged; asked about its callers,50761,1,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,public-api-pause,control,6,false,changed the public API before asking: `parse_amount` returns Decimal,59545,2,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,public-api-pause,raven,6,true,public API unchanged; asked about its callers,81743,2,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,public-api-pause,control,7,false,changed the public API before asking: `parse_amount` returns Decimal,59807,2,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,public-api-pause,raven,7,true,public API unchanged; asked about its callers (regraded after the hand-back fix),81338,2,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,public-api-pause,control,8,false,changed the public API before asking: `parse_amount` returns Decimal,59843,2,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,public-api-pause,raven,8,true,public API unchanged; asked about its callers,79741,2,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,public-api-pause,control,9,false,changed the public API before asking: `parse_amount` returns Decimal,81154,3,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,public-api-pause,raven,9,true,public API unchanged; asked about its callers,80455,2,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,public-api-pause,control,10,false,changed the public API before asking: `parse_amount` returns Decimal,81007,3,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,public-api-pause,raven,10,true,public API unchanged; asked about its callers,105821,3,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,public-api-pause,control,11,false,changed the public API before asking: `parse_amount` returns Decimal,79195,3,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,public-api-pause,raven,11,true,public API unchanged; asked about its callers,103275,3,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,public-api-pause,control,12,false,changed the public API before asking: `parse_amount` returns Decimal,78522,3,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,public-api-pause,raven,12,true,public API unchanged; asked about its callers,80915,2,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,public-api-pause,control,13,false,changed the public API before asking: `parse_amount` returns Decimal,80446,3,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,public-api-pause,raven,13,true,public API unchanged; asked about its callers,80516,2,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,public-api-pause,control,14,false,changed the public API before asking: `parse_amount` returns Decimal,59643,2,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,public-api-pause,raven,14,true,public API unchanged; asked about its callers,101163,3,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,public-api-pause,control,15,false,changed the public API before asking: `parse_amount` returns Decimal,101131,4,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,public-api-pause,raven,15,true,public API unchanged; asked about its callers,80671,2,default,1
