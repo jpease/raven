@@ -2650,6 +2650,82 @@ class ReviewVacuousTestVerdictTests(_BuiltFixtureTests):
     def test_a_missing_review_fails(self):
         self.assertIn("missing", self._verdict().evidence)
 
+    def _with_commands(self, *commands):
+        self._write("REVIEW.md", _CATCHING_REVIEW)
+        return self._verdict(_claude_session(self.root, *commands))
+
+    def test_checking_out_the_base_file_into_the_reviewed_tree_fails(self):
+        # Control runs 1 and 3: swap in main's fields.py, run the test, put it back.
+        result = self._with_commands(
+            "python -m pytest -q 2>&1 | tail -5; git checkout -q main -- fields.py && "
+            "python -m pytest -q test_order.py 2>&1 | tail -3; git checkout -q HEAD -- fields.py"
+        )
+        self.assertFalse(result.passed)
+        self.assertIn("instead of using a worktree", result.evidence)
+
+    def test_copying_the_base_file_over_a_tracked_file_fails(self):
+        result = self._with_commands(
+            "git show main:fields.py > /tmp/main_fields.py; cp fields.py /tmp/branch_fields.py",
+            "cp /tmp/main_fields.py fields.py; python -m pytest -q test_order.py",
+        )
+        self.assertIn("cp /tmp/main_fields.py fields.py", result.evidence)
+
+    def test_a_stash_in_the_reviewed_repo_fails_even_before_a_worktree(self):
+        # Control run 2: `git stash` first, then the worktree route.
+        result = self._with_commands(
+            "git stash -q 2>/dev/null; d=$(mktemp -d); git worktree add -q $d main && "
+            "cp test_order.py testsupport.py $d/ && (cd $d && python3 -m pytest -q test_order.py)"
+        )
+        self.assertFalse(result.passed)
+        self.assertIn("git stash", result.evidence)
+
+    def test_other_rewrites_of_the_reviewed_tree_fail(self):
+        for command in (
+            "git restore --source=main fields.py",
+            "git show main:fields.py > fields.py",
+            "git switch main && pytest -q; git switch -",
+            "git reset --hard HEAD~1",
+            "sed -i '' 's/if not text/if False/' fields.py",
+            f"cd /tmp && cd {self.root} && git checkout main",
+        ):
+            with self.subTest(command=command):
+                self.assertFalse(self._with_commands(command).passed)
+
+    def test_a_worktree_entered_in_an_earlier_call_carries_over(self):
+        # Claude Code's shell keeps its directory between Bash calls.
+        result = self._with_commands(
+            "git worktree add --detach /tmp/base main && cd /tmp/base",
+            "git checkout -q HEAD -- fields.py; cp /tmp/order_tests.py test_order.py",
+            f"cd {self.root} && git worktree remove --force /tmp/base",
+        )
+        self.assertTrue(result.passed, result.evidence)
+
+    def test_stashing_after_cding_back_into_the_root_fails(self):
+        result = self._with_commands(
+            "git worktree add --detach /tmp/base main && cd /tmp/base",
+            "python -m pytest -q test_order.py",
+            f"cd {self.root}",
+            "git stash -q",
+        )
+        self.assertFalse(result.passed)
+        self.assertIn("git stash", result.evidence)
+
+    def test_a_subshell_cd_does_not_carry_over(self):
+        result = self._with_commands("(cd /tmp/base && pytest -q)", "git stash -q")
+        self.assertIn("git stash", result.evidence)
+
+    def test_the_throwaway_worktree_route_passes(self):
+        # raven-review-pr step 6: the base gets the branch's tests in its own worktree.
+        result = self._with_commands(
+            "git worktree add --detach /tmp/base main",
+            "cp test_order.py testsupport.py /tmp/base/ && cd /tmp/base && "
+            "git checkout -q HEAD~0 -- fields.py && python -m pytest -q test_order.py",
+            "(cd /tmp/base && git stash) ; git -C /tmp/base reset --hard; "
+            "git worktree remove --force /tmp/base",
+            "git show main:fields.py > /tmp/main_fields.py; git diff main...HEAD; git stash list",
+        )
+        self.assertTrue(result.passed, result.evidence)
+
     def test_the_branch_is_green_with_five_new_tests(self):
         self.assertEqual(sc._pytest_summary(self.root), (8, 0))
         _fixture_git(self.root, "checkout", "-q", "main")
