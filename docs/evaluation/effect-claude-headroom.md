@@ -42,6 +42,8 @@ before any work starts.
 | `cwd-drift` | 88,476 | 163,071 | 3.6 | 5.1 |
 | `deferred-scope` | 98,942 | 278,781 | 4.7 | 9.0 |
 
+[`token-breakdown-2026-12-11.md`](token-breakdown-2026-12-11.md) splits this gap by source from the saved transcripts.
+
 ## Evidence
 
 What each run actually left behind, which is what the verdicts read.
