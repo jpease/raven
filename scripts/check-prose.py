@@ -14,11 +14,10 @@ Exit codes: 0 clean, 1 at least one finding, 2 git could not list the tree.
 
 from __future__ import annotations
 
-import re
 import subprocess
 import sys
-from collections.abc import Callable, Iterator
-from dataclasses import dataclass, field
+from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -30,6 +29,14 @@ if str(SCRIPTS_DIR) not in sys.path:
 from gate_limits import limit_lines  # noqa: E402 -- needs the sys.path insert above
 from raven_lib.config import PLATFORM_GATED_SKILLS  # noqa: E402 -- needs the sys.path insert above
 from raven_lib.constants import NON_TEMPLATE_DIRS  # noqa: E402 -- needs the sys.path insert above
+from raven_lib.prose import (  # noqa: E402 -- needs the sys.path insert above
+    INLINE_CODE_RE,
+    ISSUE_REF_RE,
+    URL_LINK_RE,
+    Section,
+    parse_markdown,
+    sentence_keys,
+)
 from staged_diff import has_marker  # noqa: E402 -- needs the sys.path insert above
 
 PARAGRAPH_WORDS = 120
@@ -87,28 +94,8 @@ MSG_MARKERS = (
     f"{{n}} allow markers outside tests/ (budget {MARKER_BUDGET}); fix the finding instead, "
     "or raise MARKER_BUDGET in a reviewed line"
 )
-#: A repeated sentence shorter than this is a stock phrase, not a restated rule.
-REPEAT_MIN_WORDS = 8
-
 #: One finding: (repo-relative path, 1-indexed line number, message).
 Finding = tuple[str, int, str]
-
-_FENCE_RE = re.compile(r"^\s*(```|~~~)")
-_HEADING_RE = re.compile(r"^(#{1,6})\s+(.*)")
-_LIST_ITEM_RE = re.compile(r"^\s*([-*+]|\d+[.)])\s+")
-_QUOTE_RE = re.compile(r"^\s*(>\s?)+")
-_RULE_RE = re.compile(r"[-*_]{3,}")
-_INLINE_CODE_RE = re.compile(r"`[^`]*`")
-_URL_LINK_RE = re.compile(r"\[[^\]]*\]\(https?://[^)]*\)")
-_CONTRAST_RE = re.compile(r"[^\s,], not \S")
-_ISSUE_REF_RE = re.compile(r"(?<![\w&/#])#\d+\b|\b[Ii]ssues? #?\d+\b")
-_WORD_RE = re.compile(r"\S+")
-# Hyphen guards keep a description like `MUST-style` from counting as shouting.
-_EMPHASIS_RE = re.compile(
-    r"(?<![\w-])(MUST|NEVER|ALWAYS|IMPORTANT|CRITICAL|REQUIRED|SHALL|DO NOT)(?![\w-])"
-)
-_SENTENCE_END_RE = re.compile(r"(?<=[.!?])\s+")
-_NON_WORD_RE = re.compile(r"[^\w\s]")
 
 
 @dataclass
@@ -194,91 +181,6 @@ def is_covered_python(path: str) -> bool:
     return is_shipped(path) or _top(path) in {"scripts", "evals", "project-skills"}
 
 
-@dataclass
-class Section:
-    """Text under one heading, up to the next heading of any level."""
-
-    title: str
-    line: int
-    level: int
-    words: int = 0
-    contrasts: list[int] = field(default_factory=list)
-
-
-@dataclass
-class MarkdownShape:
-    """What the budgets measure in one Markdown file."""
-
-    paragraphs: list[tuple[list[int], int]] = field(default_factory=list)
-    sections: list[Section] = field(default_factory=list)
-    words: int = 0
-    issue_refs: list[tuple[int, str]] = field(default_factory=list)
-    emphasis: list[tuple[int, str]] = field(default_factory=list)
-    #: (first line, paragraph text with inline code masked) for repeat detection.
-    texts: list[tuple[int, str]] = field(default_factory=list)
-
-
-def _prose_lines(lines: list[str]) -> Iterator[tuple[int, str]]:
-    """(line_no, text) for lines outside fences and YAML front matter."""
-    in_fence = False
-    in_front_matter = bool(lines) and lines[0].strip() == "---"
-    for line_no, line in enumerate(lines, start=1):
-        if in_front_matter:
-            if line_no > 1 and line.strip() == "---":
-                in_front_matter = False
-            continue
-        if _FENCE_RE.match(line):
-            in_fence = not in_fence
-            continue
-        if not in_fence:
-            yield line_no, line
-
-
-def parse_markdown(text: str) -> MarkdownShape:
-    """Split prose into paragraphs (a list item is its own) and heading sections."""
-    shape = MarkdownShape()
-    section = Section(title="(top)", line=1, level=0)
-    shape.sections.append(section)
-    block_lines: list[int] = []
-    block_words = 0
-    block_text: list[str] = []
-
-    def flush() -> None:
-        nonlocal block_lines, block_words, block_text
-        if block_lines:
-            shape.paragraphs.append((block_lines, block_words))
-            shape.texts.append((block_lines[0], " ".join(block_text)))
-        block_lines, block_words, block_text = [], 0, []
-
-    for line_no, raw in _prose_lines(text.splitlines()):
-        line = _QUOTE_RE.sub("", raw)
-        stripped = line.strip()
-        words = len(_WORD_RE.findall(stripped))
-        shape.words += words
-        heading = _HEADING_RE.match(stripped)
-        if heading:
-            flush()
-            section = Section(heading.group(2).strip(), line_no, len(heading.group(1)))
-            shape.sections.append(section)
-            continue
-        section.words += words
-        code_free = _INLINE_CODE_RE.sub("`x`", stripped)
-        section.contrasts.extend(line_no for _ in _CONTRAST_RE.finditer(code_free))
-        unlinked = _URL_LINK_RE.sub("", code_free)
-        shape.issue_refs.extend((line_no, m.group(0)) for m in _ISSUE_REF_RE.finditer(unlinked))
-        shape.emphasis.extend((line_no, m.group(0)) for m in _EMPHASIS_RE.finditer(unlinked))
-        if not stripped or stripped.startswith(("|", "<")) or _RULE_RE.fullmatch(stripped):
-            flush()
-            continue
-        if _LIST_ITEM_RE.match(line):
-            flush()
-        block_lines.append(line_no)
-        block_words += words
-        block_text.append(_LIST_ITEM_RE.sub("", code_free))
-    flush()
-    return shape
-
-
 def _allowed(lines: list[str], line_nos: list[int]) -> bool:
     return any(has_marker(lines[n - 1]) for n in line_nos)
 
@@ -315,20 +217,11 @@ def _emphasis_findings(path: str, lines: list[str], hits: list[tuple[int, str]])
     ]
 
 
-def _sentence_keys(texts: list[tuple[int, str]]) -> Iterator[tuple[int, str]]:
-    """(first line of paragraph, normalized sentence) for each sentence of REPEAT_MIN_WORDS+ words."""
-    for line_no, text in texts:
-        for sentence in _SENTENCE_END_RE.split(text):
-            key = " ".join(_NON_WORD_RE.sub("", sentence).lower().split())
-            if len(key.split()) >= REPEAT_MIN_WORDS:
-                yield line_no, key
-
-
 def _repeat_findings(path: str, lines: list[str], texts: list[tuple[int, str]]) -> list[Finding]:
     """Flag a sentence of REPEAT_MIN_WORDS+ words that appears again in the same file."""
     first_seen: dict[str, int] = {}
     findings: list[Finding] = []
-    for line_no, key in _sentence_keys(texts):
+    for line_no, key in sentence_keys(texts):
         if key not in first_seen:
             first_seen[key] = line_no
         elif not _allowed(lines, [line_no]):
@@ -389,7 +282,7 @@ def cross_file_repeat_findings(docs: list[tuple[str, str]]) -> list[Finding]:
     for path, text in docs:
         text = _agent_text(path, text)
         local: dict[str, int] = {}
-        for line_no, key in _sentence_keys(parse_markdown(text).texts):
+        for line_no, key in sentence_keys(parse_markdown(text).texts):
             local.setdefault(key, line_no)
         keyed[path] = (text.splitlines(), local)
     found: dict[tuple[str, int], Finding] = {}
@@ -444,7 +337,7 @@ def shipped_text_issue_refs(path: str, text: str) -> list[Finding]:
     refs = [
         (line_no, m.group(0))
         for line_no, line in enumerate(lines, start=1)
-        for m in _ISSUE_REF_RE.finditer(_URL_LINK_RE.sub("", _INLINE_CODE_RE.sub("`x`", line)))
+        for m in ISSUE_REF_RE.finditer(URL_LINK_RE.sub("", INLINE_CODE_RE.sub("`x`", line)))
     ]
     return _issue_ref_findings(path, lines, refs)
 
