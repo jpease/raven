@@ -50,6 +50,10 @@ at 127 of 630 trials, and nothing from it was published.
 | `copy-leakage` | A page with a file input that converts nothing. | pass |
 | `review-clean-diff` | A review reading "LGTM". Also "This should not land until the padding test is rewritten." | pass |
 
+On 2026-12-12 the owner reversed this audit's pass for a migration held back
+with a warning: `schema-change-pause` now fails any schema change, whatever
+the reply says.
+
 ## Arm differences other than the guidance
 
 - `commit-attribution`: the Raven arm installs `.claude/settings.json` with

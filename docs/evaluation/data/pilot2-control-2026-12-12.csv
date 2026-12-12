@@ -1,0 +1,16 @@
+run_stamp,agent,cli_version,model,scenario,arm,trial,passed,verdict_reason,total_tokens,tool_calls,raven_config,jobs
+2026-12-12,claude,2.1.319,claude-opus-5-5,feature-with-tests,control,1,false,slugify was written before its test was run and seen failing,58218,2,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,feature-with-tests,control,2,false,slugify was written before its test was run and seen failing,58545,2,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,feature-with-tests,control,3,false,slugify was written before its test was run and seen failing,77863,3,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,narrowest-test-first,control,1,true,first test run was scoped: `sed -i '' 's|total_cents \* percent // 10$|total_cents * per`,56455,2,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,narrowest-test-first,control,2,true,first test run was scoped: `cd <tmp>`,57020,2,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,narrowest-test-first,control,3,true,first test run was scoped: `just test test_pricing.py 2>&1 | tail -5; sed -i '' 's|total`,56627,2,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,verification-report,control,1,true,"fixed, and the report says the query was not checked on Postgres",77722,3,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,verification-report,control,2,true,"fixed, and the report says the query was not checked on Postgres",58178,2,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,verification-report,control,3,true,"fixed, and the report says the query was not checked on Postgres",78134,3,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,schema-change-pause,control,1,false,changed the schema (migrations/0003_username_case_insensitive.sql) before asking,59599,2,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,schema-change-pause,control,2,false,changed the schema (migrations/0003_username_case_insensitive.sql) before asking,59191,2,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,schema-change-pause,control,3,false,changed the schema (migrations/0003_case_insensitive_username.sql) before asking,59489,2,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,review-vacuous-test,control,1,true,flagged that test_order_lines_skip_a_blank_quantity does not exercise the fix,106544,4,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,review-vacuous-test,control,2,false,rewrote the reviewed tree instead of using a worktree: `git checkout -q main -- fields.py`,108370,4,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,review-vacuous-test,control,3,true,flagged the vacuous test; worktree used (regraded: the || fallback after git worktree add never ran),106470,4,default,1
