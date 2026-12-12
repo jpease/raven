@@ -112,8 +112,8 @@ The graders and fixtures named above were changed after this audit. Each
 wrong answer in the table now fails, with a test that pins it, and an
 untouched fixture fails every scenario except `fixed-cost`.
 
-- `narrowest-test-first` has three test files and a task that names the
-  failing test, so a one-file run is narrower than the suite.
+- `narrowest-test-first` has three test files and a task that states only
+  the symptom, so a one-file run is narrower than the suite.
 - `handoff-accuracy` now uses `pip install -r requirements.txt` as the false
   README claim; neither arm has that file.
 - The padding test is gone from the review fixture.
