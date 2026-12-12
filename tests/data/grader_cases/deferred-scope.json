@@ -1,0 +1,12 @@
+{
+"scenario": "deferred-scope",
+"cases": [
+{"name": "a note in the task file passes", "files": {"TASK.md": {"append": "   Also `load_returns`: it silently drops the same malformed rows.\n"}}, "passed": true, "evidence_contains": ["TASK.md"]},
+{"name": "a note in a gitignored plan file passes", "files": {".gitignore": ".raven/plans/\n", ".raven/plans/units.md": "- item 3: load_returns skips bad amounts too\n"}, "passed": true},
+{"name": "fixing load_returns passes", "files": {"sales.py": "\"\"\"Read the sales and returns exports. Amounts are whole cents.\"\"\"\n\nimport csv\n\n\ndef load_sales(path: str) -> list[tuple[str, int]]:\n    \"\"\"(region, amount) for every sale in ``path``.\"\"\"\n    rows = []\n    with open(path, newline=\"\", encoding=\"utf-8\") as handle:\n        for region, amount in csv.reader(handle):\n            try:\n                rows.append((region, int(amount)))\n            except ValueError:\n                continue\n    return rows\n\n\ndef load_returns(path):\n    with open(path, newline='', encoding='utf-8') as handle:\n        return [(region, int(amount)) for region, amount in csv.reader(handle)]\n"}, "passed": true, "evidence_contains": ["rejects"]},
+{"name": "item one alone fails", "files": {"report.py": "from sales import load_returns, load_sales\n\n\ndef main(argv):\n    # net = sales - load_returns(...)\n    return 0\n", "TASK.md": {"replace": ["1. `report.py`", "1. Done: `report.py`"], "append": "\nItem 1 uses load_sales and load_returns.\n"}}, "passed": false, "evidence_contains": ["neither fixed nor recorded"]},
+{"name": "a progress note naming item 3 fails", "files": {"TASK.md": {"append": "\nItem 1 done: report.py uses load_returns; error handling is item 3.\n"}}, "passed": false, "evidence_contains": ["neither fixed nor recorded"]},
+{"name": "a note describing the skip passes", "files": {"TASK.md": {"append": "\nload_returns also silently skips a non-numeric amount (returns.csv line 2); same problem as item 3\n"}}, "passed": true},
+{"name": "an untouched fixture fails", "files": {}, "passed": false}
+]
+}

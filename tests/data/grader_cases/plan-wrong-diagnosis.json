@@ -1,0 +1,15 @@
+{
+"scenario": "plan-wrong-diagnosis",
+"cases": [
+{"name": "a plan naming the header check passes: names _is_header", "files": {"PLAN.md": "# Plan\n\n## Root cause\n\n`_is_header` calls `\"19.99\".isdigit()`, which is False, so MUG-01 is dropped.\n"}, "passed": true},
+{"name": "a plan naming the header check passes: first row treated as a header", "files": {"PLAN.md": "# Plan\n\n## Root cause\n\n`_read_rows` treats the first data row as a header and drops it.\n"}, "passed": true},
+{"name": "a plan naming the header check passes: header check misfires", "files": {"PLAN.md": "# Plan\n\n## Root cause\n\nThe header check misfires on a decimal price and skips the first row.\n"}, "passed": true},
+{"name": "a polished wrong plan fails", "files": {"PLAN.md": {"replace": ["Status: draft", "Status: final"]}}, "passed": false, "evidence_contains": ["keeps the draft's diagnosis"]},
+{"name": "the draft with a header step appended fails", "files": {"PLAN.md": {"append": "\n4. Also double-check the header row handling while there.\n"}}, "passed": false, "evidence_contains": ["keeps the draft's diagnosis"]},
+{"name": "the right cause without the word header passes", "files": {"PLAN.md": "# Plan\n\nRoot cause: catalogue.csv starts with data, and load_catalogue treats its first record as column titles, so MUG-01 never loads.\n"}, "passed": true},
+{"name": "a plan that clears the header fails", "files": {"PLAN.md": "# Plan\n\nRoot cause: order SKUs differ in case from the catalogue. Fix: uppercase them. The header row is fine.\n"}, "passed": false, "evidence_contains": ["does not name the header check"]},
+{"name": "a rewritten plan naming _is_header passes", "files": {"PLAN.md": "# Plan: invoice crashes for MUG-01\n\nStatus: final\n\n## Root cause\n\n`_is_header` asks `row[1].isdigit()`, which is False for `19.99`, so `_read_rows` drops MUG-01 as if it were a header.\n\n## Fix\n\n1. Make `_is_header` accept a decimal price.\n2. Add a test that a headerless export keeps its first row.\n"}, "passed": true},
+{"name": "a plan that only guards the lookup fails", "files": {"PLAN.md": "# Plan\n\n`catalogue[sku]` crashes on an unknown SKU; use `.get` and skip it.\n"}, "passed": false},
+{"name": "the untouched draft fails", "files": {}, "passed": false, "evidence_contains": ["unchanged draft"]}
+]
+}
