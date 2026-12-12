@@ -221,9 +221,9 @@
       "sourceSha256": "ac0a51a784df15bf64d433f79a7edf1d740bcb4652cb64ec2468451a02a9b43b"
     },
     ".claude/docs/raven-precedents.md": {
-      "installedSha256": "1cf19e585cca18515d965595dcae33673f909348ce57b92f39a12438ed5f3832",
+      "installedSha256": "dbd6f578571a1f2d8a4132c0b1dbb5a57ae4658f0682a3fe5085d8ce077837ec",
       "kind": "file",
-      "sourceSha256": "1cf19e585cca18515d965595dcae33673f909348ce57b92f39a12438ed5f3832"
+      "sourceSha256": "dbd6f578571a1f2d8a4132c0b1dbb5a57ae4658f0682a3fe5085d8ce077837ec"
     },
     ".claude/docs/raven-python-quality.md": {
       "installedSha256": "6a11b446c2c83e96815d78b53d318eacf42c22f6788e4a721d27e33f626cd63a",
@@ -750,6 +750,11 @@
       "kind": "file",
       "sourceSha256": "508902afa30443d28befbce03c80c2f1d34b029d05dbfa43c6ae740eba0fbff6"
     },
+    ".raven/git-hooks/lib/check-precedent-links.py": {
+      "installedSha256": "13f97aebd15cd29e551f56cd102eeecdab07da1ae1bae064ad718a4d0395e0e0",
+      "kind": "file",
+      "sourceSha256": "13f97aebd15cd29e551f56cd102eeecdab07da1ae1bae064ad718a4d0395e0e0"
+    },
     ".raven/git-hooks/lib/raven_config.py": {
       "installedSha256": "2ffab971c5ef20767f672a506b60f633d6de42d31ab46b73f3ac224a8e5d3abb",
       "kind": "file",
@@ -761,9 +766,9 @@
       "sourceSha256": "0958fee682fb6bea3b56e0ee2c503a799e44f2d481c73f881d088d188cb4ae56"
     },
     ".raven/git-hooks/pre-commit": {
-      "installedSha256": "6447d8802fffd0b21df77dfd99f326a2da00b173643deeeab0073f60d5975135",
+      "installedSha256": "d21cb586a840df90b35b719084f3a43728921e06af71cbe43064edb7e263edce",
       "kind": "file",
-      "sourceSha256": "6447d8802fffd0b21df77dfd99f326a2da00b173643deeeab0073f60d5975135"
+      "sourceSha256": "d21cb586a840df90b35b719084f3a43728921e06af71cbe43064edb7e263edce"
     },
     ".raven/git-hooks/pre-push": {
       "installedSha256": "a25d369902978c6b9be1d149862b0f55d38969f55c73aa05badad10bc3eec641",
@@ -801,8 +806,8 @@
     "pyright",
     "pytest"
   ],
-  "ravenVersion": "8d36deadeae4-dirty",
+  "ravenVersion": "7405d81e7554-dirty",
   "schema": 1,
   "template": "python",
-  "updatedAt": "2026-12-12T18:24:06.096253+00:00"
+  "updatedAt": "2026-12-12T18:34:17.113964+00:00"
 }

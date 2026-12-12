@@ -22,7 +22,8 @@ owner would give the next agent that asks the same answer.
 
 ## Entry Format
 
-Each entry is a level-3 heading (the decision's short name) with four fields:
+Each entry is a level-3 heading (the decision's short name) with four fields
+and one optional field:
 
 - **Decision**: what to do, stated so an agent can act on it without the
   original conversation
@@ -31,6 +32,20 @@ Each entry is a level-3 heading (the decision's short name) with four fields:
 - **Decided**: the date and who decided
 - **Reconsider when**: the trigger that reopens the question, such as a
   dependency upgrade, a new deployment target, or a calendar date
+- **Location** (optional): the repo-relative path the decision protects,
+  optionally as `path:symbol`; only the path is checked
+
+## Linking Code To An Entry
+
+Code that looks wrong on purpose can name the entry protecting it with a
+`raven-precedent: <entry-slug>` token inside any comment. The slug is the
+entry heading lowercased, with each run of other characters turned into one
+hyphen: `### Sync call on hot path` becomes `sync-call-on-hot-path`. Leave
+such code as it is unless the owner reopens the entry.
+
+The pre-commit hook blocks a staged marker that names no entry. `raven assess`
+reports a committed dangling marker and a `Location` path that no longer
+exists.
 
 ## Using The Log
 
