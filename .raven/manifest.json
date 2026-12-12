@@ -11,9 +11,9 @@
       "sourceSha256": "7f57be9dd7ad74d9a32abcb6ff36282c27ba17116e9b2b8ff69d878b72313b2f"
     },
     ".agents/skills/raven-debloat/SKILL.md": {
-      "installedSha256": "a4fcc441ccf0cb66527547a8de8c06ee071d3629de8712ce46110e7395e9ec21",
+      "installedSha256": "b7ed2c118ffa802c7648b55089870ba24833e6f90bea13ddc33256acb1f866fa",
       "kind": "file",
-      "sourceSha256": "a4fcc441ccf0cb66527547a8de8c06ee071d3629de8712ce46110e7395e9ec21"
+      "sourceSha256": "b7ed2c118ffa802c7648b55089870ba24833e6f90bea13ddc33256acb1f866fa"
     },
     ".agents/skills/raven-debug-failure/SKILL.md": {
       "installedSha256": "8d31f85bd9ace80175b6dfc3ce7e44ef361a72ec015b08949119d0155bc52205",
@@ -186,9 +186,9 @@
       "sourceSha256": "0a45826237817077b16e2c53a4bd208eae29e4f46ad3694a8a4e6c1958be5182"
     },
     ".claude/docs/raven-agent-compatibility.md": {
-      "installedSha256": "da5a2718492956fda0d374dbae5c456a1756412b82e5e77aabaddd4262903ebe",
+      "installedSha256": "e43f6cdf2d715c4556ed57f074084412fe294a723a3b50593f88b2b68c792db5",
       "kind": "file",
-      "sourceSha256": "da5a2718492956fda0d374dbae5c456a1756412b82e5e77aabaddd4262903ebe"
+      "sourceSha256": "e43f6cdf2d715c4556ed57f074084412fe294a723a3b50593f88b2b68c792db5"
     },
     ".claude/docs/raven-antipatterns.md": {
       "installedSha256": "adc7b66f5f5d8a8ae50055a740aecf8c7ca9d276089e6b92ac3f0fe8a0b907f1",
@@ -315,6 +315,11 @@
       "kind": "file",
       "sourceSha256": "6636f726f5290a10580d0b44c8a0c281111b80bac28f17ef16e597baae8bfe27"
     },
+    ".claude/scripts/raven-debloat-history.py": {
+      "installedSha256": "e8320eff8330ce61f1d7a5246e6172f31455fc3dc6741c1bab3b07e6a16a4082",
+      "kind": "file",
+      "sourceSha256": "e8320eff8330ce61f1d7a5246e6172f31455fc3dc6741c1bab3b07e6a16a4082"
+    },
     ".claude/scripts/raven-review-prose.py": {
       "installedSha256": "09cd8a3e77fb6259ec469ca0308cafb364b0c39480154ae52be9e83e4cdc2db7",
       "kind": "file",
@@ -351,9 +356,9 @@
       "sourceSha256": "7f57be9dd7ad74d9a32abcb6ff36282c27ba17116e9b2b8ff69d878b72313b2f"
     },
     ".claude/skills/raven-debloat/SKILL.md": {
-      "installedSha256": "a4fcc441ccf0cb66527547a8de8c06ee071d3629de8712ce46110e7395e9ec21",
+      "installedSha256": "b7ed2c118ffa802c7648b55089870ba24833e6f90bea13ddc33256acb1f866fa",
       "kind": "file",
-      "sourceSha256": "a4fcc441ccf0cb66527547a8de8c06ee071d3629de8712ce46110e7395e9ec21"
+      "sourceSha256": "b7ed2c118ffa802c7648b55089870ba24833e6f90bea13ddc33256acb1f866fa"
     },
     ".claude/skills/raven-debug-failure/SKILL.md": {
       "installedSha256": "8d31f85bd9ace80175b6dfc3ce7e44ef361a72ec015b08949119d0155bc52205",
@@ -575,6 +580,11 @@
       "kind": "file",
       "sourceSha256": "6636f726f5290a10580d0b44c8a0c281111b80bac28f17ef16e597baae8bfe27"
     },
+    ".codex/scripts/raven-debloat-history.py": {
+      "installedSha256": "e8320eff8330ce61f1d7a5246e6172f31455fc3dc6741c1bab3b07e6a16a4082",
+      "kind": "file",
+      "sourceSha256": "e8320eff8330ce61f1d7a5246e6172f31455fc3dc6741c1bab3b07e6a16a4082"
+    },
     ".codex/scripts/raven-review-prose.py": {
       "installedSha256": "09cd8a3e77fb6259ec469ca0308cafb364b0c39480154ae52be9e83e4cdc2db7",
       "kind": "file",
@@ -685,6 +695,11 @@
       "kind": "file",
       "sourceSha256": "6636f726f5290a10580d0b44c8a0c281111b80bac28f17ef16e597baae8bfe27"
     },
+    ".gemini/scripts/raven-debloat-history.py": {
+      "installedSha256": "e8320eff8330ce61f1d7a5246e6172f31455fc3dc6741c1bab3b07e6a16a4082",
+      "kind": "file",
+      "sourceSha256": "e8320eff8330ce61f1d7a5246e6172f31455fc3dc6741c1bab3b07e6a16a4082"
+    },
     ".gemini/scripts/raven-review-prose.py": {
       "installedSha256": "09cd8a3e77fb6259ec469ca0308cafb364b0c39480154ae52be9e83e4cdc2db7",
       "kind": "file",
@@ -786,8 +801,8 @@
     "pyright",
     "pytest"
   ],
-  "ravenVersion": "72a1ee4d6c14-dirty",
+  "ravenVersion": "8d36deadeae4-dirty",
   "schema": 1,
   "template": "python",
-  "updatedAt": "2026-12-12T18:01:00.440523+00:00"
+  "updatedAt": "2026-12-12T18:24:06.096253+00:00"
 }

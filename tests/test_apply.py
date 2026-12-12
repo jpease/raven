@@ -1658,6 +1658,7 @@ rules = true
 
         scripts = [
             "raven-capability-roster.py",
+            "raven-debloat-history.py",
             "raven-review-prose.py",
             "raven-session.py",
             "raven-skeleton.py",
