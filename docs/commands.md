@@ -233,6 +233,15 @@ not a failing build. Only tools whose no-work output has been verified have a
 detector; `pyright` prints `0 errors, 0 warnings, 0 informations` either way, so
 a silent gate is still graded `ok`.
 
+`assess` also reads the instruction text the owner wrote: `AGENTS.md` and
+`CLAUDE.md` outside the managed block, `CLAUDE.local.md`, and the precedent log
+in `.claude/docs/raven-precedents.md`. It warns when a sentence of eight or more
+words appears in two of those files, and when a backticked path or `just`
+recipe names something the repository lacks. Each warning gives the file and
+line of both places, or of the mention and the missing target. Raven's own
+managed text, fenced code, and gitignored paths are left out, and the files are
+never edited.
+
 ```sh
 raven assess          # static wiring checks, runs nothing
 raven assess --run    # execute the lint, format, typecheck, and test gates
