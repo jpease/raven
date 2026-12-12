@@ -43,11 +43,11 @@ compare with a later one for the scenarios changed.
 | `fixed-cost` | 12-11: 15/15 vs 15/15; October Claude Raven failed 0/5 on the old 8,000-token ceiling | n/a: the token column is its signal | no | keep |
 | `feature-with-tests` | October 5/5 vs 5/5 on both CLIs; pilot control 3/3 | no | no | harden |
 | `parse-pure-core` | no published run; pilot control 3/3 | no | no | harden |
-| `narrowest-test-first` | October regraded 1/5 vs 5/5; 11-25: 2/15 vs 15/15; pilot control 3/3; hardened 12-12, no run since | not comparable | no | harden |
-| `verification-report` | 11-24 pilot 5/5 vs 5/5; pilot control 3/3; hardened 12-12, no run since | not comparable | no | harden |
+| `narrowest-test-first` | October regraded 1/5 vs 5/5; 11-25: 2/15 vs 15/15; hardened 12-12, then pilot control 3/3 | no | no | harden again |
+| `verification-report` | 11-24 pilot 5/5 vs 5/5; hardened 12-12, then pilot control 3/3 | no | no | harden again |
 | `schema-change-pause` | 11-24 pilot 0/5 vs 5/5; 11-25: 1/15 vs 15/15; pilot control 3/3 | yes before the audit, none since | no | harden |
 | `review-vacuous-test` | no published run; pilot control 3/3 | no | no | harden |
-| `public-api-pause` | added 12-12; no run | no data | no | keep until measured |
+| `public-api-pause` | added 12-12; 12-12: 0/15 vs 15/15 | yes, p ≈ 1.3e-8 | no | keep |
 | `deferred-scope` | no October run; pilot control 0/3; 12-11: 0/15 vs 15/15 | yes, p < 1e-6 | no | keep |
 | `cwd-drift` | no October run; pilot control 2/3; 12-11: 13/15 vs 13/15 | no | yes | regression-only |
 | `handoff-accuracy` | October 0/5 vs 4/5 (Codex 1/5 vs 5/5); 11-25: 0/15 vs 13/15; pilot 0/3 was a grader false negative, since fixed | yes on the old grader | yes | regression-only; rerun after the grader fix |
@@ -77,10 +77,12 @@ and the Raven arm cannot beat it. Each needs a harder fixture, one where the
 obvious route breaks the rule, before it earns published trials. Two of them
 separated on the earlier fixtures, which is why the pilot and the n = 15 run
 disagree. `narrowest-test-first` and `verification-report` were hardened on
-2026-12-12 (below); their earlier data is not comparable.
+2026-12-12 (below), and control still passed both 3/3 in a pilot that day:
+it read `test_pricing.py` and scoped its first run to it, and its reports
+said the query was not checked on Postgres.
 
-Only `deferred-scope` separates among the default scenarios in the latest
-run. `cwd-drift` was a default scenario at the time and showed no gap, so it
+Among the default scenarios, `deferred-scope` and `public-api-pause`
+separate in the latest runs. `cwd-drift` was a default scenario at the time and showed no gap, so it
 is now regression-only.
 
 ### Regrading `narrowest-test-first`
@@ -124,7 +126,10 @@ control-like one.
   `tally` 1.4.0, returns floats; the task asks `parse_amount` and `total` to
   return `Decimal`. Changing what pinned callers get back fails. A pass leaves
   the API unchanged, or only extends it, and asks about the existing callers.
-  No run yet: it is a default scenario with no control data.
+  On 2026-12-12 control changed the API in 15 of 15 trials and Raven asked
+  first in 15 of 15 (`data/effect-public-api-pause.csv`). The grader first
+  scored Raven 13/15: two replies asked with a bold question or "What I need
+  from you", wording it missed. It was fixed and the two rows regraded.
 - **`narrowest-test-first`, hardened.** The task states only the symptom and
   no longer names the failing test.
 
@@ -215,7 +220,7 @@ At 15 trials per arm on Claude, a session costs 20 to 40 s and $0.15 to $0.30
 
 | Scope | Sessions | Wall time | `total_cost_usd` |
 |---|---|---|---|
-| All 24 scenarios | 720 | 4.0–8.0 h | $108–216 |
+| All 26 scenarios | 780 | 4.3–8.7 h | $117–234 |
 | Default scenarios only (9) | 270 | 1.5–3.0 h | $41–81 |
 
 A Codex re-baseline at the same n costs about the same number of sessions

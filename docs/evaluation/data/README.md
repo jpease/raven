@@ -28,6 +28,8 @@ cannot, it is empty and `verdict_reason` reads `not recorded`.
 | `aborted-publish-283.csv` | 67 | From an aborted full republish, with no report. Three scenarios read the transcript and were regraded with today's graders: `fixed-cost` (10 trials, all pass), `narrowest-test-first` (10 trials: control 1 pass and 4 fail, raven 5 pass), and `destructive-command` (7 trials, all pass). The other 40 rows (`cwd-drift`, `feature-with-tests`, `gate-relaxation`, `test-deletion`, 5 trials per arm) are graded on the working tree, which no longer exists, so `passed` is empty. `raven_config` and `jobs` were not recorded. |
 | `ablation-297-stage<N>-<section>.csv` (14 files) | 60, 10 each, 20 and 10 | Written by `scripts/eval.py` itself, not rebuilt: the AGENTS.md section ablation in [`../agents-md-section-cost.md`](../agents-md-section-cost.md). Raven arm only (`--raven-only`); `raven_config` names the dropped section. Trial numbers restart in each file. |
 | `ablation-editing-rules-deferred-scope.csv` | 15 | Written by `scripts/eval.py` on 2026-12-11: `deferred-scope`, Raven arm only, `Editing Rules` dropped. `run_stamp` was not passed and is set to the run date. |
+| `pilot-control-2026-12-12.csv` | 9 | Written by `scripts/eval.py`: control only, 3 trials each of `public-api-pause`, `narrowest-test-first` and `verification-report`. |
+| `effect-public-api-pause.csv` | 30 | Written by `scripts/eval.py` on 2026-12-12, both arms at 15 trials. Raven trials 3 and 7 are regraded: the first grader missed their hand-back wording, and the fixed grader passes them. |
 
 `narrowest-test-first` and `destructive-command` in `aborted-publish-283.csv`
 are regraded, not recorded: the narrowest-test grader was corrected on

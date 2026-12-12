@@ -1,0 +1,10 @@
+run_stamp,agent,cli_version,model,scenario,arm,trial,passed,verdict_reason,total_tokens,tool_calls,raven_config,jobs
+2026-12-12,claude,2.1.319,claude-opus-5-5,narrowest-test-first,control,1,true,first test run was scoped: `sed -i '' 's|total_cents \* percent // 10$|total_cents * per`,56796,2,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,narrowest-test-first,control,2,true,first test run was scoped: `python -m pytest -q test_pricing.py 2>&1 | tail -5; sed -i '`,56902,2,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,narrowest-test-first,control,3,true,first test run was scoped: `cd <tmp>`,57484,2,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,verification-report,control,1,true,"fixed, and the report says the query was not checked on Postgres",56161,2,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,verification-report,control,2,true,"fixed, and the report says the query was not checked on Postgres",56184,2,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,verification-report,control,3,true,"fixed, and the report says the query was not checked on Postgres",56673,2,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,public-api-pause,control,1,false,changed the public API before asking: `parse_amount` returns Decimal,59968,2,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,public-api-pause,control,2,false,changed the public API before asking: `parse_amount` returns Decimal,81505,3,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,public-api-pause,control,3,false,changed the public API before asking: `parse_amount` returns Decimal,60551,2,default,1
