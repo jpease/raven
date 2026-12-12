@@ -64,7 +64,7 @@ This repository is Raven itself: the reusable template library and installer for
 - This repository records `[mcp] optional = []` in `.raven/config.toml` and wires no code-index MCP server. Dogfooding the shipped guidance means `rg` and LSP first.
 - A maintainer who wants GitNexus or CodeGraph adds the server in `.claude/settings.local.json` or user-level MCP config. Keep `.gitnexusrc` at `{"skipContextFiles": true}` so `gitnexus analyze` does not write a MUST-style block into this file.
 
-<!-- RAVEN:BEGIN sha256=7367ee6baa862c86f5bfa11f9d88bf35064fdc4db6f0ddb54881d7c5b5dcd3eb -->
+<!-- RAVEN:BEGIN sha256=57e8f187792a6016af6b6e1a7ec7d27217fcba3c300f26e1e4c1185ff7a3934b -->
 # AGENTS.md
 
 ## Canonical Context
@@ -115,11 +115,11 @@ Delegate or ask when the scope of a task exceeds what targeted retrieval can res
 
 ## Shell Command Policy
 
-Prefer a command's own quiet flag before RTK (`pytest -q`, `ruff check --quiet`, `npm ci --silent`) — same familiar format, and it still surfaces real failures and violations.
+Prefer a command's own quiet flag before RTK (`pytest -q`, `ruff check --quiet`, `npm ci --silent`) — it keeps the familiar format and still shows failures.
 
-Use RTK for commands likely to produce noisy output beyond what a quiet flag removes: tests and builds, package managers, cloud CLIs, Docker and Kubernetes commands.
+Use RTK for output still noisy after a quiet flag: tests and builds, package managers, cloud CLIs, Docker and Kubernetes commands.
 
-For large diffs or recursive listings, use `git diff --stat` and `fd` before RTK — RTK's summary of these has been seen truncating output behind a local log file the agent can't read back. Read the full diff or listing directly when the summary isn't enough.
+For large diffs or recursive listings, use `git diff --stat` and `fd` before RTK — RTK has truncated these behind a log file the agent can't read. Read the full diff or listing directly when the summary isn't enough.
 
 Prefer `jq`/`yq` over `grep`/`sed`/`awk` for structured JSON/YAML.
 
@@ -143,6 +143,7 @@ Otherwise keep going; do not stop to report status or offer to continue.
 - Record out-of-scope findings in a file per `raven-triage-discovery`; a reply-only mention is lost.
 - Before changing public APIs, check references with LSP, then confirm with `rg`.
 - Before large mechanical edits, use ast-grep or Semgrep.
+- For new behavior, write a test and see it fail before writing the implementation.
 - Run the narrowest relevant test first.
 - If tests fail, inspect only failing output first.
 

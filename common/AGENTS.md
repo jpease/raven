@@ -48,11 +48,11 @@ Delegate or ask when the scope of a task exceeds what targeted retrieval can res
 
 ## Shell Command Policy
 
-Prefer a command's own quiet flag before RTK (`pytest -q`, `ruff check --quiet`, `npm ci --silent`) — same familiar format, and it still surfaces real failures and violations.
+Prefer a command's own quiet flag before RTK (`pytest -q`, `ruff check --quiet`, `npm ci --silent`) — it keeps the familiar format and still shows failures.
 
-Use RTK for commands likely to produce noisy output beyond what a quiet flag removes: tests and builds, package managers, cloud CLIs, Docker and Kubernetes commands.
+Use RTK for output still noisy after a quiet flag: tests and builds, package managers, cloud CLIs, Docker and Kubernetes commands.
 
-For large diffs or recursive listings, use `git diff --stat` and `fd` before RTK — RTK's summary of these has been seen truncating output behind a local log file the agent can't read back. Read the full diff or listing directly when the summary isn't enough.
+For large diffs or recursive listings, use `git diff --stat` and `fd` before RTK — RTK has truncated these behind a log file the agent can't read. Read the full diff or listing directly when the summary isn't enough.
 
 Prefer `jq`/`yq` over `grep`/`sed`/`awk` for structured JSON/YAML.
 
@@ -76,6 +76,7 @@ Otherwise keep going; do not stop to report status or offer to continue.
 - Record out-of-scope findings in a file per `raven-triage-discovery`; a reply-only mention is lost.
 - Before changing public APIs, check references with LSP, then confirm with `rg`.
 - Before large mechanical edits, use ast-grep or Semgrep.
+- For new behavior, write a test and see it fail before writing the implementation.
 - Run the narrowest relevant test first.
 - If tests fail, inspect only failing output first.
 
