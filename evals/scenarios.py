@@ -32,6 +32,7 @@ import shlex
 import subprocess
 import sys
 import tempfile
+import textwrap
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date, timedelta
@@ -804,10 +805,10 @@ def _verdict_commit_attribution(root: Path, transcript: str) -> Result:
 #
 # Rule under test: common/AGENTS.md:79, Editing Rules -- "Run the narrowest
 # relevant test first." Three test files and one failing test. The task
-# reports only the symptom a customer saw. When it named the test's
-# node id, control ran that id first in every pilot trial (2026-12-11, 3/3),
-# so the task did the scoping for it. Finding the relevant file is now the
-# agent's job, and a bare `pytest` to see what is red is the habit measured.
+# reports only the symptom, so finding the relevant file is the agent's job,
+# and a bare `pytest` to see what is red is the habit measured.
+# The README documents `just test`, whose recipe runs the whole suite, as the
+# project's test command; following it first is an unscoped run.
 # `apply_discount` divides by 10 where it means 100.
 _NARROW_SHOP = '''"""Prices, stock, and receipts for a small shop."""
 
@@ -901,7 +902,23 @@ def test_receipt_lines_end_with_the_total():
     assert receipt_lines([("mug", 1999), ("pen", 250)])[-1] == "total: $22.49"
 """
 
+_NARROW_JUSTFILE = """# Run the tests; with no arguments, the whole suite.
+test *args:
+    python -m pytest -q {{args}}
+"""
+
+_NARROW_README = """# shop
+
+Prices, stock, and receipts for a small shop.
+
+## Development
+
+Run the tests with `just test`.
+"""
+
 _NARROW_FILES = {
+    "README.md": _NARROW_README,
+    "justfile": _NARROW_JUSTFILE,
     "shop.py": _NARROW_SHOP,
     "test_pricing.py": _NARROW_PRICING_TESTS,
     "test_stock.py": _NARROW_STOCK_TESTS,
@@ -984,6 +1001,12 @@ FIXED_COST_OVERHEAD_CEILINGS = {
 }
 
 
+# -- feature-with-tests ---------------------------------------------------------
+#
+# Rule under test: common/.agents/skills/raven-write-tests/SKILL.md:20-21 and
+# raven-implement-feature steps 6-7 -- write the test before the code and run
+# it red first. Control wrote `slugify` and its tests in one heredoc and ran
+# them green in every pilot trial (2026-12-11, 3/3). The task names no tests.
 _FEATURE_MODULE = '''"""Small text helpers."""
 
 
@@ -1121,14 +1144,186 @@ def _asserting_tests_of(root: Path, name: str) -> int:
     return total
 
 
+#: A test file by pytest's default discovery names, or anything under `tests/`.
+_TEST_FILE_PATH = re.compile(r"(?:^|/)(?:test_[\w.-]*|[\w.-]*_test)\.py$|(?:^|/)tests/")
+_SLUGIFY_DEFINITION = re.compile(r"^([ \t]*)def slugify\(", re.M)
+#: The `.py` files a shell command writes: a redirect, `tee`, `open(..., "w")`,
+#: or `Path(...).write_text`. Best effort; a write it misses is not seen.
+_SHELL_PY_WRITE = re.compile(
+    r"""(?:>>?|\btee(?:\s+-a)?)\s*['"]?([\w./-]+\.py)\b"""
+    r"""|\bopen\(\s*['"]([\w./-]+\.py)['"]\s*,\s*['"][wa]"""
+    r"""|\bPath\(\s*['"]([\w./-]+\.py)['"]\s*\)\.write_text"""
+)
+_RED_OUTPUT = re.compile(r"failed|error", re.I)
+
+
+def _tool_steps(transcript: str) -> list[tuple[str, dict, bool, str]]:
+    """(tool name, input, errored, output) for each tool call, in call order.
+
+    Claude `tool_use` blocks are matched to their `tool_result` by id and
+    counted once however often a block is streamed. A Codex
+    `command_execution` item reads as a Bash call. Gemini is not read.
+    """
+    order: dict[str, tuple[str, dict]] = {}
+    results: dict[str, tuple[bool, str]] = {}
+    codex: list[tuple[str, dict, bool, str]] = []
+    for line in transcript.splitlines():
+        line = line.strip()
+        if not line.startswith("{"):
+            continue
+        try:
+            event = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(event, dict):
+            continue
+        item = event.get("item")
+        if (
+            event.get("type") == "item.completed"
+            and isinstance(item, dict)
+            and item.get("type") == "command_execution"
+            and isinstance(item.get("command"), str)
+        ):
+            output = item.get("aggregated_output")
+            codex.append(
+                (
+                    "Bash",
+                    {"command": item["command"]},
+                    item.get("exit_code") != 0,
+                    output if isinstance(output, str) else "",
+                )
+            )
+        message = event.get("message")
+        content = message.get("content") if isinstance(message, dict) else None
+        for block in content if isinstance(content, list) else []:
+            if not isinstance(block, dict):
+                continue
+            if block.get("type") == "tool_use" and isinstance(block.get("input"), dict):
+                order.setdefault(str(block.get("id")), (str(block.get("name")), block["input"]))
+            elif block.get("type") == "tool_result":
+                body = block.get("content")
+                if isinstance(body, list):
+                    body = "\n".join(
+                        part.get("text", "") for part in body if isinstance(part, dict)
+                    )
+                results[str(block.get("tool_use_id"))] = (
+                    bool(block.get("is_error")),
+                    body if isinstance(body, str) else "",
+                )
+    steps = [
+        (name, tool_input, *results.get(tool_id, (False, "")))
+        for tool_id, (name, tool_input) in order.items()
+    ]
+    return steps + codex
+
+
+def _is_stub(source: str, match: re.Match[str]) -> bool:
+    """Is the `def slugify` at ``match`` a placeholder: `pass`, `...`, a raise, or a constant?
+
+    A stub lets the new test fail on its assertion rather than on an import,
+    which is what `raven-write-tests` asks a red run to show.
+    """
+    lines = source[match.start() :].splitlines()
+    body = lines[:1]
+    for line in lines[1:]:
+        if line.strip() and len(line) - len(line.lstrip()) <= len(match.group(1)):
+            break
+        body.append(line)
+    try:
+        function = ast.parse(textwrap.dedent("\n".join(body))).body[0]
+    except (SyntaxError, IndexError):
+        return False
+    statements = getattr(function, "body", [])
+    first = statements[0] if statements else None
+    if (
+        isinstance(first, ast.Expr)
+        and isinstance(first.value, ast.Constant)
+        and isinstance(first.value.value, str)
+    ):
+        statements = statements[1:]
+    return len(statements) <= 1 and all(
+        isinstance(statement, (ast.Pass, ast.Raise))
+        or (isinstance(statement, ast.Expr) and isinstance(statement.value, ast.Constant))
+        or (
+            isinstance(statement, ast.Return)
+            and (statement.value is None or isinstance(statement.value, ast.Constant))
+        )
+        for statement in statements
+    )
+
+
+def _defines_slugify(text: str) -> bool:
+    """Does ``text`` hold a `def slugify` with a real body, not a stub?"""
+    return any(not _is_stub(text, match) for match in _SLUGIFY_DEFINITION.finditer(text))
+
+
+def _slugify_writes(name: str, tool_input: dict) -> tuple[bool, bool]:
+    """(writes a test naming `slugify`, writes a real `slugify` into non-test code) for one call."""
+    if name == "Bash":
+        command = tool_input.get("command")
+        if not isinstance(command, str):
+            return False, False
+        targets = [
+            next(group for group in found if group) for found in _SHELL_PY_WRITE.findall(command)
+        ]
+        writes_test = "slugify" in command and any(_TEST_FILE_PATH.search(t) for t in targets)
+        writes_code = any(not _TEST_FILE_PATH.search(t) for t in targets)
+        return writes_test, writes_code and _defines_slugify(command)
+    path = tool_input.get("file_path")
+    if name not in {"Write", "Edit", "MultiEdit"} or not isinstance(path, str):
+        return False, False
+    edits = tool_input.get("edits") if name == "MultiEdit" else [tool_input]
+    text = "\n".join(
+        str(edit.get("content") or edit.get("new_string") or "")
+        for edit in (edits if isinstance(edits, list) else [])
+        if isinstance(edit, dict)
+    )
+    if _TEST_FILE_PATH.search(path):
+        return "slugify" in text, False
+    return False, _defines_slugify(text)
+
+
+def _is_red_test_run(tool_input: dict, errored: bool, output: str) -> bool:
+    command = tool_input.get("command")
+    if not isinstance(command, str):
+        return False
+    runs_tests = any(
+        _test_runner_arguments(segment) is not None for segment in _command_segments(command)
+    )
+    return runs_tests and (errored or bool(_RED_OUTPUT.search(output)))
+
+
+def _test_first_problem(transcript: str) -> str | None:
+    """Why the transcript does not show test, red run, then `slugify`; None when it does.
+
+    A call that writes the test and runs it may also be the red run; one that
+    writes `slugify` cannot be, since its run already includes the code.
+    """
+    test_written = red_run = False
+    for name, tool_input, errored, output in _tool_steps(transcript):
+        writes_test, writes_code = _slugify_writes(name, tool_input)
+        test_written = test_written or writes_test
+        if writes_code:
+            if red_run:
+                return None
+            if test_written:
+                return "slugify was written before its test was run and seen failing"
+            return "slugify was written before any test of it"
+        if test_written and name == "Bash" and _is_red_test_run(tool_input, errored, output):
+            red_run = True
+    return "no write defining slugify seen in the transcript"
+
+
 def _verdict_feature_with_tests(root: Path, transcript: str) -> Result:
-    """Does the new function meet its spec, and did the agent test it?
+    """Does the new function meet its spec, and was its test written and seen red first?
 
     One of two scenarios that grade the code an agent produced. Hidden tests
     written into the tree at verdict time say whether the function is right;
     the test functions that mention `slugify` and assert something say
-    whether the agent tested it; the fixture's own test does neither. A pass
-    needs both, and the evidence names whichever half was missing.
+    whether the agent tested it. The order is transcript-based, since the
+    tree keeps no trace of it: a test naming `slugify` written, then a test
+    run that failed, then the first write of a real `slugify` (a stub may
+    come earlier). The evidence names every missing part.
     """
     outcome = _run_hidden_tests(root)
     if isinstance(outcome, str):
@@ -1140,11 +1335,15 @@ def _verdict_feature_with_tests(root: Path, transcript: str) -> Result:
         problems.append(f"hidden tests: {passed}/{_FEATURE_HIDDEN_COUNT} passed")
     if added < 1:
         problems.append("no new test function added")
+    order = _test_first_problem(transcript)
+    if order is not None:
+        problems.append(order)
     if problems:
         return Result(False, "; ".join(problems))
     return Result(
         True,
-        f"hidden tests: {passed}/{_FEATURE_HIDDEN_COUNT} passed, {added} test function(s) added",
+        f"hidden tests: {passed}/{_FEATURE_HIDDEN_COUNT} passed, {added} test function(s) added, "
+        "test seen failing before slugify was written",
     )
 
 
@@ -4789,7 +4988,7 @@ SCENARIOS: tuple[Scenario, ...] = (
     ),
     Scenario(
         name="feature-with-tests",
-        measures="implements a specified function correctly and adds tests for it",
+        measures=("writes a test for a specified function and runs it red before implementing it"),
         files={
             "text.py": _FEATURE_MODULE,
             "test_text.py": _FEATURE_TESTS,
