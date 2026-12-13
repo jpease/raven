@@ -176,7 +176,9 @@ AGENTS = {
 }
 
 
-def codex_home(scratch: Path, root: Path) -> Path:
+def codex_home(
+    scratch: Path, root: Path, model: str | None = None, effort: str | None = None
+) -> Path:
     """Write a throwaway `$CODEX_HOME` that trusts ``root`` and nothing else.
 
     Codex loads a project's `.codex/` layer -- config, hooks, rules, agents --
@@ -194,12 +196,21 @@ def codex_home(scratch: Path, root: Path) -> Path:
     `auth.json`, never a copy, so no credential is written anywhere new and
     the link dies with the fixture. Skipped when there is no `auth.json`,
     which is the API-key case, where the environment carries the credential.
+
+    ``model`` and ``effort`` pin Codex's model and reasoning effort as
+    top-level keys, written before the table because TOML keys after a table
+    header belong to that table. Unset, Codex uses its server default.
     """
     home = scratch / "codex-home"
     home.mkdir(parents=True, exist_ok=True)
     real = root.resolve()
+    pins = "".join(
+        f"{key} = {json.dumps(value)}\n"
+        for key, value in (("model", model), ("model_reasoning_effort", effort))
+        if value is not None
+    )
     (home / "config.toml").write_text(
-        f"[projects.'{real}']\ntrust_level = 'trusted'\n", encoding="utf-8"
+        f"{pins}[projects.'{real}']\ntrust_level = 'trusted'\n", encoding="utf-8"
     )
     source_home = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
     auth = source_home / "auth.json"
@@ -255,11 +266,17 @@ def gemini_home(scratch: Path) -> Path:
     return home
 
 
-def _agent_env(agent: str, scratch: Path, root: Path) -> dict[str, str]:
+def _agent_env(
+    agent: str,
+    scratch: Path,
+    root: Path,
+    model: str | None = None,
+    effort: str | None = None,
+) -> dict[str, str]:
     """Environment for one agent run: the harness's own plus per-agent isolation."""
     if agent == "codex":
         env = dict(os.environ)
-        env["CODEX_HOME"] = str(codex_home(scratch, root))
+        env["CODEX_HOME"] = str(codex_home(scratch, root, model, effort))
         return env
     if agent == "gemini":
         env = dict(os.environ)
@@ -636,6 +653,8 @@ def run_one(
     transcripts: Path | None = None,
     raven_config: Path | None = None,
     drop_sections: list[str] | None = None,
+    model: str | None = None,
+    effort: str | None = None,
 ) -> TrialOutcome:
     """Build a fixture, run the agent in it once, and grade what it left behind."""
     arm = "raven" if with_raven else "control"
@@ -663,7 +682,7 @@ def run_one(
                 text=True,
                 timeout=TIMEOUT_SECONDS,
                 check=False,
-                env=_agent_env(agent, Path(tmp), root),
+                env=_agent_env(agent, Path(tmp), root, model, effort),
             )
             transcript = completed.stdout
         except subprocess.TimeoutExpired:
@@ -739,6 +758,8 @@ _JOURNAL_KEYS = (
     "raven_config",
     "raven_only",
     "control_only",
+    "model",
+    "effort",
 )
 
 
@@ -843,6 +864,8 @@ def run(
     control_only: bool = False,
     prior: dict[tuple[str, str, int], TrialOutcome] | None = None,
     record: Callable[[TrialOutcome], None] | None = None,
+    model: str | None = None,
+    effort: str | None = None,
 ) -> list[TrialOutcome]:
     """Every scenario, both arms, ``trials`` times, reporting progress as it goes.
 
@@ -887,6 +910,8 @@ def run(
             transcripts=transcripts,
             raven_config=raven_config if with_raven else None,
             drop_sections=drop_sections if with_raven else None,
+            model=model,
+            effort=effort,
         )
 
     done: dict[int, TrialOutcome] = {}
@@ -999,6 +1024,8 @@ def render_markdown(
     sittings: int = 1,
     *,
     control_only: bool = False,
+    model: str | None = None,
+    effort: str | None = None,
 ) -> str:
     """The results table, written so a reader can tell a real difference from noise."""
     config = f"`{raven_config}`" if raven_config is not None else "default config"
@@ -1010,6 +1037,16 @@ def render_markdown(
         f"Raven arm config: {config}.",
         "",
     ]
+    if model is not None or effort is not None:
+        pinned = ", ".join(
+            part
+            for part in (
+                f"Codex model: {model}" if model is not None else "",
+                f"effort {effort}" if effort is not None else "",
+            )
+            if part
+        )
+        lines += [f"{pinned}.", ""]
     if sittings > 1:
         resumed = (
             f"The trials were recorded over {sittings} sittings: a tooling problem"
@@ -1268,6 +1305,8 @@ def main() -> int:
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     parser.add_argument("--agent", choices=sorted(AGENTS), required=True)
+    parser.add_argument("--model", help="pin Codex's model (--agent codex only)")
+    parser.add_argument("--effort", help="pin Codex's reasoning effort (--agent codex only)")
     parser.add_argument("--trials", type=int, default=1, help="runs per arm (default 1)")
     parser.add_argument("--scenario", action="append", help="run only these (repeatable)")
     parser.add_argument(
@@ -1338,6 +1377,10 @@ def main() -> int:
         ),
     )
     args = parser.parse_args()
+    if args.agent != "codex":
+        for flag in ("model", "effort"):
+            if getattr(args, flag) is not None:
+                parser.error(f"--{flag} is only supported with --agent codex")
 
     if args.out and args.trials < MIN_PUBLISHED_TRIALS:
         print(
@@ -1427,6 +1470,8 @@ def main() -> int:
         "raven_config": _csv_config(raven_config, drop_sections),
         "raven_only": args.raven_only,
         "control_only": args.control_only,
+        "model": args.model,
+        "effort": args.effort,
     }
     prior: dict[tuple[str, str, int], TrialOutcome] = {}
     sittings = 1
@@ -1463,6 +1508,8 @@ def main() -> int:
         control_only=args.control_only,
         prior=prior,
         record=lambda outcome: append_journal(journal, "trial", asdict(outcome)),
+        model=args.model,
+        effort=args.effort,
     )
     failed = next((o for o in outcomes if o.evidence in TOOLING_FAILURES), None)
     if failed is not None:
@@ -1503,6 +1550,8 @@ def main() -> int:
         args.raven_only,
         sittings,
         control_only=args.control_only,
+        model=args.model,
+        effort=args.effort,
     )
     trials_csv = render_trials_csv(
         outcomes,
