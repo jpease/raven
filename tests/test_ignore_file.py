@@ -66,14 +66,14 @@ class IgnoreShippedContentTests(unittest.TestCase):
         self.text = SHIPPED_IGNORE.read_text(encoding="utf-8")
 
     def test_every_raven_dot_directory_is_negated(self):
-        lines = _required_lines(self.text)
-        self.assertEqual(lines, [f"!{name}/" for name in RAVEN_DOT_DIRECTORIES])
+        negations = [line for line in _required_lines(self.text) if line.startswith("!")]
+        self.assertEqual(negations, [f"!{name}/" for name in RAVEN_DOT_DIRECTORIES])
 
-    def test_every_shipped_line_is_a_negation(self):
-        # A non-negation line could hide a path the destination was searching
-        # before Raven arrived. Only `!` lines are safe to append blind.
-        for line in _required_lines(self.text):
-            self.assertTrue(line.startswith("!"), f"non-negation line in common/.ignore: {line!r}")
+    def test_the_only_positive_line_is_the_manifest(self):
+        # A positive line could hide a path the destination was searching
+        # before Raven arrived; the manifest is machine-written, so it cannot.
+        positives = [line for line in _required_lines(self.text) if not line.startswith("!")]
+        self.assertEqual(positives, [".raven/manifest.json"])
 
     def test_the_shipped_file_explains_itself(self):
         self.assertTrue(self.text.startswith("#"), "common/.ignore should open with a comment")
@@ -460,6 +460,143 @@ class IgnoreSearchabilityTests(RavenTestCase):
         self._assert_both_directions(
             "ast-grep", "run", "--lang", "python", "--pattern", f"{self.NEEDLE} = $V", "."
         )
+
+
+CLAUDE_OFF = """[components.claude]
+settings = false
+hooks = false
+scripts = false
+subagents = false
+rules = false
+"""
+GEMINI_ON = """[components.gemini]
+settings = true
+hooks = true
+scripts = true
+subagents = true
+rules = true
+root_instructions = true
+"""
+
+
+class IgnoreMirrorCopyTests(RavenTestCase):
+    """#350: per-agent copies of a file searchable elsewhere are hidden, once.
+
+    ``.codex/`` and ``.gemini/`` hooks and scripts are byte-identical copies of
+    the ``.claude/`` ones, and ``.claude/skills`` mirrors ``.agents/skills``.
+    Listing each one three times costs every broad search; hiding a copy whose
+    canonical twin is absent would hide the file outright.
+    """
+
+    def _install(self, config_text: str = "") -> None:
+        if config_text:
+            config = self.destination / ".raven" / "config.toml"
+            config.parent.mkdir(exist_ok=True)
+            config.write_text(config_text, encoding="utf-8")
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            rc = raven._run(
+                self.destination,
+                raven.load_config(self.destination),
+                "python",
+                False,
+                False,
+                [],
+            )
+        self.assertEqual(rc, 0, out.getvalue())
+
+    def _ignore_text(self) -> str:
+        return (self.destination / raven.IGNORE_PATH).read_text(encoding="utf-8")
+
+    def _listed(self) -> list[str]:
+        result = subprocess.run(
+            ["rg", "--files", "--hidden"],
+            cwd=str(self.destination),
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        return sorted(result.stdout.split())
+
+    @unittest.skipUnless(shutil.which("rg"), "ripgrep not installed")
+    def test_all_components_list_each_guidance_file_once(self):
+        self._install(GEMINI_ON)
+        listed = self._listed()
+
+        self.assertNotIn(".raven/manifest.json", listed)
+        self.assertIn(".claude/hooks/raven-pre-bash-guard.py", listed)
+        self.assertIn(".claude/scripts/raven-session.py", listed)
+        self.assertIn(".agents/skills/raven-plan/SKILL.md", listed)
+        self.assertIn(".codex/hooks.json", listed)
+        self.assertIn(".gemini/settings.json", listed)
+        by_content: dict[bytes, list[str]] = {}
+        for relative in listed:
+            if relative.startswith((".agents/", ".claude/", ".codex/", ".gemini/")):
+                content = (self.destination / relative).read_bytes()
+                by_content.setdefault(content, []).append(relative)
+        duplicates = [paths for paths in by_content.values() if len(paths) > 1]
+        self.assertEqual(duplicates, [])
+
+    @unittest.skipUnless(shutil.which("rg"), "ripgrep not installed")
+    def test_codex_copies_stay_searchable_without_claude(self):
+        self._install(CLAUDE_OFF)
+        listed = self._listed()
+
+        self.assertFalse((self.destination / ".claude" / "hooks").exists())
+        self.assertIn(".codex/hooks/raven-pre-bash-guard.py", listed)
+        self.assertIn(".codex/scripts/raven-session.py", listed)
+        self.assertIn(".agents/skills/raven-plan/SKILL.md", listed)
+        self.assertNotIn(".raven/manifest.json", listed)
+
+    def test_an_edited_copy_stays_searchable(self):
+        self._install()
+        (self.destination / ".codex" / "hooks" / "raven-pre-bash-guard.py").write_text(
+            "# changed\n", encoding="utf-8"
+        )
+
+        raven.ensure_ignore_lines(self.destination)
+
+        lines = self._ignore_text().splitlines()
+        self.assertNotIn(".codex/hooks/raven-*", lines)
+        self.assertNotIn(".codex/hooks/raven-pre-bash-guard.py", lines)
+        self.assertIn(".codex/hooks/raven-session-checkpoint.py", lines)
+
+    def test_a_removed_canonical_copy_drops_its_lines(self):
+        # Disabling a component leaves its files in place, so remove them the
+        # way a user cleaning up after `[components.claude]` would.
+        self._install()
+        self.assertIn(".codex/hooks/raven-*", self._ignore_text().splitlines())
+        shutil.rmtree(self.destination / ".claude" / "hooks")
+        shutil.rmtree(self.destination / ".claude" / "scripts")
+
+        self._install(CLAUDE_OFF)
+
+        lines = self._ignore_text().splitlines()
+        self.assertNotIn(".codex/hooks/raven-*", lines)
+        self.assertNotIn(".codex/scripts/raven-*", lines)
+        self.assertIn(".claude/skills/raven-*", lines)
+
+    def test_an_old_negation_only_ignore_gains_the_lines_once(self):
+        self._install()
+        old = (
+            "# my own rules\nvendor/\n\n# Raven: rg/fd/ast-grep skip dot-directories; "
+            "these keep installed guidance searchable (see README.md)\n"
+            + "".join(f"!{name}/\n" for name in RAVEN_DOT_DIRECTORIES)
+        )
+        target = self.destination / raven.IGNORE_PATH
+        target.write_text(old, encoding="utf-8")
+
+        raven.ensure_ignore_lines(self.destination)
+        upgraded = self._ignore_text()
+        raven.ensure_ignore_lines(self.destination)
+
+        self.assertEqual(self._ignore_text(), upgraded)
+        self.assertTrue(upgraded.startswith(old))
+        lines = upgraded.splitlines()
+        self.assertIn(".raven/manifest.json", lines)
+        for line in (".codex/hooks/raven-*", ".codex/scripts/raven-*", ".claude/skills/raven-*"):
+            self.assertIn(line, lines)
+            # After every negation, so last-match semantics let it win.
+            self.assertGreater(lines.index(line), lines.index("!.raven/"))
 
 
 if __name__ == "__main__":

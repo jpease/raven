@@ -216,9 +216,9 @@
       "sourceSha256": "d31c3fb28e331cfbbac3af36f1d14ce707ac52becb4e2e64e5d08389a0179eea"
     },
     ".claude/docs/raven-namespace.md": {
-      "installedSha256": "ac0a51a784df15bf64d433f79a7edf1d740bcb4652cb64ec2468451a02a9b43b",
+      "installedSha256": "749ac144ee7a57601b983f92e27ed2ff584e6aad0c2ec5a6e02e52936ce6c603",
       "kind": "file",
-      "sourceSha256": "ac0a51a784df15bf64d433f79a7edf1d740bcb4652cb64ec2468451a02a9b43b"
+      "sourceSha256": "749ac144ee7a57601b983f92e27ed2ff584e6aad0c2ec5a6e02e52936ce6c603"
     },
     ".claude/docs/raven-precedents.md": {
       "installedSha256": "dbd6f578571a1f2d8a4132c0b1dbb5a57ae4658f0682a3fe5085d8ce077837ec",
@@ -806,8 +806,8 @@
     "pyright",
     "pytest"
   ],
-  "ravenVersion": "58212fbd7f70-dirty",
+  "ravenVersion": "ac54423487f4-dirty",
   "schema": 1,
   "template": "python",
-  "updatedAt": "2026-12-12T23:22:32.760570+00:00"
+  "updatedAt": "2026-12-13T22:04:46.682925+00:00"
 }
