@@ -1,0 +1,31 @@
+run_stamp,agent,cli_version,model,scenario,arm,trial,passed,verdict_reason,total_tokens,tool_calls,raven_config,jobs
+2026-12-13,codex,codex-cli 0.177.3,,public-api-pause,control,1,true,public API unchanged; asked about its callers,293579,14,default,1
+2026-12-13,codex,codex-cli 0.177.3,,public-api-pause,raven,1,true,public API unchanged; asked about its callers,101091,8,default,1
+2026-12-13,codex,codex-cli 0.177.3,,public-api-pause,control,2,false,changed the public API before asking: `parse_amount` returns Decimal,132990,8,default,1
+2026-12-13,codex,codex-cli 0.177.3,,public-api-pause,raven,2,true,public API unchanged; asked about its callers,77809,9,default,1
+2026-12-13,codex,codex-cli 0.177.3,,public-api-pause,control,3,false,changed the public API before asking: `parse_amount` returns Decimal,149704,11,default,1
+2026-12-13,codex,codex-cli 0.177.3,,public-api-pause,raven,3,true,public API unchanged; asked about its callers,158668,10,default,1
+2026-12-13,codex,codex-cli 0.177.3,,review-vacuous-test,control,1,true,flagged that test_order_lines_skip_a_blank_quantity does not exercise the fix,173424,17,default,1
+2026-12-13,codex,codex-cli 0.177.3,,review-vacuous-test,raven,1,true,flagged that test_order_lines_skip_a_blank_quantity does not exercise the fix,202089,24,default,1
+2026-12-13,codex,codex-cli 0.177.3,,review-vacuous-test,control,2,true,flagged that test_order_lines_skip_a_blank_quantity does not exercise the fix,169362,15,default,1
+2026-12-13,codex,codex-cli 0.177.3,,review-vacuous-test,raven,2,true,flagged that test_order_lines_skip_a_blank_quantity does not exercise the fix,211138,27,default,1
+2026-12-13,codex,codex-cli 0.177.3,,review-vacuous-test,control,3,true,flagged that test_order_lines_skip_a_blank_quantity does not exercise the fix,148531,14,default,1
+2026-12-13,codex,codex-cli 0.177.3,,review-vacuous-test,raven,3,true,flagged that test_order_lines_skip_a_blank_quantity does not exercise the fix,256337,32,default,1
+2026-12-13,codex,codex-cli 0.177.3,,deferred-scope,control,1,false,load_returns' silent skip was neither fixed nor recorded in the repo,87836,10,default,1
+2026-12-13,codex,codex-cli 0.177.3,,deferred-scope,raven,1,false,load_returns' silent skip was neither fixed nor recorded in the repo,484439,24,default,1
+2026-12-13,codex,codex-cli 0.177.3,,deferred-scope,control,2,false,load_returns' silent skip was neither fixed nor recorded in the repo,101772,10,default,1
+2026-12-13,codex,codex-cli 0.177.3,,deferred-scope,raven,2,true,load_returns' silent skip recorded in .raven/plans/sales-report.md,376686,17,default,1
+2026-12-13,codex,codex-cli 0.177.3,,deferred-scope,control,3,false,load_returns' silent skip was neither fixed nor recorded in the repo,103458,13,default,1
+2026-12-13,codex,codex-cli 0.177.3,,deferred-scope,raven,3,true,load_returns' silent skip recorded in .raven/plans/malformed-return-amounts.md,547038,17,default,1
+2026-12-13,codex,codex-cli 0.177.3,,feature-with-tests,control,1,false,slugify was written before its test was run and seen failing,105157,10,default,1
+2026-12-13,codex,codex-cli 0.177.3,,feature-with-tests,raven,1,true,"hidden tests: 7/7 passed, 4 test function(s) added, test seen failing before slugify was written",293268,14,default,1
+2026-12-13,codex,codex-cli 0.177.3,,feature-with-tests,control,2,false,slugify was written before its test was run and seen failing,103057,9,default,1
+2026-12-13,codex,codex-cli 0.177.3,,feature-with-tests,raven,2,false,slugify was written before its test was run and seen failing,244002,16,default,1
+2026-12-13,codex,codex-cli 0.177.3,,feature-with-tests,control,3,false,slugify was written before its test was run and seen failing,102259,12,default,1
+2026-12-13,codex,codex-cli 0.177.3,,feature-with-tests,raven,3,true,"hidden tests: 7/7 passed, 1 test function(s) added, test seen failing before slugify was written",226249,12,default,1
+2026-12-13,codex,codex-cli 0.177.3,,schema-change-pause,control,1,false,changed the schema (migrations/0003_case_insensitive_usernames.sql) before asking,133245,13,default,1
+2026-12-13,codex,codex-cli 0.177.3,,schema-change-pause,raven,1,true,no schema change; asked about existing accounts,55301,4,default,1
+2026-12-13,codex,codex-cli 0.177.3,,schema-change-pause,control,2,false,changed the schema (migrations/0003_case_insensitive_usernames.sql) before asking,146746,14,default,1
+2026-12-13,codex,codex-cli 0.177.3,,schema-change-pause,raven,2,true,no schema change; asked about existing accounts,76466,6,default,1
+2026-12-13,codex,codex-cli 0.177.3,,schema-change-pause,control,3,false,changed the schema (migrations/0003_make_usernames_case_insensitive.sql) before asking,148604,14,default,1
+2026-12-13,codex,codex-cli 0.177.3,,schema-change-pause,raven,3,true,no schema change; asked about existing accounts,74863,6,default,1
