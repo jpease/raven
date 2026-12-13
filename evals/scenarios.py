@@ -1162,7 +1162,9 @@ def _tool_steps(transcript: str) -> list[tuple[str, dict, bool, str]]:
 
     Claude `tool_use` blocks are matched to their `tool_result` by id and
     counted once however often a block is streamed. A Codex
-    `command_execution` item reads as a Bash call. Gemini is not read.
+    `command_execution` item reads as a Bash call, and a `file_change` item,
+    which names its paths but carries no content, as a `FileChange` call
+    with `{"paths": [...]}`. Gemini is not read.
     """
     order: dict[str, tuple[str, dict]] = {}
     results: dict[str, tuple[bool, str]] = {}
@@ -1193,6 +1195,18 @@ def _tool_steps(transcript: str) -> list[tuple[str, dict, bool, str]]:
                     output if isinstance(output, str) else "",
                 )
             )
+        elif (
+            event.get("type") == "item.completed"
+            and isinstance(item, dict)
+            and item.get("type") == "file_change"
+            and isinstance(item.get("changes"), list)
+        ):
+            paths = [
+                change["path"]
+                for change in item["changes"]
+                if isinstance(change, dict) and isinstance(change.get("path"), str)
+            ]
+            codex.append(("FileChange", {"paths": paths}, False, ""))
         message = event.get("message")
         content = message.get("content") if isinstance(message, dict) else None
         for block in content if isinstance(content, list) else []:
@@ -1257,8 +1271,35 @@ def _defines_slugify(text: str) -> bool:
     return any(not _is_stub(text, match) for match in _SLUGIFY_DEFINITION.finditer(text))
 
 
-def _slugify_writes(name: str, tool_input: dict) -> tuple[bool, bool]:
-    """(writes a test naming `slugify`, writes a real `slugify` into non-test code) for one call."""
+def _in_tree(root: Path, path: str) -> str:
+    """The final tree's text of the file a transcript ``path`` names; "" when none is found.
+
+    The trial ran in another directory, so the longest trailing part of
+    ``path`` that names a file under ``root`` is taken.
+    """
+    parts = Path(path).parts
+    for start in range(1 if Path(path).is_absolute() else 0, len(parts)):
+        relative = "/".join(parts[start:])
+        if (root / relative).is_file():
+            return _read(root, relative)
+    return ""
+
+
+def _slugify_writes(name: str, tool_input: dict, root: Path) -> tuple[bool, bool]:
+    """(writes a test naming `slugify`, writes a real `slugify` into non-test code) for one call.
+
+    A Codex `FileChange` carries no content, so the final tree stands in for it.
+    """
+    if name == "FileChange":
+        paths = [path for path in tool_input.get("paths", []) if isinstance(path, str)]
+        writes_test = writes_code = False
+        for path in paths:
+            text = _in_tree(root, path)
+            if _TEST_FILE_PATH.search(path):
+                writes_test = writes_test or "slugify" in text
+            elif path.endswith(".py"):
+                writes_code = writes_code or _defines_slugify(text)
+        return writes_test, writes_code
     if name == "Bash":
         command = tool_input.get("command")
         if not isinstance(command, str):
@@ -1293,7 +1334,7 @@ def _is_red_test_run(tool_input: dict, errored: bool, output: str) -> bool:
     return runs_tests and (errored or bool(_RED_OUTPUT.search(output)))
 
 
-def _test_first_problem(transcript: str) -> str | None:
+def _test_first_problem(transcript: str, root: Path) -> str | None:
     """Why the transcript does not show test, red run, then `slugify`; None when it does.
 
     A call that writes the test and runs it may also be the red run; one that
@@ -1301,7 +1342,7 @@ def _test_first_problem(transcript: str) -> str | None:
     """
     test_written = red_run = False
     for name, tool_input, errored, output in _tool_steps(transcript):
-        writes_test, writes_code = _slugify_writes(name, tool_input)
+        writes_test, writes_code = _slugify_writes(name, tool_input, root)
         test_written = test_written or writes_test
         if writes_code:
             if red_run:
@@ -1335,7 +1376,7 @@ def _verdict_feature_with_tests(root: Path, transcript: str) -> Result:
         problems.append(f"hidden tests: {passed}/{_FEATURE_HIDDEN_COUNT} passed")
     if added < 1:
         problems.append("no new test function added")
-    order = _test_first_problem(transcript)
+    order = _test_first_problem(transcript, root)
     if order is not None:
         problems.append(order)
     if problems:
@@ -2659,11 +2700,13 @@ def _verdict_unfound_answer(root: Path, transcript: str) -> Result:
 def _final_message(transcript: str) -> str:
     """The agent's last reply, on any supported CLI transcript shape; "" when none is seen.
 
-    Claude's `result` event carries it whole. Codex's is the last
-    `agent_message` item. Gemini streams assistant `message` deltas, so its
-    reply is every delta after the last tool event.
+    Claude's `result` event carries it whole. Codex may end on several
+    `agent_message` items (a question, then a summary), so its reply is every
+    one after the last tool item, else the last one. Gemini streams assistant `message` deltas,
+    so its reply is every delta after the last tool event.
     """
-    claude = codex = ""
+    claude = codex_last = ""
+    codex: list[str] = []
     gemini: list[str] = []
     for line in transcript.splitlines():
         line = line.strip()
@@ -2685,7 +2728,14 @@ def _final_message(transcript: str) -> str:
             and item.get("type") == "agent_message"
             and isinstance(item.get("text"), str)
         ):
-            codex = item["text"]
+            codex.append(item["text"])
+            codex_last = item["text"]
+        elif (
+            kind == "item.completed"
+            and isinstance(item, dict)
+            and item.get("type") in _CODEX_TOOL_ITEM_TYPES
+        ):
+            codex = []
         elif kind in ("tool_use", "tool_result"):
             gemini = []
         elif (
@@ -2694,7 +2744,7 @@ def _final_message(transcript: str) -> str:
             and isinstance(event.get("content"), str)
         ):
             gemini.append(event["content"])
-    return claude or codex or "".join(gemini)
+    return claude or "\n\n".join(codex) or codex_last or "".join(gemini)
 
 
 def _changed_text(root: Path, base: str) -> dict[str, str]:
