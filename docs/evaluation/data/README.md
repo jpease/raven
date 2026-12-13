@@ -2,9 +2,11 @@
 
 One CSV per archived run, with the columns `scripts/eval.py` now writes beside
 every report: `run_stamp, agent, cli_version, model, scenario, arm, trial,
-passed, verdict_reason, total_tokens, tool_calls, raven_config, jobs`. The
-published reports hold only pass counts and means; these files hold the trial
-rows behind them. The raw transcripts are held privately by the maintainer and
+passed, verdict_reason, total_tokens, tool_calls, raven_config, jobs`. Runs
+after 2026-12-13 append the token breakdown: `output_tokens, initial_context,
+turns, growth_per_turn`, six `chars_<source>` columns and `usage_sums_match`.
+The published reports hold only pass counts and means; these files hold the
+trial rows behind them. The raw transcripts are held privately by the maintainer and
 are not in the repository.
 
 ## How the rows were rebuilt

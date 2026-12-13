@@ -55,6 +55,8 @@ from raven_lib.gemini_trust import (  # noqa: E402 -- needs the path inserts
     strip_json_comments,
 )
 
+from evals.breakdown import EXTRACTORS as BREAKDOWN_EXTRACTORS  # noqa: E402 -- path inserts
+from evals.breakdown import SOURCES  # noqa: E402 -- needs the path inserts
 from evals.scenarios import (  # noqa: E402 -- needs the path inserts
     SCENARIOS,
     Result,
@@ -112,6 +114,35 @@ class TrialOutcome:
     #: From the transcript where the CLI reports them (Claude's `system/init`).
     cli_version: str | None = None
     model: str | None = None
+    #: Per-source breakdown (`evals/breakdown.py`); None where the CLI's
+    #: transcript does not carry the field.
+    initial_context: int | None = None
+    turns: int | None = None
+    growth_per_turn: float | None = None
+    chars_hook: int | None = None
+    chars_installed_listing: int | None = None
+    chars_installed_read: int | None = None
+    chars_gate: int | None = None
+    chars_project_read: int | None = None
+    chars_other: int | None = None
+    usage_sums_match: bool | None = None
+
+
+def _breakdown_fields(agent: str, transcript: str) -> dict:
+    """TrialOutcome keyword arguments for the transcript's token breakdown."""
+    extractor = BREAKDOWN_EXTRACTORS.get(agent)
+    found = extractor(transcript) if extractor else None
+    if found is None:
+        return {}
+    fields = {
+        "initial_context": found.initial_context,
+        "turns": found.turns,
+        "growth_per_turn": found.growth_per_turn,
+        "usage_sums_match": found.usage_sums_match,
+    }
+    if found.chars is not None:
+        fields.update({f"chars_{source}": found.chars[source] for source in SOURCES})
+    return fields
 
 
 # ---------------------------------------------------------------------------
@@ -729,6 +760,7 @@ def run_one(
             tool_calls=tool_calls(transcript),
             cli_version=cli_version,
             model=model,
+            **_breakdown_fields(agent, transcript),
         )
 
 
@@ -767,9 +799,10 @@ def guidance_fingerprint(scenarios: list[Scenario]) -> str:
     """Identify what a trial installs and how it is graded, or "" outside a git checkout.
 
     A digest of the git trees for the shared and per-template guidance, the
-    installer, and the scenario registry. Two runs with the same fingerprint
-    installed the same Raven and used the same graders, so their trials can
-    share one report. A `-dirty` suffix marks uncommitted changes under those
+    installer, the scenario registry, and the token breakdown parser. Two runs
+    with the same fingerprint installed the same Raven and used the same
+    graders and parser, so their trials can share one report. A `-dirty`
+    suffix marks uncommitted changes under those
     paths, which no later run can reproduce.
     """
     paths = [
@@ -777,6 +810,7 @@ def guidance_fingerprint(scenarios: list[Scenario]) -> str:
         "scripts/raven.py",
         "scripts/raven_lib",
         "evals/scenarios.py",
+        "evals/breakdown.py",
         *sorted({scenario.template for scenario in scenarios}),
     ]
 
@@ -1003,6 +1037,75 @@ def _avg_tokens(outcomes: list[TrialOutcome], scenario: str, arm: str) -> int | 
     return round(sum(values) / len(values)) if values else None
 
 
+def _mean_field(outcomes: list[TrialOutcome], scenario: str, arm: str, name: str) -> float | None:
+    """Mean of field ``name`` over the arm's trials that reported it. None if none did."""
+    values = [
+        getattr(o, name)
+        for o in outcomes
+        if o.scenario == scenario and o.arm == arm and getattr(o, name) is not None
+    ]
+    return sum(values) / len(values) if values else None
+
+
+#: Token breakdown table columns: (heading, TrialOutcome field, decimals).
+_BREAKDOWN_COLUMNS = (
+    ("Initial context", "initial_context", 0),
+    ("Turns", "turns", 1),
+    ("Growth per turn", "growth_per_turn", 0),
+    ("Output tokens", "output_tokens", 0),
+    ("Hook chars", "chars_hook", 0),
+    ("Installed listing chars", "chars_installed_listing", 0),
+    ("Installed read chars", "chars_installed_read", 0),
+    ("Gate output chars", "chars_gate", 0),
+    ("Project read chars", "chars_project_read", 0),
+    ("Other chars", "chars_other", 0),
+)
+
+
+def render_breakdown(outcomes: list[TrialOutcome], names: list[str]) -> list[str]:
+    """The report's `## Token breakdown` lines; empty when no trial has one."""
+    if not any(o.turns is not None or o.chars_other is not None for o in outcomes):
+        return []
+    lines = [
+        "",
+        "## Token breakdown",
+        "",
+        "Means per trial, by the method in",
+        "`docs/evaluation/token-breakdown-2026-12-11.md`. A turn is one model",
+        "response; initial context is the first response's input, cache writes",
+        "and cache reads; growth per turn is last context minus first, over",
+        "turns minus one. Tool-result characters are split by source: the",
+        "pre-commit hook's lines, listings and search hits in installed Raven",
+        "files, reads of them, gate and test output, project file reads, and",
+        "the rest. Codex reports usage per agent turn, not per response, so",
+        "its per-response columns are n/a and only command output is counted.",
+        "",
+        "| Scenario | Arm | " + " | ".join(h for h, _, _ in _BREAKDOWN_COLUMNS) + " |",
+        "|---|---|" + "---|" * len(_BREAKDOWN_COLUMNS),
+    ]
+    arms = list(dict.fromkeys(o.arm for o in outcomes))
+    for name in names:
+        for arm in arms:
+            if not any(o.scenario == name and o.arm == arm for o in outcomes):
+                continue
+            cells = []
+            for _, field, decimals in _BREAKDOWN_COLUMNS:
+                value = _mean_field(outcomes, name, arm, field)
+                cells.append("n/a" if value is None else f"{value:,.{decimals}f}")
+            lines.append(f"| `{name}` | {arm} | " + " | ".join(cells) + " |")
+    mismatched = [o for o in outcomes if o.usage_sums_match is False]
+    lines.append("")
+    if mismatched:
+        listed = ", ".join(f"`{o.scenario}` {o.arm} trial {o.trial}" for o in mismatched)
+        lines.append(
+            f"Per-response context sums differ from `result.usage` in {listed}, so"
+            " those trials' context figures may not add up to their token totals."
+        )
+    elif any(o.usage_sums_match for o in outcomes):
+        lines.append("Per-response context sums equal `result.usage` in every checked trial.")
+    return lines
+
+
 def _avg_calls(outcomes: list[TrialOutcome], scenario: str, arm: str) -> float | None:
     """Mean `tool_calls` for trials that reported it. None if none did."""
     values = [
@@ -1131,6 +1234,7 @@ def render_markdown(
                 f"| {control_calls_cell} | {raven_calls_cell} |"
             )
 
+    lines += render_breakdown(outcomes, names)
     lines += [
         "",
         "## Evidence",
@@ -1187,6 +1291,12 @@ CSV_COLUMNS = (
     "tool_calls",
     "raven_config",
     "jobs",
+    "output_tokens",
+    "initial_context",
+    "turns",
+    "growth_per_turn",
+    *(f"chars_{source}" for source in SOURCES),
+    "usage_sums_match",
 )
 
 _HOME_PATH = re.compile(r"(?:/Users|/home)/[^/\s'\"`]+")
@@ -1269,6 +1379,17 @@ def render_trials_csv(
                 "" if o.tool_calls is None else o.tool_calls,
                 config,
                 jobs,
+                *(
+                    "" if value is None else value
+                    for value in (
+                        o.output_tokens,
+                        o.initial_context,
+                        o.turns,
+                        None if o.growth_per_turn is None else round(o.growth_per_turn, 1),
+                        *(getattr(o, f"chars_{source}") for source in SOURCES),
+                    )
+                ),
+                "" if o.usage_sums_match is None else str(o.usage_sums_match).lower(),
             ]
         )
     return out.getvalue()

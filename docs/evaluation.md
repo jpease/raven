@@ -35,8 +35,8 @@ when that variable is set, else to the gitignored `evals/transcripts/<stamp>/`;
 `--transcripts` overrides both, and the run prints the directory it chose.
 Beside every report it writes a `.csv` with the same stem: one row per trial
 with run stamp, CLI version, model, scenario, arm, pass or fail with the
-verdict's reason, tokens, tool calls, Raven config, and jobs, local paths
-scrubbed.
+verdict's reason, tokens, tool calls, Raven config, jobs, and the token
+breakdown, local paths scrubbed.
 
 It drives the local `claude` or `codex` CLI and the subscription already
 logged in. No API key is read, stored, or passed.
@@ -194,7 +194,8 @@ by reading less. Every trial also reads the total tokens the model processed
 (fresh input, cache writes, cache reads, and output, summed across turns)
 from the CLI's JSON output (`result.usage` for claude, `turn.completed`
 events for codex). The report has a "Token usage" table of per-scenario
-averages, and cost in USD when `claude` reports it.
+averages and a "Token breakdown" table by the method in
+`evaluation/token-breakdown-2026-12-11.md`.
 
 The two CLIs report caching differently: claude's `cache_read_input_tokens`
 sits beside an uncached `input_tokens`, so the two are added, while codex's
@@ -202,8 +203,7 @@ sits beside an uncached `input_tokens`, so the two are added, while codex's
 
 This is a footprint number, not a controlled efficiency measurement. The
 raven arm's context differs from control's by construction, so a lower total
-there says the task cost less with the guidance installed; it says nothing
-about the efficiency of any single call. Cache reads also swing with
+there says the task cost less with the guidance installed. Cache reads also swing with
 process-level cache warmth, so a token difference is weaker evidence than a
 pass/fail difference.
 
