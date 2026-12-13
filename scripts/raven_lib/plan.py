@@ -652,16 +652,7 @@ def apply_plan(
     if not component_disabled(GITATTRIBUTES_PATH, config):
         ensure_gitattributes_lines(destination)
 
-    # `.ignore` merges on every apply for the same reason, and ungated (#238):
-    # its negations cover `.agents/`, `.claude/`, `.codex/`, `.gemini/` and
-    # `.raven/`, which span every component rather than belonging to one, and
-    # `.raven/` exists in any installation regardless of what a config turns
-    # off. A repo that declined a component keeps a negation for a directory
-    # it does not have, which costs nothing -- an ignore rule for an absent
-    # path is inert.
-    ensure_ignore_lines(destination)
-
-    # Every apply, ungated like the `.ignore` merge above: the bytecode
+    # Every apply, ungated like the `.ignore` merge below: the bytecode
     # appears the first time any shipped Python hook or script runs, which
     # can be long after the install that placed it.
     ensure_hook_bytecode_gitignored(destination)
@@ -679,6 +670,15 @@ def apply_plan(
     # only ever populated by classify_deactivated's unmodified_baseline check).
     failed_deactivated: list[str] = []
     removed_deactivated = remove_orphans(destination, deactivated.removable, failed_deactivated)
+    # `.ignore` merges on every apply like `.gitattributes`, but ungated (#238):
+    # its negations cover `.agents/`, `.claude/`, `.codex/`, `.gemini/` and
+    # `.raven/`, which span every component rather than belonging to one, and
+    # `.raven/` exists in any installation regardless of what a config turns
+    # off. A repo that declined a component keeps a negation for a directory
+    # it does not have, which costs nothing -- an ignore rule for an absent
+    # path is inert. The call sits below the removals: its per-agent-copy
+    # block reads the files on disk and must see a canonical copy gone.
+    ensure_ignore_lines(destination)
 
     managed_paths = (
         plan.copied + plan.will_upgrade + plan.overwritten + plan.identical + adopted_targets
