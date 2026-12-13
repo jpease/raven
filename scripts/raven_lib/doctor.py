@@ -859,7 +859,7 @@ def _deactivated_findings(deactivated: DeactivatedClassification) -> list[Findin
                 id="doctor.deactivated.removable",
                 severity=Severity.WARN,
                 category=_DRIFT,
-                title=(f"{len(deactivated_removable)} Raven-owned skill(s) deactivated by config"),
+                title=(f"{len(deactivated_removable)} Raven-owned file(s) deactivated by config"),
                 detail=", ".join(deactivated_removable),
                 fix="run `raven upgrade` to remove them",
             )

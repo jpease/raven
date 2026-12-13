@@ -176,9 +176,9 @@ def render_apply_summary(
     if removed_deactivated:
         sections.append(
             render_section(
-                f"Removed {len(removed_deactivated)} skill(s) deactivated by config "
+                f"Removed {len(removed_deactivated)} file(s) deactivated by config "
                 "(still shipped by the template, but not selected by the current "
-                "platform/template):",
+                "platform, template or Gemini components):",
                 removed_deactivated,
             )
         )
@@ -462,8 +462,9 @@ def render_dry_run_plan(
     if deactivated.removable:
         sections.append(
             render_section(
-                "Would remove skill(s) deactivated by config (still shipped by the "
-                "template, but not selected by the current platform/template):",
+                "Would remove file(s) deactivated by config (still shipped by the "
+                "template, but not selected by the current platform, template or "
+                "Gemini components):",
                 deactivated.removable,
             )
         )

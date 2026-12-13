@@ -958,9 +958,11 @@ def ensure_ignore_lines(destination: Path) -> None:
     guidance lists each file once. It is regenerated on every apply from
     ``_mirror_copy_ignore_lines`` and kept last, after the negations, so its
     lines win under last-match semantics. Regenerating means a line goes away
-    when its canonical copy does: removing the Claude hooks component, for
-    instance, makes the Codex and Gemini copies searchable again on the next
-    upgrade. Only the block under Raven's own header is rewritten.
+    when its canonical copy is deleted or diverges. Turning a component off
+    leaves its files (see ``deactivated._config_gated``), so a disabled
+    ``.claude/hooks`` keeps the Codex copies hidden only while they match it;
+    the first upgrade that changes them makes them searchable again. Only the
+    block under Raven's own header is rewritten.
     """
     if _is_home_directory(destination):
         return
