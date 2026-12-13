@@ -35,6 +35,10 @@ Raven reports it and leaves it alone. Starter tool configs such as
 
 Changing `platform` in `.raven/config.toml` works the same way: skills for a
 platform you turned off are removed if untouched, reported and kept if not.
+Turning off a `[components.gemini]` entry removes its files the same way.
+Turning off any other component, or adding an `exclude_paths` entry, stops
+Raven installing and upgrading those files but leaves existing copies in
+place; delete them by hand if you want them gone.
 
 ### Switching templates
 

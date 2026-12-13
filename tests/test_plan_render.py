@@ -158,7 +158,7 @@ class RenderApplySummaryTest(unittest.TestCase):
         text = self._summary(
             removed_deactivated=["skill-a.md"], deactivated_preserved=["skill-b.md"]
         )
-        self.assertIn("Removed 1 skill(s) deactivated by config", text)
+        self.assertIn("Removed 1 file(s) deactivated by config", text)
         self.assertIn("Deactivated by config but left in place because you modified them", text)
         self.assertIn("skill-a.md", text)
         self.assertIn("skill-b.md", text)
@@ -279,7 +279,7 @@ class RenderDryRunPlanTest(unittest.TestCase):
             orphan_classification(),
             deactivated_classification(removable=["skill-a.md"], preserved=["skill-b.md"]),
         )
-        self.assertIn("Would remove skill(s) deactivated by config", text)
+        self.assertIn("Would remove file(s) deactivated by config", text)
         self.assertIn("Deactivated by config but locally modified; left in place", text)
         self.assertIn("skill-a.md", text)
         self.assertIn("skill-b.md", text)
