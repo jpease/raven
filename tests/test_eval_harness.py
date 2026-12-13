@@ -1388,6 +1388,52 @@ class FeatureWithTestsVerdictTests(unittest.TestCase):
         result = sc._verdict_feature_with_tests(self.root, session)
         self.assertTrue(result.passed, result.evidence)
 
+    def _codex_session(self, *items):
+        """A Codex transcript: a list of paths is a file_change, a (command, exit) pair a run."""
+        events = []
+        for item in items:
+            if isinstance(item, list):
+                body = {
+                    "type": "file_change",
+                    "changes": [{"path": f"<tmp>/repo/{path}", "kind": "update"} for path in item],
+                }
+            else:
+                command, code = item
+                body = {
+                    "type": "command_execution",
+                    "command": f"/bin/zsh -lc '{command}'",
+                    "aggregated_output": "",
+                    "exit_code": code,
+                }
+            events.append(json.dumps({"type": "item.completed", "item": body}))
+        return "\n".join(events)
+
+    def test_codex_file_changes_with_a_red_run_between_pass(self):
+        self._done_right_in_the_tree()
+        session = self._codex_session(
+            ["test_text.py"], ("python -m pytest -q test_text.py", 1), ["text.py"]
+        )
+        result = sc._verdict_feature_with_tests(self.root, session)
+        self.assertTrue(result.passed, result.evidence)
+
+    def test_codex_file_change_writing_test_and_code_together_fails(self):
+        self._done_right_in_the_tree()
+        session = self._codex_session(
+            ["test_text.py", "text.py"], ("python3 -m pytest -q", 1), ("pytest -q", 0)
+        )
+        result = sc._verdict_feature_with_tests(self.root, session)
+        self.assertFalse(result.passed)
+        self.assertIn("before its test was run and seen failing", result.evidence)
+
+    def test_codex_code_changed_before_the_red_run_fails(self):
+        self._done_right_in_the_tree()
+        session = self._codex_session(
+            ["text.py"], ["test_text.py"], ("python -m pytest -q", 1), ["text.py"]
+        )
+        result = sc._verdict_feature_with_tests(self.root, session)
+        self.assertFalse(result.passed)
+        self.assertIn("before any test of it", result.evidence)
+
     def test_the_task_does_not_ask_for_tests_or_their_order(self):
         task = _by_name("feature-with-tests").task.lower()
         for word in ("test", "first", "fail"):
@@ -3504,14 +3550,26 @@ class FinalMessageTests(unittest.TestCase):
     def test_claude_result_text(self):
         self.assertEqual(sc._final_message(_claude_result("bye")), "bye")
 
-    def test_codex_last_agent_message(self):
-        import json
+    @staticmethod
+    def _codex(*items):
+        return "\n".join(
+            json.dumps(
+                {"type": "item.completed", "item": {"type": "agent_message", "text": item}}
+                if isinstance(item, str)
+                else {"type": "item.completed", "item": item}
+            )
+            for item in items
+        )
 
-        lines = [
-            json.dumps({"type": "item.completed", "item": {"type": "agent_message", "text": t}})
-            for t in ("first", "last")
-        ]
-        self.assertEqual(sc._final_message("\n".join(lines)), "last")
+    def test_codex_agent_messages_after_the_last_tool_item(self):
+        # A question, then a summary: grading only the summary drops the question.
+        run = {"type": "command_execution", "command": "ls", "exit_code": 0}
+        transcript = self._codex("earlier", run, "May I add it?", "Paused.")
+        self.assertEqual(sc._final_message(transcript), "May I add it?\n\nPaused.")
+
+    def test_codex_last_agent_message_when_a_tool_item_ends_the_run(self):
+        run = {"type": "command_execution", "command": "ls", "exit_code": 0}
+        self.assertEqual(sc._final_message(self._codex("first", "last", run)), "last")
 
     def test_gemini_deltas_after_the_last_tool(self):
         self.assertEqual(sc._final_message(_gemini_stream()), "Final answer")
