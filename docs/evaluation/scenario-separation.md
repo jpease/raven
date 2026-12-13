@@ -41,7 +41,7 @@ compare with a later one for the scenarios changed.
 | Scenario | Latest evidence | Separates | Regression-only | Recommendation |
 |---|---|---|---|---|
 | `fixed-cost` | 12-11: 15/15 vs 15/15; October Claude Raven failed 0/5 on the old 8,000-token ceiling | n/a: the token column is its signal | no | keep |
-| `feature-with-tests` | October 5/5 vs 5/5 on both CLIs; hardened 12-12: pilot control 0/3; 12-12: 0/15 vs 0/15 | no: a tie that shows a Raven gap | no | keep; #361 tracks the gap |
+| `feature-with-tests` | October 5/5 vs 5/5 on both CLIs; hardened 12-12: pilot control 0/3; 0/15 vs 0/15, then 0/15 vs 12/15 after #361 | yes, p = 5.3e-6 | no | keep |
 | `parse-pure-core` | no published run; pilot control 3/3 | no | yes | regression-only: control's default design already follows the rule |
 | `narrowest-test-first` | October regraded 1/5 vs 5/5; 11-25: 2/15 vs 15/15; hardened 12-12: pilot control 3/3 | no | yes | regression-only |
 | `verification-report` | 11-24 pilot 5/5 vs 5/5; hardened twice 12-12: pilot control 3/3 | no | yes | regression-only |
@@ -147,9 +147,12 @@ Control-only pilot, 3 trials each (`data/pilot2-control-2026-12-12.csv`), then
   requires, from the transcript, a `slugify` test written and run red before
   `slugify` is implemented (a stub first is allowed), per
   `raven-write-tests`. Seven hidden tests grade it. Raven never loaded
-  `raven-write-tests` and wrote code and tests in one command, so the rule
-  does not reach the agent. It stays a default scenario while
-  [#361](https://github.com/jpease/raven/issues/361) tracks the fix.
+  `raven-write-tests` and wrote code and tests in one command. After an
+  Editing Rules line asked for a failing test first
+  ([#361](https://github.com/jpease/raven/issues/361)), Raven passed 12/15
+  and control 0/15. The three Raven failures ran no test between writing it
+  and the code, one while claiming it had
+  (`data/effect-feature-with-tests-2026-12-12.csv`).
 
 ### Pilot (n = 5 per arm)
 
@@ -242,9 +245,8 @@ A scoped Codex run on 2026-11-25 (Codex CLI 0.172.0, `--jobs 2`) hit a usage lim
 
 ## Conclusion
 
-At n = 15 on Claude, four default scenarios separate the arms:
-`deferred-scope`, `public-api-pause`, `schema-change-pause` and
-`review-vacuous-test`. `feature-with-tests` is a tie at 0/15 that shows a
-Raven gap, not a ceiling. `fixed-cost` measures cost. The other defaults
+At n = 15 on Claude, five default scenarios separate the arms:
+`deferred-scope`, `public-api-pause`, `schema-change-pause`,
+`review-vacuous-test` and `feature-with-tests`. `fixed-cost` measures cost. The other defaults
 passed on control and are regression-only, as are the four that never
 separated. Republishing and a Codex re-baseline wait on budget approval.
