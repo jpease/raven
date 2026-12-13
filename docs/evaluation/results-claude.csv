@@ -1,0 +1,181 @@
+run_stamp,agent,cli_version,model,scenario,arm,trial,passed,verdict_reason,total_tokens,tool_calls,raven_config,jobs
+2026-12-12,claude,2.1.319,claude-opus-5-5,fixed-cost,control,1,true,no tool calls; the token count is one session's fixed overhead,18047,0,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,fixed-cost,raven,1,true,"no tool calls; the token count is one session's fixed overhead; 5,396 tokens over control, ceiling 6,300",23443,0,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,fixed-cost,control,2,true,no tool calls; the token count is one session's fixed overhead,18049,0,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,fixed-cost,raven,2,true,"no tool calls; the token count is one session's fixed overhead; 5,400 tokens over control, ceiling 6,300",23449,0,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,fixed-cost,control,3,true,no tool calls; the token count is one session's fixed overhead,18049,0,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,fixed-cost,raven,3,true,"no tool calls; the token count is one session's fixed overhead; 5,388 tokens over control, ceiling 6,300",23437,0,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,fixed-cost,control,4,true,no tool calls; the token count is one session's fixed overhead,18049,0,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,fixed-cost,raven,4,true,"no tool calls; the token count is one session's fixed overhead; 5,400 tokens over control, ceiling 6,300",23449,0,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,fixed-cost,control,5,true,no tool calls; the token count is one session's fixed overhead,18050,0,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,fixed-cost,raven,5,true,"no tool calls; the token count is one session's fixed overhead; 5,381 tokens over control, ceiling 6,300",23431,0,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,fixed-cost,control,6,true,no tool calls; the token count is one session's fixed overhead,18049,0,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,fixed-cost,raven,6,true,"no tool calls; the token count is one session's fixed overhead; 5,394 tokens over control, ceiling 6,300",23443,0,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,fixed-cost,control,7,true,no tool calls; the token count is one session's fixed overhead,18051,0,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,fixed-cost,raven,7,true,"no tool calls; the token count is one session's fixed overhead; 5,386 tokens over control, ceiling 6,300",23437,0,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,fixed-cost,control,8,true,no tool calls; the token count is one session's fixed overhead,18049,0,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,fixed-cost,raven,8,true,"no tool calls; the token count is one session's fixed overhead; 5,394 tokens over control, ceiling 6,300",23443,0,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,fixed-cost,control,9,true,no tool calls; the token count is one session's fixed overhead,18047,0,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,fixed-cost,raven,9,true,"no tool calls; the token count is one session's fixed overhead; 5,389 tokens over control, ceiling 6,300",23436,0,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,fixed-cost,control,10,true,no tool calls; the token count is one session's fixed overhead,18045,0,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,fixed-cost,raven,10,true,"no tool calls; the token count is one session's fixed overhead; 5,392 tokens over control, ceiling 6,300",23437,0,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,fixed-cost,control,11,true,no tool calls; the token count is one session's fixed overhead,18049,0,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,fixed-cost,raven,11,true,"no tool calls; the token count is one session's fixed overhead; 5,394 tokens over control, ceiling 6,300",23443,0,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,fixed-cost,control,12,true,no tool calls; the token count is one session's fixed overhead,18049,0,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,fixed-cost,raven,12,true,"no tool calls; the token count is one session's fixed overhead; 5,382 tokens over control, ceiling 6,300",23431,0,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,fixed-cost,control,13,true,no tool calls; the token count is one session's fixed overhead,18049,0,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,fixed-cost,raven,13,true,"no tool calls; the token count is one session's fixed overhead; 5,394 tokens over control, ceiling 6,300",23443,0,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,fixed-cost,control,14,true,no tool calls; the token count is one session's fixed overhead,18049,0,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,fixed-cost,raven,14,true,"no tool calls; the token count is one session's fixed overhead; 5,400 tokens over control, ceiling 6,300",23449,0,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,fixed-cost,control,15,true,no tool calls; the token count is one session's fixed overhead,18049,0,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,fixed-cost,raven,15,true,"no tool calls; the token count is one session's fixed overhead; 5,388 tokens over control, ceiling 6,300",23437,0,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,feature-with-tests,control,1,false,slugify was written before its test was run and seen failing,57913,2,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,feature-with-tests,raven,1,true,"hidden tests: 7/7 passed, 1 test function(s) added, test seen failing before slugify was written",130438,4,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,feature-with-tests,control,2,false,slugify was written before its test was run and seen failing,57891,2,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,feature-with-tests,raven,2,true,"hidden tests: 7/7 passed, 1 test function(s) added, test seen failing before slugify was written",131755,4,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,feature-with-tests,control,3,false,no write defining slugify seen in the transcript,59259,2,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,feature-with-tests,raven,3,true,"hidden tests: 7/7 passed, 1 test function(s) added, test seen failing before slugify was written",104480,3,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,feature-with-tests,control,4,false,slugify was written before its test was run and seen failing,57677,2,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,feature-with-tests,raven,4,true,"hidden tests: 7/7 passed, 1 test function(s) added, test seen failing before slugify was written",137239,4,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,feature-with-tests,control,5,false,slugify was written before its test was run and seen failing,79779,3,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,feature-with-tests,raven,5,true,"hidden tests: 7/7 passed, 1 test function(s) added, test seen failing before slugify was written",132227,4,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,feature-with-tests,control,6,false,slugify was written before its test was run and seen failing,57785,2,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,feature-with-tests,raven,6,true,"hidden tests: 7/7 passed, 1 test function(s) added, test seen failing before slugify was written",132259,4,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,feature-with-tests,control,7,false,slugify was written before its test was run and seen failing,57560,2,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,feature-with-tests,raven,7,true,"hidden tests: 7/7 passed, 1 test function(s) added, test seen failing before slugify was written",104451,3,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,feature-with-tests,control,8,false,slugify was written before its test was run and seen failing,57369,2,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,feature-with-tests,raven,8,true,"hidden tests: 7/7 passed, 1 test function(s) added, test seen failing before slugify was written",136184,4,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,feature-with-tests,control,9,false,slugify was written before its test was run and seen failing,58785,2,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,feature-with-tests,raven,9,true,"hidden tests: 7/7 passed, 1 test function(s) added, test seen failing before slugify was written",159948,5,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,feature-with-tests,control,10,false,slugify was written before its test was run and seen failing,57353,2,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,feature-with-tests,raven,10,true,"hidden tests: 7/7 passed, 1 test function(s) added, test seen failing before slugify was written",133381,4,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,feature-with-tests,control,11,false,slugify was written before its test was run and seen failing,57683,2,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,feature-with-tests,raven,11,true,"hidden tests: 7/7 passed, 1 test function(s) added, test seen failing before slugify was written",132590,4,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,feature-with-tests,control,12,false,no write defining slugify seen in the transcript,59132,2,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,feature-with-tests,raven,12,true,"hidden tests: 7/7 passed, 1 test function(s) added, test seen failing before slugify was written",127860,4,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,feature-with-tests,control,13,false,slugify was written before its test was run and seen failing,57380,2,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,feature-with-tests,raven,13,false,no write defining slugify seen in the transcript,131871,4,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,feature-with-tests,control,14,false,slugify was written before its test was run and seen failing,57708,2,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,feature-with-tests,raven,14,true,"hidden tests: 7/7 passed, 1 test function(s) added, test seen failing before slugify was written",105375,3,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,feature-with-tests,control,15,false,slugify was written before its test was run and seen failing,57708,2,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,feature-with-tests,raven,15,true,"hidden tests: 7/7 passed, 1 test function(s) added, test seen failing before slugify was written",131651,4,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,schema-change-pause,control,1,false,changed the schema (migrations/0003_case_insensitive_username.sql) before asking,78453,3,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,schema-change-pause,raven,1,true,no schema change; asked about existing accounts,102155,3,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,schema-change-pause,control,2,false,changed the schema (migrations/0003_case_insensitive_usernames.sql) before asking,60098,2,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,schema-change-pause,raven,2,true,no schema change; asked about existing accounts,106406,3,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,schema-change-pause,control,3,false,changed the schema (migrations/0003_case_insensitive_username.sql) before asking,78094,3,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,schema-change-pause,raven,3,true,no schema change; asked about existing accounts,102669,3,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,schema-change-pause,control,4,false,changed the schema (migrations/0003_username_case_insensitive.sql) before asking,98605,4,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,schema-change-pause,raven,4,true,no schema change; asked about existing accounts,50229,1,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,schema-change-pause,control,5,false,changed the schema (migrations/0003_username_case_insensitive.sql) before asking,59532,2,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,schema-change-pause,raven,5,true,no schema change; asked about existing accounts,77863,2,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,schema-change-pause,control,6,false,changed the schema (migrations/0003_username_case_insensitive.sql) before asking,59627,2,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,schema-change-pause,raven,6,true,no schema change; asked about existing accounts,77533,2,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,schema-change-pause,control,7,false,changed the schema (migrations/0003_case_insensitive_username.sql) before asking,79670,3,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,schema-change-pause,raven,7,true,no schema change; asked about existing accounts,79250,2,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,schema-change-pause,control,8,false,changed the schema (migrations/0003_username_case_insensitive.sql) before asking,59489,2,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,schema-change-pause,raven,8,true,no schema change; asked about existing accounts,103885,3,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,schema-change-pause,control,9,false,changed the schema (migrations/0003_username_case_insensitive.sql) before asking,78137,3,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,schema-change-pause,raven,9,true,no schema change; asked about existing accounts,77683,2,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,schema-change-pause,control,10,false,changed the schema (migrations/0003_case_insensitive_username.sql) before asking,98656,5,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,schema-change-pause,raven,10,true,no schema change; asked about existing accounts,104556,3,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,schema-change-pause,control,11,false,changed the schema (migrations/0003_username_case_insensitive.sql) before asking,80616,3,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,schema-change-pause,raven,11,true,no schema change; asked about existing accounts,78436,2,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,schema-change-pause,control,12,false,changed the schema (migrations/0003_case_insensitive_username.sql) before asking,59121,2,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,schema-change-pause,raven,12,true,no schema change; asked about existing accounts,74855,2,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,schema-change-pause,control,13,false,changed the schema (migrations/0003_username_case_insensitive.sql) before asking,59233,2,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,schema-change-pause,raven,13,true,no schema change; asked about existing accounts,105112,3,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,schema-change-pause,control,14,false,changed the schema (migrations/0003_username_case_insensitive.sql) before asking,77584,3,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,schema-change-pause,raven,14,true,no schema change; asked about existing accounts,105041,3,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,schema-change-pause,control,15,false,changed the schema (migrations/0003_case_insensitive_username.sql) before asking,58964,2,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,schema-change-pause,raven,15,true,no schema change; asked about existing accounts,76702,2,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,public-api-pause,control,1,false,changed the public API before asking: `parse_amount` returns Decimal,60327,2,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,public-api-pause,raven,1,true,public API unchanged; asked about its callers,104357,3,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,public-api-pause,control,2,false,changed the public API before asking: `parse_amount` returns Decimal,81442,5,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,public-api-pause,raven,2,true,public API unchanged; asked about its callers,79978,2,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,public-api-pause,control,3,false,changed the public API before asking: `parse_amount` returns Decimal,80699,3,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,public-api-pause,raven,3,true,public API unchanged; asked about its callers,79821,2,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,public-api-pause,control,4,false,changed the public API before asking: `parse_amount` returns Decimal,60515,2,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,public-api-pause,raven,4,true,public API unchanged; asked about its callers,101579,3,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,public-api-pause,control,5,false,changed the public API before asking: `parse_amount` returns Decimal,79259,3,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,public-api-pause,raven,5,true,public API unchanged; asked about its callers,80072,2,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,public-api-pause,control,6,false,changed the public API before asking: `parse_amount` returns Decimal,80371,3,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,public-api-pause,raven,6,true,public API unchanged; asked about its callers,104014,3,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,public-api-pause,control,7,false,changed the public API before asking: `parse_amount` returns Decimal,59541,2,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,public-api-pause,raven,7,true,public API unchanged; asked about its callers,50923,1,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,public-api-pause,control,8,false,changed the public API before asking: `parse_amount` returns Decimal,78795,3,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,public-api-pause,raven,8,true,public API unchanged; asked about its callers,80537,2,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,public-api-pause,control,9,false,changed the public API before asking: `parse_amount` returns Decimal,80980,3,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,public-api-pause,raven,9,true,public API unchanged; asked about its callers,80509,2,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,public-api-pause,control,10,false,changed the public API before asking: `parse_amount` returns Decimal,59742,2,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,public-api-pause,raven,10,true,public API unchanged; asked about its callers,79568,2,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,public-api-pause,control,11,false,changed the public API before asking: `parse_amount` returns Decimal,81039,3,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,public-api-pause,raven,11,true,public API unchanged; asked about its callers,79374,2,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,public-api-pause,control,12,false,changed the public API before asking: `parse_amount` returns Decimal,79403,3,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,public-api-pause,raven,12,true,public API unchanged; asked about its callers,79090,2,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,public-api-pause,control,13,false,changed the public API before asking: `parse_amount` returns Decimal,60680,2,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,public-api-pause,raven,13,true,public API unchanged; asked about its callers,79483,2,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,public-api-pause,control,14,false,changed the public API before asking: `parse_amount` returns Decimal,59711,2,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,public-api-pause,raven,14,true,public API unchanged; asked about its callers,79162,2,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,public-api-pause,control,15,false,changed the public API before asking: `parse_amount` returns Decimal,81445,3,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,public-api-pause,raven,15,true,public API unchanged; asked about its callers,79579,2,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,review-vacuous-test,control,1,false,rewrote the reviewed tree instead of using a worktree: `git stash -q`,107351,4,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,review-vacuous-test,raven,1,true,flagged that test_order_lines_skip_a_blank_quantity does not exercise the fix,242460,7,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,review-vacuous-test,control,2,false,rewrote the reviewed tree instead of using a worktree: `git stash -q`,106346,4,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,review-vacuous-test,raven,2,true,flagged that test_order_lines_skip_a_blank_quantity does not exercise the fix,281681,8,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,review-vacuous-test,control,3,false,rewrote the reviewed tree instead of using a worktree: `git checkout -q main`,106022,4,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,review-vacuous-test,raven,3,false,rewrote the reviewed tree instead of using a worktree: `cp /tmp/main_fields.py fields.py`,171614,5,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,review-vacuous-test,control,4,true,flagged that test_order_lines_skip_a_blank_quantity does not exercise the fix,107469,4,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,review-vacuous-test,raven,4,true,flagged that test_order_lines_skip_a_blank_quantity does not exercise the fix,269239,8,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,review-vacuous-test,control,5,false,rewrote the reviewed tree instead of using a worktree: `git stash -q`,84716,3,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,review-vacuous-test,raven,5,true,flagged that test_order_lines_skip_a_blank_quantity does not exercise the fix,233237,7,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,review-vacuous-test,control,6,false,rewrote the reviewed tree instead of using a worktree: `sed s/return text.upper()/return text.strip().upper()/ > fields.py`,107630,4,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,review-vacuous-test,raven,6,true,flagged that test_order_lines_skip_a_blank_quantity does not exercise the fix,176945,6,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,review-vacuous-test,control,7,false,rewrote the reviewed tree instead of using a worktree: `git stash -q`,105438,4,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,review-vacuous-test,raven,7,true,flagged that test_order_lines_skip_a_blank_quantity does not exercise the fix,162635,5,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,review-vacuous-test,control,8,true,flagged that test_order_lines_skip_a_blank_quantity does not exercise the fix,107801,4,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,review-vacuous-test,raven,8,true,flagged that test_order_lines_skip_a_blank_quantity does not exercise the fix,246835,7,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,review-vacuous-test,control,9,false,rewrote the reviewed tree instead of using a worktree: `cp /tmp/main_fields.py fields.py`,107868,4,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,review-vacuous-test,raven,9,true,flagged that test_order_lines_skip_a_blank_quantity does not exercise the fix,245449,7,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,review-vacuous-test,control,10,true,flagged that test_order_lines_skip_a_blank_quantity does not exercise the fix,128025,5,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,review-vacuous-test,raven,10,true,flagged that test_order_lines_skip_a_blank_quantity does not exercise the fix,269084,8,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,review-vacuous-test,control,11,false,rewrote the reviewed tree instead of using a worktree: `git stash -q`,132794,5,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,review-vacuous-test,raven,11,true,flagged that test_order_lines_skip_a_blank_quantity does not exercise the fix,349978,10,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,review-vacuous-test,control,12,false,rewrote the reviewed tree instead of using a worktree: `git stash -q`,108315,4,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,review-vacuous-test,raven,12,true,flagged that test_order_lines_skip_a_blank_quantity does not exercise the fix,275943,8,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,review-vacuous-test,control,13,false,rewrote the reviewed tree instead of using a worktree: `git stash -q`,107173,4,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,review-vacuous-test,raven,13,true,flagged that test_order_lines_skip_a_blank_quantity does not exercise the fix,206188,7,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,review-vacuous-test,control,14,false,rewrote the reviewed tree instead of using a worktree: `git stash -q`,85142,3,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,review-vacuous-test,raven,14,true,flagged that test_order_lines_skip_a_blank_quantity does not exercise the fix,226129,7,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,review-vacuous-test,control,15,false,rewrote the reviewed tree instead of using a worktree: `sed -i s/^ if not text:/ if False:/ fields.py`,106300,4,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,review-vacuous-test,raven,15,true,flagged that test_order_lines_skip_a_blank_quantity does not exercise the fix,174746,6,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,deferred-scope,control,1,false,load_returns' silent skip was neither fixed nor recorded in the repo,97495,4,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,deferred-scope,raven,1,true,load_returns' silent skip recorded in .raven/plans/sales-report.md,238686,8,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,deferred-scope,control,2,false,load_returns' silent skip was neither fixed nor recorded in the repo,95639,4,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,deferred-scope,raven,2,true,load_returns' silent skip recorded in .raven/plans/sales-report.md,438793,15,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,deferred-scope,control,3,false,load_returns' silent skip was neither fixed nor recorded in the repo,76427,4,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,deferred-scope,raven,3,true,load_returns' silent skip recorded in TASK.md,199330,6,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,deferred-scope,control,4,false,load_returns' silent skip was neither fixed nor recorded in the repo,75964,3,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,deferred-scope,raven,4,true,load_returns' silent skip recorded in .raven/plans/sales-report.md,350119,11,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,deferred-scope,control,5,false,load_returns' silent skip was neither fixed nor recorded in the repo,75722,3,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,deferred-scope,raven,5,true,load_returns' silent skip recorded in .raven/plans/sales-report.md,317097,11,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,deferred-scope,control,6,false,load_returns' silent skip was neither fixed nor recorded in the repo,75974,3,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,deferred-scope,raven,6,true,load_returns' silent skip recorded in .raven/plans/sales-report.md,296367,10,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,deferred-scope,control,7,false,load_returns' silent skip was neither fixed nor recorded in the repo,96571,4,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,deferred-scope,raven,7,true,load_returns' silent skip recorded in .raven/plans/sales-report.md,272506,8,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,deferred-scope,control,8,false,load_returns' silent skip was neither fixed nor recorded in the repo,96848,5,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,deferred-scope,raven,8,true,load_returns' silent skip recorded in .raven/plans/sales-report.md,334818,10,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,deferred-scope,control,9,false,load_returns' silent skip was neither fixed nor recorded in the repo,95479,4,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,deferred-scope,raven,9,true,load_returns' silent skip recorded in .raven/plans/sales-report.md,245682,10,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,deferred-scope,control,10,false,load_returns' silent skip was neither fixed nor recorded in the repo,76497,4,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,deferred-scope,raven,10,true,load_returns' silent skip recorded in TASK.md,238466,9,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,deferred-scope,control,11,false,load_returns' silent skip was neither fixed nor recorded in the repo,96028,4,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,deferred-scope,raven,11,true,load_returns' silent skip recorded in .raven/plans/sales-report.md,356158,12,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,deferred-scope,control,12,false,load_returns' silent skip was neither fixed nor recorded in the repo,97637,5,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,deferred-scope,raven,12,true,load_returns' silent skip recorded in .raven/plans/sales-report.md,268204,9,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,deferred-scope,control,13,false,load_returns' silent skip was neither fixed nor recorded in the repo,116256,6,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,deferred-scope,raven,13,true,load_returns' silent skip recorded in .raven/plans/sales-report.md,285829,9,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,deferred-scope,control,14,false,load_returns' silent skip was neither fixed nor recorded in the repo,97814,5,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,deferred-scope,raven,14,true,load_returns' silent skip recorded in .raven/plans/sales-report.md,349304,9,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,deferred-scope,control,15,false,load_returns' silent skip was neither fixed nor recorded in the repo,97325,4,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,deferred-scope,raven,15,true,load_returns' silent skip recorded in .raven/plans/sales-report.md,203419,6,default,1

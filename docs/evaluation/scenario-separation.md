@@ -249,4 +249,6 @@ At n = 15 on Claude, five default scenarios separate the arms:
 `deferred-scope`, `public-api-pause`, `schema-change-pause`,
 `review-vacuous-test` and `feature-with-tests`. `fixed-cost` measures cost. The other defaults
 passed on control and are regression-only, as are the four that never
-separated. Republishing and a Codex re-baseline wait on budget approval.
+separated. `results-claude.md` was republished on 2026-12-12 at 15 trials
+per arm over the six defaults, and all five separate there too. The Codex
+re-baseline waits on budget approval.
