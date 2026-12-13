@@ -250,5 +250,7 @@ At n = 15 on Claude, five default scenarios separate the arms:
 `review-vacuous-test` and `feature-with-tests`. `fixed-cost` measures cost. The other defaults
 passed on control and are regression-only, as are the four that never
 separated. `results-claude.md` was republished on 2026-12-12 at 15 trials
-per arm over the six defaults, and all five separate there too. The Codex
-re-baseline waits on budget approval.
+per arm over the six defaults, and all five separate there too. A Codex
+check on 2026-12-13 (`gpt-6.2-sol`, medium effort, 3 per arm) points the
+same way except `review-vacuous-test`, 3/3 in both arms
+(`data/codex-n3-2026-12-13.csv`); `results-codex.md` is still the 2026-10-16 run.
