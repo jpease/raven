@@ -1485,6 +1485,30 @@ class CodexTrustTests(unittest.TestCase):
         self.assertIn(f"[projects.'{root.resolve()}']", config)
         self.assertIn("trust_level = 'trusted'", config)
 
+    def test_codex_home_pins_model_and_effort_above_the_trust_table(self):
+        import tomllib
+
+        from eval import codex_home
+
+        root = self.scratch / "repo"
+        root.mkdir()
+        home = codex_home(self.scratch, root, "gpt-6.2-sol", "medium")
+        config = tomllib.loads((home / "config.toml").read_text(encoding="utf-8"))
+        self.assertEqual(config["model"], "gpt-6.2-sol")
+        self.assertEqual(config["model_reasoning_effort"], "medium")
+        self.assertEqual(config["projects"][str(root.resolve())]["trust_level"], "trusted")
+
+    def test_codex_home_writes_no_pins_when_unset(self):
+        import tomllib
+
+        from eval import codex_home
+
+        root = self.scratch / "repo"
+        root.mkdir()
+        home = codex_home(self.scratch, root)
+        config = tomllib.loads((home / "config.toml").read_text(encoding="utf-8"))
+        self.assertEqual(list(config), ["projects"])
+
     def test_codex_home_links_auth_rather_than_copying_it(self):
         from eval import codex_home
 
@@ -4381,6 +4405,8 @@ class ToolingFailureAndResumeTests(unittest.TestCase):
             "raven_config": "default",
             "raven_only": False,
             "control_only": False,
+            "model": None,
+            "effort": None,
         }
 
     def _trial(self, arm, trial, evidence="graded", passed=True, **extra):
@@ -4493,6 +4519,29 @@ class ToolingFailureAndResumeTests(unittest.TestCase):
             with self.subTest(key), self.assertRaises(ValueError) as ctx:
                 harness.load_journal(journal, {**self.HEADER, key: value})
             self.assertIn(key, str(ctx.exception))
+
+    def test_a_journal_with_another_effort_is_refused(self):
+        import eval as harness
+
+        journal = self.tmp / "journal.jsonl"
+        harness.append_journal(journal, "sitting", {**self.HEADER, "effort": "low"})
+        with self.assertRaises(ValueError) as ctx:
+            harness.load_journal(journal, {**self.HEADER, "effort": "high"})
+        self.assertIn("effort", str(ctx.exception))
+
+    def test_a_journal_without_pins_resumes_only_unpinned_runs(self):
+        import eval as harness
+
+        journal = self.tmp / "journal.jsonl"
+        old = {k: v for k, v in self.HEADER.items() if k not in ("model", "effort")}
+        harness.append_journal(journal, "sitting", old)
+        harness.load_journal(journal, self.HEADER)
+        with self.assertRaises(ValueError):
+            harness.load_journal(journal, {**self.HEADER, "model": "m"})
+
+    def test_model_flag_is_rejected_for_other_agents(self):
+        with self.assertRaises(SystemExit):
+            self._main("--model", "gpt-6.2-sol")
 
     def test_a_dirty_or_unknown_checkout_cannot_resume(self):
         import eval as harness
