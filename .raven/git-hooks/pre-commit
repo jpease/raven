@@ -23,6 +23,21 @@ raven_index_file="${GIT_INDEX_FILE:-}"
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR \
     GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES
 
+# `git -c k=v` and GIT_CONFIG_COUNT/KEY_n/VALUE_n inject config through the
+# environment, so a test suite run from here would see (and its fixtures'
+# git calls obey) settings meant for the outer command, e.g. a signing key or
+# a hooksPath. Clear them all, including the numbered pairs.
+raven_cfg_n=${GIT_CONFIG_COUNT:-0}
+case "$raven_cfg_n" in
+    '' | *[!0-9]*) raven_cfg_n=0 ;;
+esac
+raven_cfg_i=0
+while [ "$raven_cfg_i" -lt "$raven_cfg_n" ]; do
+    unset "GIT_CONFIG_KEY_$raven_cfg_i" "GIT_CONFIG_VALUE_$raven_cfg_i"
+    raven_cfg_i=$((raven_cfg_i + 1))
+done
+unset GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT raven_cfg_n raven_cfg_i
+
 repo_root=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0
 cd "$repo_root" || exit 0
 

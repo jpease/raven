@@ -73,8 +73,10 @@ class PoisonedEnvironmentTests(RavenTestCase):
         seen = bin_dir / "seen.txt"
         # A fake `just` that records whatever git environment reached it.
         (bin_dir / "just").write_text(
-            f'#!/bin/sh\nprintf "GIT_DIR=[%s] GIT_INDEX_FILE=[%s]\\n" '
-            f'"${{GIT_DIR-}}" "${{GIT_INDEX_FILE-}}" > {seen}\nexit 0\n',
+            f'#!/bin/sh\nprintf "GIT_DIR=[%s] GIT_INDEX_FILE=[%s] CFG=[%s%s%s%s]\\n" '
+            f'"${{GIT_DIR-}}" "${{GIT_INDEX_FILE-}}" "${{GIT_CONFIG_PARAMETERS-}}" '
+            f'"${{GIT_CONFIG_COUNT-}}" "${{GIT_CONFIG_KEY_0-}}" "${{GIT_CONFIG_VALUE_0-}}" '
+            f'> {seen}\nexit 0\n',
             encoding="utf-8",
         )
         (bin_dir / "just").chmod(0o755)
@@ -111,6 +113,25 @@ class PoisonedEnvironmentTests(RavenTestCase):
         decoy = str(Path(self.destination).parent / "next-index.lock")
         observed = self._run_hook("pre-commit", {"GIT_INDEX_FILE": decoy})
         self.assertIn("GIT_INDEX_FILE=[]", observed, f"gate saw the index: {observed!r}")
+
+    def test_pre_commit_does_not_forward_injected_git_config(self):
+        observed = self._run_hook(
+            "pre-commit",
+            {
+                "GIT_CONFIG_PARAMETERS": "'some.key=val'",
+                "GIT_CONFIG_COUNT": "1",
+                "GIT_CONFIG_KEY_0": "some.key",
+                "GIT_CONFIG_VALUE_0": "val",
+            },
+        )
+        self.assertIn("CFG=[]", observed, f"gate saw injected config: {observed!r}")
+
+    def test_both_hooks_clear_the_injected_config_variables(self):
+        for name in _GUARDED:
+            text = (HOOKS_SRC / name).read_text(encoding="utf-8")
+            with self.subTest(hook=name):
+                for var in ("GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT", "GIT_CONFIG_KEY_"):
+                    self.assertIn(var, text)
 
 
 @unittest.skipUnless(shutil.which("git"), "git is required")
