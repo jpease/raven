@@ -1538,9 +1538,16 @@ mcp = true
             for groups in events.values():
                 for group in groups:
                     for handler in group.get("hooks", [group]):
-                        script = handler["command"].split()[-1]
+                        # Tokens after the runner: scripts, then an optional mode word.
+                        scripts = [
+                            token
+                            for token in handler["command"].split()[2:]
+                            if token.endswith((".py", ".sh"))
+                        ]
                         with self.subTest(hook=name):
-                            self.assertTrue((self.destination / script).is_file(), script)
+                            self.assertTrue(scripts, handler["command"])
+                            for script in scripts:
+                                self.assertTrue((self.destination / script).is_file(), script)
 
         self.assertFalse((self.destination / "GEMINI.md").exists())
         self.assertFalse((self.destination / ".gemini").exists())

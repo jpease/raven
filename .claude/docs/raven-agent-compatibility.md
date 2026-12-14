@@ -45,7 +45,7 @@ harnesses behave differently for no stated reason.
 
 Codex-specific files:
 
-- `.codex/config.toml`: Codex project config, including subagent concurrency defaults and MCP servers. `agents.max_concurrent_threads_per_session` is pinned deliberately, so Raven's behavior stays stable across Codex releases instead of drifting silently if Codex changes its own default — not an oversight to "clean up" as redundant. It replaced `max_threads`, now a legacy alias that is reported to error under Codex's `multi_agent_v2`, and `max_depth`, which V2 ignores (both verified against the Codex config reference, 2026-09-02).
+- `.codex/config.toml`: Codex project config, including subagent concurrency defaults and MCP servers. `agents.max_concurrent_threads_per_session` is pinned deliberately, so Raven's behavior does not drift when Codex changes its own default. It replaced `max_threads`, now a legacy alias that is reported to error under Codex's `multi_agent_v2`, and `max_depth`, which V2 ignores (both verified against the Codex config reference, 2026-09-02).
 - `.codex/agents/raven-*.toml`: Codex custom agents. A custom agent runs with the parent session's sandbox and approval settings, and its file cannot make it read-only. Raven's Codex reviewers avoid edits through their instructions and the `raven-pre-edit-guard` hook. `raven-prose-reviewer` also sets `features.shell_tool = false`. See the [Codex subagents docs](https://developers.openai.com/codex/subagents).
 - `.codex/hooks.json`: Codex hook wiring.
 - `.codex/hooks/raven-*.py`: Codex hook scripts.
@@ -61,17 +61,15 @@ command-line override does not grant it. `AGENTS.md` and `.agents/skills` load r
 Each hook additionally needs a one-time review in `/hooks`, keyed on the hook's hash, so an
 upgraded `hooks.json` goes back to skipped until reviewed again. Verified live against
 codex-cli 0.152.1 on 2026-09-02: a SessionStart hook in an untrusted throwaway repository
-never ran; the same hook in a trusted tree did. `raven doctor` cannot see Codex's trust
-store, so this is the one adapter-level failure it does not report.
+never ran; the same hook in a trusted tree did. `raven doctor` checks trust
+(`doctor.codex.untrusted`) but cannot see the hook review.
 
 Codex reads `.agents/skills` directly, so Raven does not install a `.codex/skills` copy.
 Per the Codex skills documentation, "Codex scans `.agents/skills` in every directory from
 your current working directory up to the repository root," loading each subdirectory that
-contains a `SKILL.md` with `name` and `description` frontmatter — the exact shape Raven
-ships at `.agents/skills/raven-*/SKILL.md`. The canonical skills are therefore live for
-Codex, not inert files, and the shared `AGENTS.md` can safely instruct every harness to
-invoke `raven-*` skills — Antigravity CLI reads `.agents/skills` the same direct way (see
-the Antigravity CLI Adapter section below).
+contains a `SKILL.md` with `name` and `description` frontmatter. The canonical skills are
+therefore live for Codex, not inert files, and the shared `AGENTS.md` can safely instruct
+every harness to invoke `raven-*` skills; Antigravity CLI reads `.agents/skills` the same way.
 
 - Source: <https://developers.openai.com/codex/skills>
 - Last verified: 2026-07-02 (Codex CLI skills GA; feature present in the 2026-06-22
@@ -85,10 +83,12 @@ Antigravity CLI (`agy`) replaced Gemini CLI. Its contract is the `agy-customizat
 - `.agents/hooks.json`: hook wiring; agy runs each command from `.agents/`.
 - `.agents/hooks/raven-agy-hook.py`: the only agy-specific hook code. It turns agy's payload into Claude Code's, runs the shared hook, and returns `decision`/`reason` or `injectSteps`. It never returns `allow`, which would skip agy's prompt, and it fails open.
 - `.agents/hooks/raven-*.py`, `raven-run-hook.sh` and `.agents/scripts/raven-*.py`: symlinks into `common/.claude/`.
-- `.agents/agents/raven-*.md`: subagents with a pinned `tools:` list, since agy has no denylist field. Agents that use LSP or a code index set `inheritMcp: true`.
+- `.agents/agents/raven-*.md`: subagents with a pinned `tools:` list, since agy has no denylist field. Agents that use LSP or a code index set `inheritMcp: true`, which also exposes MCP write tools. So `raven-agy-hook.py subagent-mcp-guard` denies a subagent the MCP tools in Claude's `disallowedTools`: LSP `edit_file` and `rename_symbol`, GitNexus `rename`. agy names no subagent, but a subagent's `conversationId` differs from its `rootConversationId`.
 - `.agents/plugins/raven/`: a workspace plugin whose `mcp_config.json` is rendered at install time. agy reads `mcp_config.json` only globally or from a plugin, and namespaces the servers (`raven_semgrep`).
 
-Not ported: the command policy file (`raven-pre-bash-guard.py` covers the same commands), the Bash output truncator and RTK hint (agy's `PostToolUse` input carries no tool result), and every context-only warning, since agy's `PreToolUse` has no context channel: the test-scope nudge and the edit guard's `warn` tiers (lockfiles and other high-churn paths, `protected_paths_decision = "warn"`). Print mode loads the workspace layer without folder trust, so `raven doctor` has no trust check for agy.
+Not ported: the command policy file (`raven-pre-bash-guard.py` covers the same commands), the Bash output truncator and RTK hint (agy's `PostToolUse` input carries no tool result), and every context-only warning, since agy's `PreToolUse` has no context channel: the test-scope nudge and the edit guard's `warn` tiers (lockfiles and other high-churn paths, `protected_paths_decision = "warn"`).
+
+Interactive agy runs workspace hooks only in a folder whose exact path is in `trustedWorkspaces`, from the session after the one accepting trust; `raven doctor` warns otherwise (`doctor.antigravity.untrusted`). Print mode needs no trust.
 
 ## Adapter File Classification
 
@@ -150,7 +150,6 @@ path to a shim script resolves either, and Codex offers no project-directory var
 Commit `aa4ec79` replaced a `git rev-parse` wrapper with the inline expression for this
 reason. One copy per hook is irreducible without generating `hooks.json` at install time;
 the drift guard in `tests/test_agent_hooks.py` makes a missed copy fail loudly instead.
-Do not re-file this as duplication to clean up.
 
 On macOS and Linux Codex runs the command as `$SHELL -lc`, so the user's login shell
 parses it. The command therefore only asks that shell to start `/bin/sh` with two

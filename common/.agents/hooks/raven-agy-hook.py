@@ -14,7 +14,10 @@ Usage, from ``.agents/hooks.json``::
 
     sh hooks/raven-run-hook.sh .agents/hooks/raven-agy-hook.py <hook>
 
-``<hook>`` is project-relative, like the launcher's own argument.
+``<hook>`` is project-relative, like the launcher's own argument. The one
+exception is ``subagent-mcp-guard``, a check with no Claude counterpart to
+translate: it denies the MCP write tools to subagents, which agy has no field
+to withhold (Claude's reviewers list them in ``disallowedTools``).
 
 Fail-open, as agy itself is for workspace hooks: anything this cannot parse or
 map prints ``{}``, which agy reads as "no opinion". ``allow`` is never
@@ -40,6 +43,20 @@ TOOLS: dict[str, tuple[str, dict[str, str]]] = {
     ),
     "write_file": ("Write", {"Path": "file_path", "Content": "content"}),
 }
+
+#: ``(server, tool)`` for every MCP tool that changes files: the
+#: ``mcp__<server>__<tool>`` entries of the Claude reviewers' ``disallowedTools``.
+MCP_WRITE_TOOLS = frozenset(
+    {("lsp", "edit_file"), ("lsp", "rename_symbol"), ("gitnexus", "rename")}
+)
+#: agy names a workspace plugin's server ``<plugin>_<server>``; a user's own
+#: global server keeps its configured name.
+PLUGIN_SERVER_PREFIX = "raven_"
+SUBAGENT_MCP_GUARD = "subagent-mcp-guard"
+SUBAGENT_MCP_REASON = (
+    "Raven keeps subagents read-only: {server}.{tool} changes files. "
+    "Stop and hand the change back to the main agent, naming the files and edits it needs."
+)
 
 
 def _project_root() -> Path:
@@ -91,6 +108,32 @@ def to_claude(payload: dict) -> dict | None:
     if event == "PostToolUse":
         claude["tool_response"] = {}
     return claude
+
+
+def subagent_mcp_decision(payload: dict) -> dict:
+    """Deny an MCP write tool called from a subagent; anything else gets no opinion.
+
+    agy's payload does not name the subagent, but a subagent's
+    ``conversationId`` differs from its ``rootConversationId``, while a main
+    agent's two IDs are equal (verified live, agy 1.5.30).
+    """
+    conversation, root = payload.get("conversationId"), payload.get("rootConversationId")
+    if not (isinstance(conversation, str) and isinstance(root, str)):
+        return {}
+    if not conversation or not root or conversation == root:
+        return {}
+    call = payload.get("toolCall")
+    if payload.get("hookEventName") != "PreToolUse" or not isinstance(call, dict):
+        return {}
+    args = call.get("args")
+    if call.get("name") != "call_mcp_tool" or not isinstance(args, dict):
+        return {}
+    server, tool = args.get("ServerName"), args.get("ToolName")
+    if not (isinstance(server, str) and isinstance(tool, str)):
+        return {}
+    if (server.removeprefix(PLUGIN_SERVER_PREFIX), tool) not in MCP_WRITE_TOOLS:
+        return {}
+    return {"decision": "deny", "reason": SUBAGENT_MCP_REASON.format(server=server, tool=tool)}
 
 
 def run_hook(script: Path, payload: dict) -> tuple[int, str, str]:
@@ -148,9 +191,13 @@ def main(argv: list[str]) -> int:
     answer: dict = {}
     try:
         payload = json.load(sys.stdin)
-        script = _project_root() / argv[1]
-        claude = to_claude(payload) if isinstance(payload, dict) else None
-        if claude is not None and script.is_file():
+        if not isinstance(payload, dict):
+            payload = {}
+        if argv[1] == SUBAGENT_MCP_GUARD:
+            answer = subagent_mcp_decision(payload)
+        elif (claude := to_claude(payload)) is not None and (
+            script := _project_root() / argv[1]
+        ).is_file():
             code, stdout, stderr = run_hook(script, claude)
             answer = to_agy(claude["hook_event_name"], code, stdout, stderr)
     except Exception:  # noqa: BLE001 -- fail open: a broken hook must not stop agy's tool call
