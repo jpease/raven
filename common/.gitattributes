@@ -1,11 +1,10 @@
 # Raven: normalize line endings so shipped hooks/scripts with a `#!` shebang
-# never break from a Windows-checked-out CRLF. Only the two blanket
-# rules and the explicit per-path entries below are copied into a
+# never break from a Windows-checked-out CRLF. Only the explicit
+# per-path entries below are copied into a
 # destination's own .gitattributes -- see blocks.ensure_gitattributes_lines
 # and common/.claude/docs/raven-namespace.md for how this file is merged
 # (append-only, never a whole-file copy) rather than installed like most of
 # common/.
-* text=auto
 *.sh text eol=lf
 .raven/git-hooks/pre-commit text eol=lf
 .raven/git-hooks/pre-push text eol=lf
@@ -16,3 +15,6 @@
 .raven/git-hooks/lib/check-ai-attribution-content.py text eol=lf
 .raven/git-hooks/lib/check-gate-relaxation.py text eol=lf
 .raven/git-hooks/lib/check-precedent-links.py text eol=lf
+# Line-ending model: Raven pins `text eol=lf` only on the paths it ships. It
+# never sets a blanket `* text=auto`: the last matching line wins, so that
+# would override the destination's own `-text`/`binary` rules.

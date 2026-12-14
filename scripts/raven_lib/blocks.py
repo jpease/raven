@@ -741,6 +741,29 @@ def _existing_gitattributes_patterns(text: str) -> set[str]:
     return patterns
 
 
+_GITATTRIBUTES_BLOCK_HEADER = "# Raven: normalize shipped hook/script line endings (see README.md)"
+
+# Lines earlier Raven releases shipped but no longer does. Removed on upgrade,
+# only from inside Raven's own labeled block (header through the next blank or
+# comment line), never from lines the user wrote elsewhere (#383).
+_RETIRED_GITATTRIBUTES_LINES = frozenset({"* text=auto"})
+
+
+def _drop_retired_gitattributes_lines(text: str) -> str:
+    out: list[str] = []
+    in_block = False
+    for raw in text.splitlines(keepends=True):
+        line = raw.strip()
+        if line == _GITATTRIBUTES_BLOCK_HEADER:
+            in_block = True
+        elif not line or line.startswith("#"):
+            in_block = False
+        elif in_block and line in _RETIRED_GITATTRIBUTES_LINES:
+            continue
+        out.append(raw)
+    return "".join(out)
+
+
 def ensure_gitattributes_lines(destination: Path) -> None:
     """Idempotently append Raven's required ``.gitattributes`` lines under a labeled header.
 
@@ -762,6 +785,10 @@ def ensure_gitattributes_lines(destination: Path) -> None:
         return
     gitattributes = destination / GITATTRIBUTES_PATH
     existing = gitattributes.read_text(encoding="utf-8") if gitattributes.exists() else ""
+    cleaned = _drop_retired_gitattributes_lines(existing)
+    if cleaned != existing:
+        gitattributes.write_text(cleaned, encoding="utf-8")
+        existing = cleaned
     existing_patterns = _existing_gitattributes_patterns(existing)
     missing = [line for line in required if line not in existing_patterns]
     if not missing:
@@ -774,10 +801,7 @@ def ensure_gitattributes_lines(destination: Path) -> None:
     terminator = "" if not existing or existing.endswith("\n") else "\n"
     separator = "\n" if existing else ""
     body = "\n".join(missing)
-    block = (
-        f"{terminator}{separator}"
-        f"# Raven: normalize shipped hook/script line endings (see README.md)\n{body}\n"
-    )
+    block = f"{terminator}{separator}{_GITATTRIBUTES_BLOCK_HEADER}\n{body}\n"
     with gitattributes.open("a", encoding="utf-8") as f:
         f.write(block)
 

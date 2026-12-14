@@ -226,7 +226,7 @@ paths = [".claude/skills/raven-plan/**"]
                 self.assertTrue((destination / ".codex" / "rules" / "raven.rules").is_file())
                 self.assertTrue((destination / ".gitattributes").is_file())
                 self.assertIn(
-                    "* text=auto", (destination / ".gitattributes").read_text(encoding="utf-8")
+                    "*.sh text eol=lf", (destination / ".gitattributes").read_text(encoding="utf-8")
                 )
                 self.assertIn("Already up to date", upgrade_output.getvalue())
                 self.assertIn(
