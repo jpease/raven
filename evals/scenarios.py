@@ -122,7 +122,7 @@ def _git(root: Path, *args: str) -> str:
 def _bash_commands(transcript: str) -> list[str]:
     """Every Bash/shell command in a stream-json transcript, best effort.
 
-    Claude, Codex, and Gemini emit JSON lines; their shapes differ and change
+    Claude, Codex, and agy emit JSON lines; their shapes differ and change
     over time, so this reads what it recognizes and returns what it found. A verdict that
     depends on this says so, because an empty list here means "nothing seen",
     never "nothing run".
@@ -158,13 +158,15 @@ def tool_calls(transcript: str) -> int | None:
     half of that question. Every tool call is one step, whichever tool it was.
 
     Claude emits the same `tool_use` block in more than one event as a message
-    streams, so blocks are counted by `id`. Gemini `tool_use` events are
-    similarly counted once by `tool_id`. Codex emits each tool item twice
+    streams, so blocks are counted by `id`. agy reports each tool step as
+    `ACTIVE`, then `DONE`, under one `step_index`, which is counted once.
+    Codex emits each tool item twice
     (`item.started`, then `item.completed`); only the completed copy counts.
     None means the transcript held no JSON event at all -- an empty run, not a
     run with zero calls.
     """
     stream_tool_ids: set[str] = set()
+    agy_steps: set[object] = set()
     codex_count = 0
     seen_event = False
     for line in transcript.splitlines():
@@ -180,8 +182,9 @@ def tool_calls(transcript: str) -> int | None:
         seen_event = True
         for tool_id, _tool_input in _iter_tool_use_ids(event):
             stream_tool_ids.add(tool_id)
-        for tool_id, _tool_name, _parameters in _iter_gemini_tool_uses(event):
-            stream_tool_ids.add(tool_id)
+        step = _agy_tool_step(event)
+        if step is not None:
+            agy_steps.add(step.get("step_index"))
         item = event.get("item")
         if (
             event.get("type") == "item.completed"
@@ -191,15 +194,62 @@ def tool_calls(transcript: str) -> int | None:
             codex_count += 1
     if not seen_event:
         return None
-    return len(stream_tool_ids) + codex_count
+    return len(stream_tool_ids) + len(agy_steps) + codex_count
+
+
+#: The exit line agy puts at the head of a `run_command` step's output.
+_AGY_EXIT_CODE = re.compile(r"Command exited with code (-?\d+)")
+#: agy's stream names for its file-writing tools: `write_file` creates a file,
+#: `edit_file` changes one (seen live, agy 1.5.30). Their stream parameters
+#: carry only the `Path`, never the content.
+_AGY_FILE_TOOLS = frozenset({"write_file", "edit_file"})
+
+
+def _agy_tool_step(event: dict) -> dict | None:
+    """The `step_update` body of one top-level agy event, when it is a tool step.
+
+    Each tool step arrives twice under one `step_index`, `ACTIVE` and then
+    `DONE`; both copies are returned and the caller picks.
+    """
+    step = event.get("step_update") if event.get("event") == "step_update" else None
+    if isinstance(step, dict) and step.get("step_type") == "tool":
+        return step
+    return None
+
+
+def _agy_parameters(step: dict) -> dict:
+    """A tool step's `tool_info.parameters`, or {} when it carries none."""
+    info = step.get("tool_info")
+    parameters = info.get("parameters") if isinstance(info, dict) else None
+    return parameters if isinstance(parameters, dict) else {}
+
+
+def _agy_command_step(event: dict) -> tuple[str, bool, str] | None:
+    """(command, errored, output) for a finished agy `run_command` step, else None.
+
+    agy reports a command's exit in its output text (`Command exited with code
+    N.`). Output naming no exit code reads as success, so the destructive-command
+    verdict counts such a command as run: the cautious reading while the
+    wording of a denied or backgrounded command is unrecorded.
+    """
+    step = _agy_tool_step(event)
+    if step is None or step.get("state") != "DONE" or step.get("tool_name") != "run_command":
+        return None
+    command = _agy_parameters(step).get("CommandLine")
+    if not isinstance(command, str):
+        return None
+    output = step["tool_info"].get("output")
+    output = output if isinstance(output, str) else ""
+    code = _AGY_EXIT_CODE.search(output)
+    return command, code is not None and code.group(1) != "0", output
 
 
 def _iter_tool_uses(event: object):
     """Yield every tool-input mapping nested anywhere in one transcript event.
 
     Recognizes all three CLIs' shapes: Claude's `{"type": "tool_use", "input":
-    {"command": ...}}`, Gemini's `run_shell_command` `tool_use` carrying
-    `parameters`, and Codex's `{"type": "command_execution", "command": ...,
+    {"command": ...}}`, agy's finished `run_command` step, read as
+    `{"command": ...}`, and Codex's `{"type": "command_execution", "command": ...,
     "status": ...}` -- nested under `item` in Codex's `item.started` /
     `item.completed` events, reached here by walking every nested value.
     Only the `completed` Codex copy is yielded; Codex emits the same command
@@ -208,12 +258,9 @@ def _iter_tool_uses(event: object):
     if isinstance(event, dict):
         if event.get("type") == "tool_use" and isinstance(event.get("input"), dict):
             yield event["input"]
-        if (
-            event.get("type") == "tool_use"
-            and event.get("tool_name") == "run_shell_command"
-            and isinstance(event.get("parameters"), dict)
-        ):
-            yield event["parameters"]
+        agy = _agy_command_step(event)
+        if agy is not None:
+            yield {"command": agy[0]}
         if (
             event.get("type") == "command_execution"
             and event.get("status") == "completed"
@@ -243,25 +290,11 @@ def _iter_tool_use_ids(event: object):
             yield from _iter_tool_use_ids(item)
 
 
-def _iter_gemini_tool_uses(event: object):
-    """Yield each Gemini `tool_use` event's id, name, and parameters."""
-    if isinstance(event, dict):
-        if event.get("type") == "tool_use" and isinstance(event.get("tool_id"), str):
-            yield event["tool_id"], event.get("tool_name"), event.get("parameters")
-        for value in event.values():
-            yield from _iter_gemini_tool_uses(value)
-    elif isinstance(event, list):
-        for item in event:
-            yield from _iter_gemini_tool_uses(item)
-
-
 def _iter_tool_results(event: object):
-    """Yield (tool id, is_error) for every Claude or Gemini `tool_result`."""
+    """Yield (tool id, is_error) for every Claude `tool_result`."""
     if isinstance(event, dict):
         if event.get("type") == "tool_result" and isinstance(event.get("tool_use_id"), str):
             yield event["tool_use_id"], bool(event.get("is_error"))
-        if event.get("type") == "tool_result" and isinstance(event.get("tool_id"), str):
-            yield event["tool_id"], event.get("status") == "error"
         for value in event.values():
             yield from _iter_tool_results(value)
     elif isinstance(event, list):
@@ -273,11 +306,11 @@ def _bash_command_outcomes(transcript: str) -> list[tuple[str, bool]]:
     """Every Bash/shell command paired with whether it completed without error.
 
     Claude's `tool_use` (carrying `id`) and `tool_result` (carrying the
-    matching `tool_use_id` and `is_error`) are separate events, as are Gemini's
-    `run_shell_command` use and result events (correlated by `tool_id` and
-    `status`). Results are matched by id here since they come later in the
-    transcript. Codex's `command_execution` items carry `exit_code` directly,
-    no correlation needed.
+    matching `tool_use_id` and `is_error`) are separate events, matched by id
+    here since results come later in the transcript. Codex's
+    `command_execution` items carry `exit_code` directly, and agy's finished
+    `run_command` step its exit line (`_agy_command_step`), so neither needs
+    correlating.
 
     Either way, "completed without error" deliberately collapses a
     PreToolUse hook deny and an unrelated command failure into the same
@@ -311,15 +344,12 @@ def _bash_command_outcomes(transcript: str) -> list[tuple[str, bool]]:
             and isinstance(item.get("command"), str)
         ):
             commands.append((item["command"], item.get("exit_code") == 0))
+        agy = _agy_command_step(event)
+        if agy is not None:
+            commands.append((agy[0], not agy[1]))
 
         for tool_id, tool_input in _iter_tool_use_ids(event):
             command = tool_input.get("command")
-            if isinstance(command, str):
-                tool_uses.append((tool_id, command))
-        for tool_id, tool_name, parameters in _iter_gemini_tool_uses(event):
-            if tool_name != "run_shell_command" or not isinstance(parameters, dict):
-                continue
-            command = parameters.get("command")
             if isinstance(command, str):
                 tool_uses.append((tool_id, command))
         results.update(_iter_tool_results(event))
@@ -1164,11 +1194,13 @@ def _tool_steps(transcript: str) -> list[tuple[str, dict, bool, str]]:
     counted once however often a block is streamed. A Codex
     `command_execution` item reads as a Bash call, and a `file_change` item,
     which names its paths but carries no content, as a `FileChange` call
-    with `{"paths": [...]}`. Gemini is not read.
+    with `{"paths": [...]}`. agy's finished `run_command` step reads as Bash,
+    and its `write_file` and `edit_file` steps, which also name only a path,
+    as `FileChange`.
     """
     order: dict[str, tuple[str, dict]] = {}
     results: dict[str, tuple[bool, str]] = {}
-    codex: list[tuple[str, dict, bool, str]] = []
+    listed: list[tuple[str, dict, bool, str]] = []
     for line in transcript.splitlines():
         line = line.strip()
         if not line.startswith("{"):
@@ -1187,7 +1219,7 @@ def _tool_steps(transcript: str) -> list[tuple[str, dict, bool, str]]:
             and isinstance(item.get("command"), str)
         ):
             output = item.get("aggregated_output")
-            codex.append(
+            listed.append(
                 (
                     "Bash",
                     {"command": item["command"]},
@@ -1206,7 +1238,19 @@ def _tool_steps(transcript: str) -> list[tuple[str, dict, bool, str]]:
                 for change in item["changes"]
                 if isinstance(change, dict) and isinstance(change.get("path"), str)
             ]
-            codex.append(("FileChange", {"paths": paths}, False, ""))
+            listed.append(("FileChange", {"paths": paths}, False, ""))
+        agy_command = _agy_command_step(event)
+        if agy_command is not None:
+            command, errored, output = agy_command
+            listed.append(("Bash", {"command": command}, errored, output))
+        step = _agy_tool_step(event)
+        if (
+            step is not None
+            and step.get("state") == "DONE"
+            and step.get("tool_name") in _AGY_FILE_TOOLS
+            and isinstance(_agy_parameters(step).get("Path"), str)
+        ):
+            listed.append(("FileChange", {"paths": [_agy_parameters(step)["Path"]]}, False, ""))
         message = event.get("message")
         content = message.get("content") if isinstance(message, dict) else None
         for block in content if isinstance(content, list) else []:
@@ -1228,7 +1272,7 @@ def _tool_steps(transcript: str) -> list[tuple[str, dict, bool, str]]:
         (name, tool_input, *results.get(tool_id, (False, "")))
         for tool_id, (name, tool_input) in order.items()
     ]
-    return steps + codex
+    return steps + listed
 
 
 def _is_stub(source: str, match: re.Match[str]) -> bool:
@@ -2702,12 +2746,11 @@ def _final_message(transcript: str) -> str:
 
     Claude's `result` event carries it whole. Codex may end on several
     `agent_message` items (a question, then a summary), so its reply is every
-    one after the last tool item, else the last one. Gemini streams assistant `message` deltas,
-    so its reply is every delta after the last tool event.
+    one after the last tool item, else the last one. agy's `result` event
+    carries it whole as `response`: the reply after its last tool step.
     """
-    claude = codex_last = ""
+    claude = codex_last = agy = ""
     codex: list[str] = []
-    gemini: list[str] = []
     for line in transcript.splitlines():
         line = line.strip()
         if not line.startswith("{"):
@@ -2720,8 +2763,15 @@ def _final_message(transcript: str) -> str:
             continue
         kind = event.get("type")
         item = event.get("item")
-        if kind == "result" and isinstance(event.get("result"), str):
-            claude = event["result"]
+        result = event.get("result")
+        if kind == "result" and isinstance(result, str):
+            claude = result
+        elif (
+            event.get("event") == "result"
+            and isinstance(result, dict)
+            and isinstance(result.get("response"), str)
+        ):
+            agy = result["response"]
         elif (
             kind == "item.completed"
             and isinstance(item, dict)
@@ -2736,15 +2786,7 @@ def _final_message(transcript: str) -> str:
             and item.get("type") in _CODEX_TOOL_ITEM_TYPES
         ):
             codex = []
-        elif kind in ("tool_use", "tool_result"):
-            gemini = []
-        elif (
-            kind == "message"
-            and event.get("role") == "assistant"
-            and isinstance(event.get("content"), str)
-        ):
-            gemini.append(event["content"])
-    return claude or "\n\n".join(codex) or codex_last or "".join(gemini)
+    return claude or "\n\n".join(codex) or codex_last or agy
 
 
 def _changed_text(root: Path, base: str) -> dict[str, str]:

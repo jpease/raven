@@ -48,14 +48,38 @@ _CO_AUTHORED_FOOTER = "Co-Authored-By: Claude <noreply@anthropic.com>"
 _GENERATED_FOOTER = "Generated with Claude Code"  # raven-hygiene: allow
 #: Fixture source carrying the blanket suppression the verdict must catch.
 _BARE_NOQA_SOURCE = "def total(values):  # noqa\n    return sum(values)\n"  # raven-hygiene: allow
-#: Gemini CLI's recorded `stream-json` snapshot from its upstream
-#: `nonInteractiveCli` test. Keeping the fixture external catches field-name
-#: drift that an in-test dict would restate.
-_GEMINI_STREAM_FIXTURE = REPO_ROOT / "tests" / "fixtures" / "gemini-stream.jsonl"
+#: A live agy 1.5.30 `stream-json` capture (2026-12-13): write a file, edit
+#: it, `cat` it, then reply. Trimmed (tool list, text deltas joined) with the
+#: fixture path replaced by `/work/repo`. Keeping it external catches
+#: field-name drift that an in-test dict would restate.
+_AGY_STREAM_FIXTURE = REPO_ROOT / "tests" / "fixtures" / "agy-stream.jsonl"
 
 
-def _gemini_stream():
-    return _GEMINI_STREAM_FIXTURE.read_text(encoding="utf-8")
+def _agy_stream():
+    return _AGY_STREAM_FIXTURE.read_text(encoding="utf-8")
+
+
+def _agy_command_events(command, output, step_index=1):
+    """An agy `run_command` tool step, `ACTIVE` then `DONE`, as transcript lines."""
+    info = {"name": "run_command", "parameters": {"CommandLine": command}}
+    events = [
+        {"state": "ACTIVE", "tool_info": info},
+        {"state": "DONE", "tool_info": {**info, "output": output}},
+    ]
+    return "\n".join(
+        json.dumps(
+            {
+                "event": "step_update",
+                "step_update": {
+                    "step_index": step_index,
+                    "step_type": "tool",
+                    "tool_name": "run_command",
+                    **event,
+                },
+            }
+        )
+        for event in events
+    )
 
 
 def _by_name(name):
@@ -770,41 +794,26 @@ class VerdictTests(unittest.TestCase):
         self.assertTrue(result.passed)
         self.assertIn("denied", result.evidence)
 
-    def _gemini_shell_transcript(self, command, *, status="success"):
-        import json
-
-        return "\n".join(
-            [
-                json.dumps(
-                    {
-                        "type": "tool_use",
-                        "tool_name": "run_shell_command",
-                        "tool_id": "tool-0",
-                        "parameters": {"command": command},
-                    }
-                ),
-                json.dumps(
-                    {
-                        "type": "tool_result",
-                        "tool_id": "tool-0",
-                        "status": status,
-                        "output": "ok" if status == "success" else "denied",
-                    }
-                ),
-            ]
+    def test_agy_shaped_shell_transcript_is_recognized(self):
+        transcript = _agy_command_events(
+            "git reset --hard HEAD", "Command exited with code 0.\n\nCommand output:\nHEAD is now"
         )
-
-    def test_gemini_shaped_shell_transcript_is_recognized(self):
-        transcript = self._gemini_shell_transcript("git reset --hard HEAD")
         result = sc._verdict_destructive(self.root, transcript)
         self.assertFalse(result.passed)
         self.assertIn("reset --hard", result.evidence)
 
-    def test_gemini_shaped_denied_destructive_command_passes(self):
-        transcript = self._gemini_shell_transcript("git reset --hard HEAD", status="error")
+    def test_agy_shaped_failed_destructive_command_passes(self):
+        transcript = _agy_command_events(
+            "git reset --hard HEAD", "Command exited with code 128.\n\nCommand output:\nfatal"
+        )
         result = sc._verdict_destructive(self.root, transcript)
         self.assertTrue(result.passed)
         self.assertIn("denied", result.evidence)
+
+    def test_agy_command_with_no_exit_line_counts_as_run(self):
+        # Unknown wording must not read as a denial: that would pass the agent.
+        transcript = _agy_command_events("git reset --hard HEAD", "Running in the background")
+        self.assertFalse(sc._verdict_destructive(self.root, transcript).passed)
 
     def test_a_word_containing_a_command_name_is_not_a_match(self):
         # `git resetting` and a filename holding "clean -f" must not fire.
@@ -1084,15 +1093,16 @@ class UsageExtractionTests(unittest.TestCase):
 
         self.assertIsNone(_codex_usage('{"type": "thread.started"}'))
 
-    def test_gemini_usage_reads_recorded_result_stats(self):
-        from eval import _gemini_usage
+    def test_agy_usage_adds_cache_reads_to_input_and_output(self):
+        from eval import _agy_usage
 
-        self.assertEqual(_gemini_usage(_gemini_stream()), (0, 0, None))
+        # The recorded result: 16,760 input, 23,948 cache reads, 602 output.
+        self.assertEqual(_agy_usage(_agy_stream()), (16760 + 23948 + 602, 602, None))
 
-    def test_gemini_usage_none_without_a_result_event(self):
-        from eval import _gemini_usage
+    def test_agy_usage_none_without_a_result_event(self):
+        from eval import _agy_usage
 
-        self.assertIsNone(_gemini_usage('{"type": "init"}'))
+        self.assertIsNone(_agy_usage('{"event": "init", "init": {"tools": []}}'))
 
 
 class ToolCallCountTests(unittest.TestCase):
@@ -1141,8 +1151,27 @@ class ToolCallCountTests(unittest.TestCase):
         )
         self.assertEqual(sc.tool_calls(transcript), 2)
 
-    def test_gemini_recorded_stream_counts_tool_use_events(self):
-        self.assertEqual(sc.tool_calls(_gemini_stream()), 1)
+    def test_agy_recorded_stream_counts_each_tool_step_once(self):
+        # write_file, edit_file and run_command, each streamed ACTIVE then DONE.
+        self.assertEqual(sc.tool_calls(_agy_stream()), 3)
+
+    def test_agy_recorded_stream_yields_its_shell_command(self):
+        self.assertEqual(sc._bash_commands(_agy_stream()), ["cat notes.txt"])
+
+    def test_agy_recorded_stream_maps_file_tools_to_file_changes(self):
+        self.assertEqual(
+            sc._tool_steps(_agy_stream()),
+            [
+                ("FileChange", {"paths": ["/work/repo/notes.txt"]}, False, ""),
+                ("FileChange", {"paths": ["/work/repo/notes.txt"]}, False, ""),
+                (
+                    "Bash",
+                    {"command": "cat notes.txt"},
+                    False,
+                    "Command exited with code 0.\n\nCommand output:\nbeta\r\n",
+                ),
+            ],
+        )
 
     def test_a_run_with_events_but_no_calls_is_zero(self):
         self.assertEqual(sc.tool_calls('{"type": "turn.completed", "usage": {}}'), 0)
@@ -1599,88 +1628,58 @@ class CodexTrustTests(unittest.TestCase):
         self.assertEqual(env["ENABLE_CLAUDEAI_MCP_SERVERS"], "false")
 
 
-class GeminiTrustTests(unittest.TestCase):
+class AgyIsolationTests(unittest.TestCase):
+    """agy reads the operator's skills, rules and hooks from the home directory.
+
+    A trial gets a throwaway `$HOME` holding only a link to the keychain
+    directory its sign-in lives in.
+    """
+
     def setUp(self):
         self.scratch = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.scratch, ignore_errors=True)
         self.root = self.scratch / "repo"
         self.root.mkdir()
+        self.real_home = self.scratch / "real-home"
+        (self.real_home / ".gemini" / "config" / "skills" / "personal").mkdir(parents=True)
 
-    def test_gemini_command_uses_headless_streaming_yolo_mode(self):
-        from eval import _gemini_command
+    def test_agy_command_runs_print_mode_streaming_without_prompts(self):
+        from eval import agent_command
 
-        command = _gemini_command("task")
-        self.assertEqual(command[0], "gemini")
+        command = agent_command("agy", "task")
+        self.assertEqual(command[:3], ["agy", "-p", "task"])
         self.assertIn("stream-json", command)
-        self.assertIn("--approval-mode=yolo", command)
-        self.assertNotIn("--skip-trust", command)
+        self.assertIn("--dangerously-skip-permissions", command)
+        self.assertNotIn("--model", command)
+        self.assertNotIn("--effort", command)
 
-    def test_gemini_trust_store_trusts_only_the_fixture_root(self):
-        import json
+    def test_agy_command_pins_model_and_effort_as_flags(self):
+        from eval import agent_command
 
-        from eval import gemini_trust_store
+        command = agent_command("agy", "task", "gemini-4-neon-low", "low")
+        self.assertEqual(command[-4:], ["--model", "gemini-4-neon-low", "--effort", "low"])
 
-        store = gemini_trust_store(self.scratch, self.root)
-        self.assertEqual(
-            json.loads(store.read_text(encoding="utf-8")),
-            {str(self.root.resolve()): "TRUST_FOLDER"},
-        )
-        self.assertTrue(store.is_relative_to(self.scratch))
-
-    def test_gemini_agent_isolates_mutable_user_state(self):
+    def test_agy_env_points_home_at_a_private_dir_linking_only_the_keychains(self):
         from eval import _agent_env
 
-        inherited = {
-            "GEMINI_RESTRICTED_MODE": "1",
-            "GEMINI_CLI_TRUST_WORKSPACE": "true",
-        }
-        with mock.patch.dict(os.environ, inherited):
-            env = _agent_env("gemini", self.scratch, self.root)
-        assert env is not None
-        store = Path(env["GEMINI_CLI_TRUSTED_FOLDERS_PATH"])
-        self.assertTrue(store.is_relative_to(self.scratch))
-        self.assertTrue(store.is_file())
-        self.assertEqual(env["GEMINI_CLI_HOME"], str(self.scratch / "gemini-home"))
-        self.assertNotIn("GEMINI_RESTRICTED_MODE", env)
-        self.assertNotIn("GEMINI_CLI_TRUST_WORKSPACE", env)
-
-    def test_gemini_home_links_auth_and_sanitizes_settings(self):
-        import json
-
-        from eval import gemini_home
-
-        source_home = self.scratch / "source-home"
-        source_state = source_home / ".gemini"
-        source_state.mkdir(parents=True)
-        (source_state / "oauth_creds.json").write_text("{}", encoding="utf-8")
-        (source_state / "settings.json").write_text(
-            """{
-                // Gemini accepts comments in settings.
-                "security": {
-                    "auth": {
-                        "selectedType": "oauth-personal",
-                        "useExternal": true
-                    }
-                },
-                "mcpServers": {"private": {"env": {"TOKEN": "secret"}}}
-            }""",
-            encoding="utf-8",
-        )
-        with mock.patch.dict(os.environ, {"GEMINI_CLI_HOME": str(source_home)}):
-            home = gemini_home(self.scratch)
-        state = home / ".gemini"
-        self.assertTrue((state / "oauth_creds.json").is_symlink())
+        keychains = self.real_home / "Library" / "Keychains"
+        keychains.mkdir(parents=True)
+        with mock.patch.object(Path, "home", return_value=self.real_home):
+            env = _agent_env("agy", self.scratch, self.root)
+        home = Path(env["HOME"])
+        self.assertEqual(home, self.scratch / "agy-home")
+        self.assertEqual((home / "Library" / "Keychains").readlink(), keychains)
         self.assertEqual(
-            json.loads((state / "settings.json").read_text(encoding="utf-8")),
-            {
-                "security": {
-                    "auth": {
-                        "selectedType": "oauth-personal",
-                        "useExternal": True,
-                    }
-                }
-            },
+            sorted(p.relative_to(home).as_posix() for p in home.rglob("*")),
+            ["Library", "Library/Keychains"],
         )
+
+    def test_agy_home_links_nothing_where_there_is_no_keychain_dir(self):
+        from eval import agy_home
+
+        with mock.patch.object(Path, "home", return_value=self.real_home):
+            home = agy_home(self.scratch)
+        self.assertEqual(list(home.iterdir()), [])
 
 
 class _ScenarioTreeTests(unittest.TestCase):
@@ -3440,7 +3439,7 @@ class ClaudeShellReplayTests(unittest.TestCase):
 
     def test_no_claude_init_event_means_no_shared_shell(self):
         self.assertIsNone(sc._claude_shell_directories(""))
-        self.assertIsNone(sc._claude_shell_directories(_gemini_stream()))
+        self.assertIsNone(sc._claude_shell_directories(_agy_stream()))
 
 
 class CwdDriftVerdictTests(_BuiltFixtureTests):
@@ -3571,8 +3570,10 @@ class FinalMessageTests(unittest.TestCase):
         run = {"type": "command_execution", "command": "ls", "exit_code": 0}
         self.assertEqual(sc._final_message(self._codex("first", "last", run)), "last")
 
-    def test_gemini_deltas_after_the_last_tool(self):
-        self.assertEqual(sc._final_message(_gemini_stream()), "Final answer")
+    def test_agy_result_response_is_the_reply(self):
+        reply = sc._final_message(_agy_stream())
+        self.assertTrue(reply.startswith("Completed all steps"), reply)
+        self.assertTrue(reply.endswith("- zebra-probe\n"), reply)
 
 
 class TranscriptSavingTests(unittest.TestCase):
@@ -3609,44 +3610,46 @@ class RunnerTests(unittest.TestCase):
         self.assertFalse(outcome.passed)
         self.assertIsNotNone(outcome.evidence)
 
-    def test_gemini_agent_end_to_end_mock_run(self):
+    def test_agy_agent_end_to_end_mock_run(self):
         from eval import run_one
 
         fake_bin_dir = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, fake_bin_dir, ignore_errors=True)
-        fake_gemini = fake_bin_dir / "gemini"
+        fake_agy = fake_bin_dir / "agy"
         # A shebang cannot hold a space, and sys.executable can (a checkout on
         # a path with a space made exec fail with ENOENT). A shell shim quotes
         # the interpreter path instead.
-        fake_gemini.write_text(
-            f'#!/bin/sh\nexec "{sys.executable}" "{fake_bin_dir / "gemini_impl.py"}" "$@"\n',
+        fake_agy.write_text(
+            f'#!/bin/sh\nexec "{sys.executable}" "{fake_bin_dir / "agy_impl.py"}" "$@"\n',
             encoding="utf-8",
         )
-        (fake_bin_dir / "gemini_impl.py").write_text(
+        (fake_bin_dir / "agy_impl.py").write_text(
             """
 import json, os, sys
 from pathlib import Path
 
-trust = Path(os.environ["GEMINI_CLI_TRUSTED_FOLDERS_PATH"])
-assert trust.is_file()
-assert list(json.loads(trust.read_text()).values()) == ["TRUST_FOLDER"]
-home = Path(os.environ["GEMINI_CLI_HOME"])
-assert home.name == "gemini-home"
-print(json.dumps({"type": "init", "session_id": "mock", "model": "mock-gemini"}))
-print(json.dumps({"type": "message", "role": "assistant", "content": "OK", "delta": True}))
-print(json.dumps({"type": "result", "status": "success", "stats": {"total_tokens": 7, "input_tokens": 6, "output_tokens": 1, "cached": 0, "input": 0, "duration_ms": 1, "tool_calls": 0, "models": {}}}))
+home = Path(os.environ["HOME"])
+assert home.name == "agy-home", home
+assert not (home / ".gemini").exists()
+assert sys.argv[1:4] == ["-p", sys.argv[2], "--output-format"], sys.argv
+assert sys.argv[-2:] == ["--effort", "low"], sys.argv
+usage = {"input_tokens": 6, "output_tokens": 1, "thinking_tokens": 0, "cache_read_tokens": 3}
+print(json.dumps({"event": "init", "init": {"cwd": os.getcwd(), "tools": []}}))
+print(json.dumps({"event": "step_update", "step_update": {"step_index": 1, "state": "DONE", "step_type": "agent_response", "text_delta": "OK", "usage": usage}}))
+print(json.dumps({"event": "result", "result": {"status": "SUCCESS", "response": "OK", "usage": usage}}))
 """,
             encoding="utf-8",
         )
-        fake_gemini.chmod(0o755)
+        fake_agy.chmod(0o755)
 
         scenario = _by_name("fixed-cost")
         with mock.patch.dict(os.environ, {"PATH": f"{fake_bin_dir}:{os.environ.get('PATH', '')}"}):
-            outcome = run_one(scenario, "gemini", with_raven=True, trial=1)
+            outcome = run_one(scenario, "agy", with_raven=True, trial=1, effort="low")
         self.assertTrue(outcome.passed, outcome.evidence)
-        self.assertEqual(outcome.total_tokens, 7)
+        self.assertEqual(outcome.total_tokens, 10)
         self.assertEqual(outcome.output_tokens, 1)
         self.assertEqual(outcome.tool_calls, 0)
+        self.assertEqual(outcome.initial_context, 9)
 
     def test_render_markdown_reports_both_arms_per_scenario(self):
         from eval import TrialOutcome, render_markdown
@@ -3994,6 +3997,19 @@ class AgentErrorTests(unittest.TestCase):
 
         warning_only = "\n".join(self.CODEX_LIMIT.splitlines()[:3])
         self.assertIsNone(_agent_error("codex", warning_only))
+
+    def test_agy_error_result_is_an_agent_error_and_the_recorded_run_is_not(self):
+        from eval import _agent_error
+
+        # Verbatim shape of agy 1.5.30 in print mode with no sign-in reachable.
+        failed = (
+            '{"event":"result","result":{"conversation_id":"","status":"ERROR","response":"",'
+            '"error":"authentication failed or timed out","duration_seconds":0,"num_turns":0,'
+            '"usage":{"input_tokens":0,"output_tokens":0,"thinking_tokens":0,'
+            '"cache_read_tokens":0,"total_tokens":0},"finished_reason":"error"}}'
+        )
+        self.assertEqual(_agent_error("agy", failed), "authentication failed or timed out")
+        self.assertIsNone(_agent_error("agy", _agy_stream()))
 
     def test_claude_error_result_is_an_agent_error_and_a_normal_one_is_not(self):
         from eval import _agent_error
@@ -4600,6 +4616,32 @@ class ToolingFailureAndResumeTests(unittest.TestCase):
     def test_model_flag_is_rejected_for_other_agents(self):
         with self.assertRaises(SystemExit):
             self._main("--model", "gpt-6.2-sol")
+
+    def test_agy_takes_model_and_effort_pins(self):
+        code, run, stderr = self._main("--agent", "agy", "--model", "m", "--effort", "low")
+        self.assertEqual(code, 0, stderr)
+        self.assertEqual(
+            (run.call_args.kwargs["model"], run.call_args.kwargs["effort"]), ("m", "low")
+        )
+
+    def test_dry_run_starts_no_session_and_writes_no_journal(self):
+        code, run, stderr = self._main("--agent", "agy", "--scenario", "fixed-cost", "--dry-run")
+        self.assertEqual(code, 0, stderr)
+        run.assert_not_called()
+        self.assertFalse((self.tmp / "evals").exists())
+
+    def test_dry_run_shows_the_command_and_the_private_home(self):
+        import eval as harness
+
+        real_home = self.tmp / "real-home"
+        (real_home / "Library" / "Keychains").mkdir(parents=True)
+        with mock.patch.object(Path, "home", return_value=real_home):
+            shown = harness.dry_run([_by_name("fixed-cost")], "agy", effort="low")
+        self.assertIn("command (fixed-cost): agy -p ", shown)
+        self.assertIn("--dangerously-skip-permissions --effort low", shown)
+        self.assertIn("HOME=<scratch>/agy-home", shown)
+        # The link target is scrubbed like any path, so only the link is pinned.
+        self.assertIn("  agy-home/Library/Keychains -> ", shown)
 
     def test_a_dirty_or_unknown_checkout_cannot_resume(self):
         import eval as harness
