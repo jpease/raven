@@ -1,6 +1,5 @@
 
 # Raven: normalize shipped hook/script line endings (see README.md)
-* text=auto
 *.sh text eol=lf
 .raven/git-hooks/pre-commit text eol=lf
 .raven/git-hooks/pre-push text eol=lf

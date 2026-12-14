@@ -24,6 +24,8 @@ from __future__ import annotations
 import contextlib
 import fnmatch
 import io
+import os
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -176,8 +178,53 @@ class GitattributesInstallTests(RavenTestCase):
         lines = text.splitlines()
         self.assertIn("*.png binary", lines)
         self.assertIn("*.bin -diff", lines)
-        self.assertIn("* text=auto", lines)
         self.assertIn(".raven/git-hooks/pre-commit text eol=lf", lines)
+
+    def _check_attr(self, attr: str, path: str) -> str:
+        out = subprocess.run(
+            ["git", "check-attr", attr, "--", path],
+            cwd=self.destination,
+            env={**os.environ, "GIT_CONFIG_GLOBAL": os.devnull},
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout
+        return out.rsplit(": ", 1)[1].strip()
+
+    def test_destination_opt_outs_win_after_install_and_upgrade(self):
+        # #383: Raven must never ship a blanket `* text=auto`; the last
+        # matching line wins, so it would override these opt-outs. Line-ending
+        # model: Raven only pins `text eol=lf` on its own shipped paths.
+        subprocess.run(["git", "init", "-q"], cwd=self.destination, check=True)
+        (self.destination / ".gitattributes").write_text(
+            "fixtures/** -text\n*.png binary\n", encoding="utf-8"
+        )
+        for _ in range(2):  # install, then upgrade
+            rc, output = self._install()
+            self.assertEqual(rc, 0, output)
+            self.assertEqual(self._check_attr("text", "fixtures/x"), "unset")
+            self.assertEqual(self._check_attr("text", "a.png"), "unset")
+            self.assertEqual(self._check_attr("eol", ".raven/git-hooks/pre-commit"), "lf")
+            self.assertEqual(self._check_attr("eol", "scripts/x.sh"), "lf")
+
+    def test_upgrade_removes_legacy_text_auto_from_raven_block_only(self):
+        subprocess.run(["git", "init", "-q"], cwd=self.destination, check=True)
+        (self.destination / ".gitattributes").write_text(
+            "*.png binary\n"
+            "\n"
+            "# Raven: normalize shipped hook/script line endings (see README.md)\n"
+            "* text=auto\n"
+            "*.sh text eol=lf\n"
+            "\n"
+            "* text=auto\n",
+            encoding="utf-8",
+        )
+        rc, output = self._install()
+        self.assertEqual(rc, 0, output)
+        lines = (self.destination / ".gitattributes").read_text(encoding="utf-8").splitlines()
+        # Only the user's own line outside Raven's block survives.
+        self.assertEqual(lines.count("* text=auto"), 1)
+        self.assertGreater(lines.index("* text=auto"), lines.index("*.sh text eol=lf"))
 
     def test_repeated_install_is_idempotent(self):
         self._install()
