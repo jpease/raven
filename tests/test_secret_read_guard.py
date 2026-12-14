@@ -51,9 +51,27 @@ class MatchTests(RavenTestCase):
         # secret-bearing variants would leave an unlisted one exposed.
         self.assertEqual(_module().matches(".env.example"), ".env.*")
 
+    def test_case_and_windows_name_aliases_are_covered(self):
+        # macOS and Windows filesystems are case-insensitive, and Windows
+        # drops trailing dots and spaces, so these all open the secret (#390).
+        module = _module()
+        cases = {
+            ".ENV": ".env",
+            ".Env.local": ".env.*",
+            "SERVER.PEM": "*.pem",
+            "CREDENTIALS": "credentials",
+            ".env ": ".env",
+            ".env.": ".env",
+            "Secrets/x.yml": "secrets/**",
+            "app/CREDENTIAL /x.json": "credential/**",
+        }
+        for path, rule in cases.items():
+            with self.subTest(path=path):
+                self.assertEqual(module.matches(path), rule)
+
     def test_ordinary_paths_pass(self):
         module = _module()
-        for path in ("README.md", "src/app.py", "certs/README.md", "environment.py"):
+        for path in ("README.md", "src/app.py", "certs/README.md", "environment.py", "keyboard.ts"):
             with self.subTest(path=path):
                 self.assertIsNone(module.matches(path))
 

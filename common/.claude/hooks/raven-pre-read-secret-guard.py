@@ -37,6 +37,7 @@ import sys
 from importlib.machinery import SourceFileLoader
 from pathlib import Path
 
+# Lowercase only: `matches()` casefolds the path before comparing.
 # Ported one-for-one from the `Read()` deny entries this replaces. Matched
 # against the path's basename, and separately against each directory segment
 # for the container names, which is what `secret/**` expressed before.
@@ -72,16 +73,26 @@ def _load_payload() -> dict | None:
     return payload if isinstance(payload, dict) else None
 
 
+def _fold(segment: str) -> str:
+    """Casefold and drop trailing dots/spaces: Windows resolves `.env.` and `.env ` to `.env`."""
+    return segment.rstrip(" .").casefold()
+
+
 def matches(file_path: str) -> str | None:
-    """The rule a path trips, or None. Directory segments count, as `secret/**` did."""
+    """The rule a path trips, or None. Directory segments count, as `secret/**` did.
+
+    Matching is case-insensitive: macOS and Windows filesystems are, so `.ENV`
+    opens `.env`. Every glob and directory name above must stay lowercase.
+    """
     path = Path(file_path)
-    name = path.name
+    name = _fold(path.name)
     for glob in _SECRET_FILE_GLOBS:
-        if fnmatch.fnmatch(name, glob):
+        if fnmatch.fnmatchcase(name, glob):
             return glob
     for segment in path.parts[:-1]:
-        if segment in _SECRET_DIRS:
-            return f"{segment}/**"
+        folded = _fold(segment)
+        if folded in _SECRET_DIRS:
+            return f"{folded}/**"
     return None
 
 
