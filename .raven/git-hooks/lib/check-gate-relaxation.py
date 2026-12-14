@@ -81,7 +81,10 @@ _HINT = (
 # mypy: https://mypy.readthedocs.io/en/stable/inline_config.html
 # pyright: https://microsoft.github.io/pyright/#/comments
 _PY_FILE_BLANKETS = (
-    (re.compile(r"^\s*#\s*ruff\s*:\s*noqa\s*$", re.IGNORECASE), "a file-level ruff blanket"),
+    (
+        re.compile(r"^\s*#\s*(?:ruff|flake8)\s*:\s*noqa\s*$", re.IGNORECASE),
+        "a file-level ruff/flake8 blanket",
+    ),
     (re.compile(r"#\s*mypy\s*:\s*ignore-errors\b"), "a file-level mypy ignore"),
 )
 _PY_LINE_BLANKETS = (

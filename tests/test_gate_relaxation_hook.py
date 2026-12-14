@@ -183,6 +183,22 @@ class GateRelaxationHookTests(unittest.TestCase):
                 self.assertEqual(rc, 1, f"{case.language}: expected a finding\n{err}")
                 self.assertIn(case.path, err)
 
+    def test_file_level_flake8_blanket_blocks_but_a_scoped_one_passes(self):
+        blanket = _token("# flake8: no", "qa") + "\nimport os\n"
+        scoped = _token("# flake8: no", "qa: F401") + "\nimport os\n"
+        self._stage("b.py", blanket)
+        rc, err = self._run()
+        self.assertEqual(rc, 1, err)
+        self._stage("b.py", scoped)
+        rc, err = self._run()
+        self.assertEqual(rc, 0, err)
+
+    def test_committed_file_level_flake8_blanket_is_grandfathered(self):
+        self._commit("b.py", _token("# flake8: no", "qa") + "\nimport os\n")
+        self._stage("b.py", _token("# flake8: no", "qa") + "\nimport os\nx = 1\n")
+        rc, err = self._run()
+        self.assertEqual(rc, 0, err)
+
     def test_narrow_suppression_passes(self):
         for case in CASES:
             with self.subTest(language=case.language):

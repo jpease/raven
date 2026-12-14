@@ -170,6 +170,22 @@ class SuppressionCommentTests(RelaxationCheckerTestCase):
 
         self._assert_blocks("app.py:1:", "file-level")
 
+    def test_file_level_flake8_blanket_blocks(self):
+        self._stage("app.py", f"# flake8: {_NOQA}\nx = 1\n")
+
+        self._assert_blocks("app.py:1:", "file-level")
+
+    def test_scoped_flake8_file_level_form_follows_the_ruff_rule(self):
+        self._stage("app.py", f"# flake8: {_NOQA}: F401\nx = 1\n")
+
+        self._assert_clean()
+
+    def test_committed_flake8_blanket_is_grandfathered(self):
+        self._commit("app.py", f"# flake8: {_NOQA}\nx = 1\n")
+        self._stage("app.py", f"# flake8: {_NOQA}\nx = 2\n")
+
+        self._assert_clean()
+
     def test_allow_marker_on_the_same_line_passes(self):
         self._stage("app.py", f"x = 1  # {_NOQA}  {MARKER} -- reviewed\n")
 
