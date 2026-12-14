@@ -177,6 +177,42 @@ class ManifestTests(RavenTestCase):
         self.assertIn(path, classification.will_upgrade)
         self.assertNotIn(path, classification.needs_merge)
 
+    def test_noop_update_manifest_keeps_manifest_bytes(self):
+        path = ".claude/scripts/raven-tool-check.py"
+        raven.copy_paths(self.template, self.destination, [path])
+        config = raven.load_config(self.destination)
+        raven.update_manifest(
+            self.destination, "python", self.template, self.excludes, config, [path]
+        )
+        manifest_path = self.destination / ".raven" / "manifest.json"
+        before = manifest_path.read_bytes()
+
+        raven.update_manifest(
+            self.destination, "python", self.template, self.excludes, config, [path]
+        )
+
+        self.assertEqual(manifest_path.read_bytes(), before)
+
+    def test_changed_update_manifest_refreshes_updated_at(self):
+        path = ".claude/scripts/raven-tool-check.py"
+        raven.copy_paths(self.template, self.destination, [path])
+        config = raven.load_config(self.destination)
+        raven.update_manifest(
+            self.destination, "python", self.template, self.excludes, config, [path]
+        )
+        manifest_path = self.destination / ".raven" / "manifest.json"
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        manifest["updatedAt"] = "1970-01-01T00:00:00+00:00"
+        manifest["files"][path]["installedSha256"] = "0" * 64
+        raven.save_manifest(self.destination, manifest)
+
+        raven.update_manifest(
+            self.destination, "python", self.template, self.excludes, config, [path]
+        )
+
+        updated = json.loads(manifest_path.read_text(encoding="utf-8"))
+        self.assertNotEqual(updated["updatedAt"], "1970-01-01T00:00:00+00:00")
+
     def test_update_manifest_records_file_hashes(self):
         path = ".claude/scripts/raven-tool-check.py"
         raven.copy_paths(self.template, self.destination, [path])
