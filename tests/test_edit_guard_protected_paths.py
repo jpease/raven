@@ -133,6 +133,24 @@ class EndToEndTests(RavenTestCase):
         self.assertIn("migrations/*", output["permissionDecisionReason"])
         self.assertIn("Pause and ask", output["permissionDecisionReason"])
 
+    def test_builtin_npmrc_prompt_names_the_built_in_rule_not_protected_paths(self):
+        hook = self._install(".claude", "[skeleton]\n")
+        result = self._run(hook, "pkg/.npmrc")
+        output = json.loads(result.stdout)["hookSpecificOutput"]
+        self.assertEqual(output["permissionDecision"], "ask")
+        reason = output["permissionDecisionReason"]
+        self.assertIn("built-in Raven rule", reason)
+        self.assertIn("[edit_guard] protected_paths_decision", reason)
+        self.assertNotIn("protected_paths. Pause", reason)
+        self.assertNotIn("matches `", reason)
+
+    def test_configured_prompt_keeps_the_protected_paths_wording(self):
+        hook = self._install(".claude", self.PROTECTED)
+        result = self._run(hook, "migrations/0001.py")
+        reason = json.loads(result.stdout)["hookSpecificOutput"]["permissionDecisionReason"]
+        self.assertIn("in .raven/config.toml [edit_guard] protected_paths.", reason)
+        self.assertNotIn("built-in", reason)
+
     def test_warn_decision_adds_context_instead(self):
         hook = self._install(".claude", self.PROTECTED + 'protected_paths_decision = "warn"\n')
         result = self._run(hook, "migrations/0001.py")
