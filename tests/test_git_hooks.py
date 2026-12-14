@@ -1485,13 +1485,15 @@ class GitHookInstallerTests(unittest.TestCase):
     # -- shared with-verified-cache.sh script (crediting manual `just check` runs) --
 
     _CACHE_SCRIPT = "common/.raven/git-hooks/lib/with-verified-cache.sh"
+    # A wrapped command that passes. Not `true`: that is the pre-#382 recipe
+    # line, which the script refuses to credit (#442).
+    _PASSING = ("sh", "-c", "exit 0")
 
     def _cache_script(self) -> Path:
         return raven.REPO_ROOT / self._CACHE_SCRIPT
 
     def test_cache_script_writes_stamp_when_head_resolves_and_tree_clean(self):
-        # This is what a manual `just check` now runs on success -- it must
-        # record HEAD exactly like the pre-push hook's own caching does.
+        # The wrapper mode pre-push uses must record HEAD after a clean pass.
         script = self._cache_script()
         subprocess.run(
             [
@@ -1521,7 +1523,7 @@ class GitHookInstallerTests(unittest.TestCase):
         self.assertFalse(stamp.exists())
 
         result = subprocess.run(
-            ["/bin/sh", str(script), "check", "true"],
+            ["/bin/sh", str(script), "check", *self._PASSING],
             cwd=self.destination,
             capture_output=True,
             text=True,
@@ -1558,7 +1560,7 @@ class GitHookInstallerTests(unittest.TestCase):
         stamp = self.destination / ".git" / "verified-check"
 
         result = subprocess.run(
-            ["/bin/sh", str(script), "check", "true"],
+            ["/bin/sh", str(script), "check", *self._PASSING],
             cwd=self.destination,
             capture_output=True,
             text=True,
@@ -1574,7 +1576,7 @@ class GitHookInstallerTests(unittest.TestCase):
         stamp = self.destination / ".git" / "verified-check"
 
         result = subprocess.run(
-            ["/bin/sh", str(script), "check", "true"],
+            ["/bin/sh", str(script), "check", *self._PASSING],
             cwd=self.destination,
             capture_output=True,
             text=True,
@@ -1609,7 +1611,7 @@ class GitHookInstallerTests(unittest.TestCase):
         )
         stamp = self.destination / ".git" / "verified-check"
         first = subprocess.run(
-            ["/bin/sh", str(script), "check", "true"],
+            ["/bin/sh", str(script), "check", *self._PASSING],
             cwd=self.destination,
             capture_output=True,
             text=True,
@@ -1655,7 +1657,7 @@ class GitHookInstallerTests(unittest.TestCase):
         marker = self.destination / "ran.txt"
 
         subprocess.run(
-            ["/bin/sh", str(script), "check", "true"],
+            ["/bin/sh", str(script), "check", *self._PASSING],
             cwd=self.destination,
             capture_output=True,
             text=True,
@@ -1675,23 +1677,23 @@ class GitHookInstallerTests(unittest.TestCase):
         self.assertTrue(marker.exists(), "the wrapped command must still run under --force")
 
     def test_pre_push_skips_after_manual_check_stamps_same_head(self):
-        # The core new behavior: a manual `just check` run (simulated here by
-        # invoking the shared cache script directly, exactly as the `check`
-        # recipe now does on success) must earn the same push-time skip as a
-        # run triggered by the hook itself.
+        # A manual `just check` run (simulated here by the `--begin`/`--finish`
+        # pair the `check` recipe runs around its gates) must earn the same
+        # push-time skip as a run triggered by the hook itself.
         hook = raven.REPO_ROOT / "common" / ".raven" / "git-hooks" / "pre-push"
         env, head, stamp = self._prepare_verified_repo(just_exit=1)
         self.assertFalse(stamp.exists())
 
-        manual_check = subprocess.run(
-            ["/bin/sh", str(self._cache_script()), "check", "true"],
-            cwd=self.destination,
-            env=env,
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        self.assertEqual(manual_check.returncode, 0, manual_check.stderr)
+        for mode in ("--begin", "--finish"):
+            manual_check = subprocess.run(
+                ["/bin/sh", str(self._cache_script()), mode, "check", "4242"],
+                cwd=self.destination,
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(manual_check.returncode, 0, manual_check.stderr)
         self.assertTrue(stamp.exists())
 
         # `just` is rigged to exit 1 here -- if the hook actually invoked it,
@@ -1708,21 +1710,34 @@ class GitHookInstallerTests(unittest.TestCase):
 
         self.assertEqual(push_result.returncode, 0, push_result.stderr)
 
-    def _prepare_just_check_repo(self) -> dict[str, str]:
+    # The `check` recipe templates shipped before #382, which a customized
+    # justfile can still carry because upgrade does not overwrite it.
+    _LEGACY_CHECK_RECIPE = (
+        "check: check-fast typecheck test\n"
+        "    [ -f .raven/git-hooks/lib/with-verified-cache.sh ] && "
+        "sh .raven/git-hooks/lib/with-verified-cache.sh check true || true"
+    )
+
+    def _prepare_just_check_repo(self, check_recipes: str | None = None) -> dict[str, str]:
         """Commit the shipped `_verify-begin` and `check` recipes over stub gates.
 
         The stub `test` gate fails when FAIL_TEST is set, and commits when
         RACE_COMMIT is set: a deterministic stand-in for a commit made while a
-        backgrounded `just check` is still running. Returns the env for `just`.
+        backgrounded `just check` is still running. `check_recipes` replaces
+        the shipped recipes. Returns the env for `just`.
         """
-        shipped = (raven.REPO_ROOT / "python" / "justfile").read_text(encoding="utf-8")
+        if check_recipes is None:
+            shipped = (raven.REPO_ROOT / "python" / "justfile").read_text(encoding="utf-8")
+            check_recipes = (
+                self._extract_recipe(shipped, "_verify-begin")
+                + "\n\n"
+                + self._extract_recipe(shipped, "check")
+            )
         (self.destination / "justfile").write_text(
             "check-fast:\n    @true\n\ntypecheck:\n    @true\n\ntest:\n"
             '    [ -z "${FAIL_TEST:-}" ]\n'
             '    if [ -n "${RACE_COMMIT:-}" ]; then git commit -q --allow-empty -m B; fi\n\n'
-            + self._extract_recipe(shipped, "_verify-begin")
-            + "\n\n"
-            + self._extract_recipe(shipped, "check")
+            + check_recipes
             + "\n",
             encoding="utf-8",
         )
@@ -1804,6 +1819,40 @@ class GitHookInstallerTests(unittest.TestCase):
 
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertFalse(stamp.exists())
+
+    @unittest.skipUnless(_HAVE_JUST, "just not installed")
+    def test_legacy_check_recipe_line_leaves_pre_push_gate_running(self):
+        # #442: the pre-#382 line stamps from the recipe's last line, so it
+        # cannot tell which commit the gates ran on. It must credit nothing,
+        # say what to change, and leave `just check` passing.
+        env = self._prepare_just_check_repo(self._LEGACY_CHECK_RECIPE)
+        stamp = self.destination / ".git" / "verified-check"
+
+        result = self._just(env, "check")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse(stamp.exists())
+        self.assertIn("_verify-begin", result.stderr)
+        self.assertIn("--finish check", result.stderr)
+        # The fake `just` fails, so a 1 means the hook ran the gate itself.
+        self.assertEqual(self._pre_push(self._fake_just_env(1), self._head()).returncode, 1)
+
+    def test_cache_script_legacy_true_command_writes_no_stamp(self):
+        # Same form without `just`, under both wrapper modes.
+        self._prepare_just_check_repo()
+        stamp = self.destination / ".git" / "verified-check"
+
+        for args in (("check", "true"), ("--force", "check", "true")):
+            result = subprocess.run(
+                ["/bin/sh", str(self._cache_script()), *args],
+                cwd=self.destination,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("_verify-begin", result.stderr)
+            self.assertFalse(stamp.exists(), args)
 
     def test_cache_script_does_not_stamp_when_head_moves_during_command(self):
         # pre-push wraps `just check` in the script directly; a commit made

@@ -1501,6 +1501,35 @@ class DoctorHookIntegrityTests(RavenTestCase):
         self.assertTrue(any(f.id == "doctor.hooks.pre-commit" for f in findings))
 
 
+class DoctorLegacyVerifiedStampTests(RavenTestCase):
+    """#442 -- a customized justfile kept the pre-#382 `check true` stamp line."""
+
+    _ID = "doctor.hooks.legacy_verified_stamp"
+
+    def _finding_ids(self):
+        findings = build_doctor_findings(self.destination, _fake_toolcheck_runner([]))
+        return {f.id: f for f in findings}
+
+    def test_shipped_justfile_is_not_flagged(self):
+        _install(self)
+        self.assertNotIn(self._ID, self._finding_ids())
+
+    def test_legacy_check_line_is_flagged(self):
+        _install(self)
+        justfile = self.destination / "justfile"
+        text = justfile.read_text(encoding="utf-8")
+        current = 'with-verified-cache.sh --finish check "$PPID"'
+        self.assertIn(current, text)
+        justfile.write_text(
+            text.replace(current, "with-verified-cache.sh check true"), encoding="utf-8"
+        )
+
+        finding = self._finding_ids()[self._ID]
+
+        self.assertEqual(finding.severity, Severity.WARN)
+        self.assertIn("_verify-begin", finding.fix or "")
+
+
 # ---------------------------------------------------------------------------
 # #177 -- doctor reported "0 errors" against a .codex tree whose hooks and
 # scripts were placeholder text, because nothing checked symlink-ness. Two

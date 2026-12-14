@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 from dataclasses import dataclass
@@ -1540,6 +1541,38 @@ def gate_relaxation_findings(destination: Path) -> list[Finding]:
     ]
 
 
+# The pre-#382 `check` recipe's last line, which the cache script now refuses (#442).
+_LEGACY_VERIFIED_STAMP = re.compile(r"with-verified-cache\.sh\s+(?:--force\s+)?\S+\s+true\b")
+
+
+def legacy_verified_stamp_findings(destination: Path) -> list[Finding]:
+    """WARN when the justfile still ends `check` with the pre-#382 stamp line (#442)."""
+    for name in ("justfile", "Justfile", ".justfile"):
+        text = _read_text_or_none(destination / name)
+        if text is not None:
+            break
+    else:
+        return []
+    if not _LEGACY_VERIFIED_STAMP.search(text):
+        return []
+    return [
+        Finding(
+            id="doctor.hooks.legacy_verified_stamp",
+            severity=Severity.WARN,
+            category=_HOOKS,
+            title=f"{name} uses the old `with-verified-cache.sh check true` line",
+            detail=(
+                "That line no longer records a pass, so a manual `just check` never "
+                "lets pre-push skip its rerun of the gate."
+            ),
+            fix=(
+                "make `_verify-begin` the first dependency of `check` and end it with "
+                '`with-verified-cache.sh --finish check "$PPID"`, as the shipped justfile does'
+            ),
+        )
+    ]
+
+
 def merge_only_tracking_findings(destination: Path) -> list[Finding]:
     """WARN when a merge-only path exists on disk but git does not track it (#216).
 
@@ -2043,6 +2076,7 @@ def build_doctor_findings(destination: Path, runner: Runner = probe_runner) -> l
     findings.extend(hook_manager_findings(destination))
     findings.extend(hook_integrity_findings(destination))
     findings.extend(gate_relaxation_findings(destination))
+    findings.extend(legacy_verified_stamp_findings(destination))
     findings.extend(merge_only_tracking_findings(destination))
     findings.extend(duplicate_block_findings(destination))
     findings.extend(codex_trust_findings(destination))

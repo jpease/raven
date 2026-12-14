@@ -37,6 +37,11 @@
 # `just` process id (`$PPID` in a recipe line). `just --no-deps check`, or a
 # marker left behind by an earlier failed run, therefore credits nothing.
 #
+# The `check` recipe shipped before that ended with `with-verified-cache.sh
+# check true`, which stamps whatever HEAD is when the recipe's last line runs.
+# A justfile customized before then keeps that line, so a wrapped `true`
+# credits nothing and prints the recipe shape to switch to.
+#
 # Usage: with-verified-cache.sh [--force] <label> <command> [args...]
 #        with-verified-cache.sh --begin|--finish <label> <run-id>
 
@@ -59,6 +64,13 @@ esac || {
 
 label="$1"
 shift
+
+if [ "$mode" != begin ] && [ "$mode" != finish ] && [ "$#" -eq 1 ] && [ "$1" = true ]; then
+    echo "with-verified-cache.sh: '$label true' is the old \`check\` recipe line and no longer records a pass." >&2
+    echo "  Update the justfile: make \`_verify-begin\` the first dependency of \`check\`" >&2
+    echo "  and end it with \`with-verified-cache.sh --finish $label \"\$PPID\"\`, as the shipped justfile does." >&2
+    exit 0
+fi
 
 git_dir=$(git rev-parse --git-dir 2>/dev/null) || git_dir=""
 if [ -z "$git_dir" ]; then
