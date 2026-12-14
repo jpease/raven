@@ -71,25 +71,15 @@ def _anchored(path: str, payload: dict) -> str:
     return path
 
 
-def _is_gemini_hook(payload: dict) -> bool:
-    if "GEMINI_PROJECT_DIR" in os.environ:
-        return True
-    event = payload.get("hook_event_name")
-    if event in ("BeforeTool", "AfterTool"):
-        return True
-    tool = payload.get("tool_name")
-    return tool in ("run_shell_command", "read_file", "write_file", "replace")
-
-
 def _is_codex_hook(payload: dict) -> bool:
     return "hook_event_name" in payload or "tool_name" in payload
 
 
 def _adapter_directory_name() -> str:
-    """``.claude``, ``.codex``, or ``.gemini``, from the path this hook was installed at.
+    """``.claude``, ``.codex``, or ``.agents``, from the path this hook was installed at.
 
     Read without resolving symlinks, like ``raven-session-checkpoint.py``: in
-    the template the Codex and Gemini copies are links into ``.claude/hooks/``,
+    the template the Codex and Antigravity copies are links into ``.claude/hooks/``,
     and adapter identity follows the path the host invoked, not where the bytes
     live. Anything else answers ``.claude``, the host that supports the most.
     """
@@ -97,7 +87,7 @@ def _adapter_directory_name() -> str:
         name = Path(os.path.abspath(__file__)).parents[1].name
     except IndexError:
         return ".claude"
-    return name if name in {".claude", ".codex", ".gemini"} else ".claude"
+    return name if name in {".agents", ".claude", ".codex"} else ".claude"
 
 
 def _project_root() -> Path:
@@ -173,19 +163,6 @@ def matching_protected_pattern(relative: str, patterns: list[str]) -> str | None
 
 def _context(message: str, payload: dict | None = None) -> None:
     """Add ``message`` to the agent's context without blocking, on any host."""
-    if payload is not None and _is_gemini_hook(payload):
-        print(
-            json.dumps(
-                {
-                    "systemMessage": message,
-                    "hookSpecificOutput": {
-                        "hookEventName": "BeforeTool",
-                        "additionalContext": message,
-                    },
-                }
-            )
-        )
-        return
     print(
         json.dumps(
             {
@@ -199,7 +176,7 @@ def _context(message: str, payload: dict | None = None) -> None:
 
 
 def _ask(message: str) -> None:
-    """Escalate the edit to the user. Claude Code only; Codex has no ``ask`` yet."""
+    """Escalate the edit to the user. Claude Code and Antigravity; Codex has no ``ask`` yet."""
     print(
         json.dumps(
             {
@@ -256,9 +233,6 @@ CAUTION = [
 
 
 def _deny(message: str, payload: dict) -> int:
-    if _is_gemini_hook(payload):
-        print(json.dumps({"decision": "deny", "reason": message}))
-        return 0
     if _is_codex_hook(payload):
         print(
             json.dumps(
@@ -322,7 +296,7 @@ def main() -> int:
                 "protected_paths. Pause and ask before editing it unless the user "
                 "already approved this change."
             )
-            if decision == "ask" and _adapter_directory_name() == ".claude":
+            if decision == "ask" and _adapter_directory_name() in {".agents", ".claude"}:
                 _ask(message)
             else:
                 _context(message, payload)

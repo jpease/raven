@@ -646,7 +646,7 @@ def ensure_hook_bytecode_gitignored(destination: Path) -> None:
     Raven's git hooks, agent hooks, and helper scripts are Python, and
     importing any of them leaves a `__pycache__/` directory next to it --
     under `.raven/git-hooks/lib/`, `.claude/scripts/`, `.codex/scripts/`,
-    and `.gemini/scripts/`. A Python project ignores that already; a Swift,
+    and `.agents/scripts/`. A Python project ignores that already; a Swift,
     Rust, Lua, TypeScript, or Elixir one has no reason to, so Raven's own
     machinery would leave untracked junk a broad `git add` can commit.
 
@@ -833,8 +833,8 @@ def _is_home_directory(destination: Path) -> bool:
 _MIRROR_COPY_DIRS = (
     (".codex/hooks", ".claude/hooks"),
     (".codex/scripts", ".claude/scripts"),
-    (".gemini/hooks", ".claude/hooks"),
-    (".gemini/scripts", ".claude/scripts"),
+    (".agents/hooks", ".claude/hooks"),
+    (".agents/scripts", ".claude/scripts"),
     (SKILLS_COMPAT_PATH, SKILLS_SOURCE_PATH),
 )
 _IGNORE_TEMPLATE_HEADER = (
@@ -931,7 +931,7 @@ def ensure_ignore_lines(destination: Path) -> None:
     ripgrep, fd and ast-grep all read ``.ignore`` through the same ``ignore``
     crate, and all three skip a dot-directory unless something un-hides it. The
     guidance Raven installs lives entirely under ``.agents/``, ``.claude/``,
-    ``.codex/``, ``.gemini/`` and ``.raven/``, so an installed project cannot
+    ``.codex/`` and ``.raven/``, so an installed project cannot
     search its own instructions with the tools Raven's retrieval ladder names
     first -- the search returns nothing and reads as clean (#238).
 

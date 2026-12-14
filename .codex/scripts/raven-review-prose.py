@@ -295,7 +295,7 @@ def default_vale_config() -> Path:
     """The Vale config of the repo this script is installed in.
 
     ``absolute()`` rather than ``resolve()``: in Raven's own tree the Codex and
-    Gemini copies are symlinks, and the walk up must start from the link.
+    Antigravity copies are symlinks, and the walk up must start from the link.
     """
     return Path(__file__).absolute().parent.parent.parent / DEFAULT_VALE_CONFIG
 

@@ -46,21 +46,6 @@ from .constants import (
 from .deactivated import classify_deactivated
 from .findings import Finding, Severity
 from .gates import gate_spec_for
-from .gemini_trust import (
-    INVALID as GEMINI_INVALID,
-)
-from .gemini_trust import (
-    TRUSTED as GEMINI_TRUSTED,
-)
-from .gemini_trust import (
-    UNTRUSTED as GEMINI_UNTRUSTED,
-)
-from .gemini_trust import (
-    gemini_trust_store_path,
-)
-from .gemini_trust import (
-    project_trust as gemini_project_trust,
-)
 from .git_hooks import (
     GATE_RELAXATION_SCRIPT,
     GATE_RELAXATION_SUFFIXES,
@@ -98,7 +83,7 @@ _DRIFT = "Drift & freshness"
 _HOOKS = "Git hooks"
 
 # Adapter script directories, in the order `_tool_check_script` prefers them.
-_ADAPTER_DIRS = (".claude", ".codex", ".gemini")
+_ADAPTER_DIRS = (".claude", ".codex", ".agents")
 _PROBER_FILENAME = "raven-tool-check.py"
 
 # Gate tools with no reliable --version flag: probing them with --version
@@ -1201,12 +1186,12 @@ class _HookLauncher:
 
 def _hook_launchers() -> tuple[_HookLauncher, ...]:
     windows = os.name == "nt"
-    shim = (".claude/hooks/raven-run-hook.sh", ".gemini/hooks/raven-run-hook.sh")
+    shim = (".claude/hooks/raven-run-hook.sh", ".agents/hooks/raven-run-hook.sh")
     return (
         _HookLauncher("git", "the git hooks", (".raven/git-hooks",), ("python3",), False),
         _HookLauncher(
             "agent",
-            "the Claude Code and Gemini CLI hooks",
+            "the Claude Code and Antigravity hooks",
             shim,
             ("py", "python", "python3") if windows else ("python3", "python"),
             True,
@@ -1623,7 +1608,7 @@ def optional_mcp_findings(destination: Path, config: RavenConfig) -> list[Findin
                 title=f"opted-in MCP server not configured: {', '.join(missing)}",
                 detail=(
                     "`[mcp] optional` names this server, but none of .mcp.json, "
-                    ".codex/config.toml or .gemini/settings.json declares it."
+                    ".codex/config.toml or .agents/plugins/raven/mcp_config.json declares it."
                 ),
                 fix="run `raven upgrade` (finish any pending merge with `raven accept`)",
             )
@@ -1960,86 +1945,6 @@ def codex_trust_findings(destination: Path) -> list[Finding]:
     ]
 
 
-_GEMINI = "Gemini adapter"
-
-
-def gemini_trust_findings(destination: Path) -> list[Finding]:
-    """Report whether Gemini CLI will load the installed ``.gemini/`` layer."""
-    config = load_config(destination)
-    if not (destination / ".gemini").is_dir():
-        return []
-    if config.gemini_components and not any(config.gemini_components.values()):
-        return []
-
-    trust = gemini_project_trust(destination)
-    store_path = gemini_trust_store_path()
-    if trust is None:
-        return [
-            Finding(
-                id="doctor.gemini.unconfigured",
-                severity=Severity.INFO,
-                category=_GEMINI,
-                title="Gemini has no readable trust store on this machine",
-                detail=(
-                    f"{store_path} cannot be read; the installed .gemini/ layer stays "
-                    "inert until Gemini trusts this project"
-                ),
-            )
-        ]
-    if trust == GEMINI_INVALID:
-        return [
-            Finding(
-                id="doctor.gemini.invalid",
-                severity=Severity.ERROR,
-                category=_GEMINI,
-                title="Gemini trust store is invalid",
-                detail=(
-                    f"{store_path} contains malformed JSON or an invalid trust level, "
-                    "so Gemini refuses to load its configuration"
-                ),
-                fix=(
-                    "repair trustedFolders.json using TRUST_FOLDER, TRUST_PARENT, or "
-                    "DO_NOT_TRUST values"
-                ),
-            )
-        ]
-    if trust == GEMINI_TRUSTED:
-        return [
-            Finding(
-                id="doctor.gemini.trusted",
-                severity=Severity.OK,
-                category=_GEMINI,
-                title="Gemini trusts this project",
-                detail="the .gemini/ layer (settings, hooks, agents) is live",
-            )
-        ]
-    if trust == GEMINI_UNTRUSTED:
-        title = "Gemini marks this project untrusted"
-        detail = (
-            f"{store_path} records DO_NOT_TRUST for this project or a parent, so Gemini "
-            "skips the installed .gemini/ layer entirely"
-        )
-        fix = "run `gemini` in this repository and use `/permissions` to change folder trust"
-    else:
-        title = "Gemini has not trusted this project"
-        detail = (
-            f"no trustedFolders.json entry in {store_path} covers this repository, so "
-            "Gemini skips the installed .gemini/ layer (settings, hooks, "
-            "agents)"
-        )
-        fix = "run `gemini` in this repository and trust the folder when prompted"
-    return [
-        Finding(
-            id="doctor.gemini.untrusted",
-            severity=Severity.WARN,
-            category=_GEMINI,
-            title=title,
-            detail=detail,
-            fix=fix,
-        )
-    ]
-
-
 def build_doctor_findings(destination: Path, runner: Runner = probe_runner) -> list[Finding]:
     """Assemble the full `raven doctor` findings list: config sanity, then every other check.
 
@@ -2069,7 +1974,6 @@ def build_doctor_findings(destination: Path, runner: Runner = probe_runner) -> l
     findings.extend(gate_relaxation_findings(destination))
     findings.extend(merge_only_tracking_findings(destination))
     findings.extend(codex_trust_findings(destination))
-    findings.extend(gemini_trust_findings(destination))
     config = load_config(destination)
     if config.exists:
         findings.extend(drift_findings(destination))

@@ -9,6 +9,5 @@
 !.agents/
 !.claude/
 !.codex/
-!.gemini/
 !.raven/
 .raven/manifest.json

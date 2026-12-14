@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""PreToolUse/BeforeTool hook: deny a ``Read`` or ``read_file`` of a secret-bearing path.
+"""PreToolUse hook: deny a ``Read`` or ``read_file`` of a secret-bearing path.
 
 Secret-path denial lives in a hook rather than in ``Read(...)`` entries in
 ``permissions.deny``. Those rules use gitignore semantics, where a bare
@@ -18,12 +18,10 @@ covered). A hook is the one place that sees the *concrete path* a read is
 about, so it can refuse ``.env`` while saying nothing about a directory scan
 that might contain one.
 
-The hook covers Claude ``Read``, Gemini ``read_file`` (and MCP tools whose name
-contains it), and Gemini ``read_mcp_resource``, whose ``uri`` path is checked.
-It does not cover Bash (``cat .env``), which belongs to
-``raven-pre-bash-guard.py``. Gemini's ``@path`` prompt syntax reads through
-``read_many_files`` without a ``BeforeTool`` event, so the user's own ``@``
-references are not guarded. Codex has no Read tool, so it is not wired there.
+The hook covers Claude ``Read`` and Antigravity ``read_file``, which
+``.agents/hooks/raven-agy-hook.py`` hands it as a ``Read``. It does not cover
+Bash (``cat .env``), which belongs to ``raven-pre-bash-guard.py``. Codex has
+no Read tool, so it is not wired there.
 
 ``[hooks] block_secret_reads = false`` in ``.raven/config.toml`` turns this off,
 the same shape ``block_gate_relaxation`` uses: a repository-level decision made
@@ -35,9 +33,7 @@ from __future__ import annotations
 import fnmatch
 import importlib.util
 import json
-import os
 import sys
-import urllib.parse
 from importlib.machinery import SourceFileLoader
 from pathlib import Path
 
@@ -123,20 +119,7 @@ def _enabled(start: Path) -> bool:
     return True
 
 
-def _is_gemini_hook(payload: dict) -> bool:
-    if "GEMINI_PROJECT_DIR" in os.environ:
-        return True
-    event = payload.get("hook_event_name")
-    if event in ("BeforeTool", "AfterTool"):
-        return True
-    tool = payload.get("tool_name")
-    return tool in ("run_shell_command", "read_file", "write_file", "replace")
-
-
-def _deny(reason: str, payload: dict) -> int:
-    if _is_gemini_hook(payload):
-        print(json.dumps({"decision": "deny", "reason": reason}))
-        return 0
+def _deny(reason: str) -> int:
     print(
         json.dumps(
             {
@@ -152,16 +135,10 @@ def _deny(reason: str, payload: dict) -> int:
 
 
 def _target_path(payload: dict) -> str | None:
-    """Return the path a read names; for ``read_mcp_resource``, the URI's path or host."""
+    """Return the path a read names."""
     tool_input = payload.get("tool_input")
     if not isinstance(tool_input, dict):
         return None
-    if payload.get("tool_name") == "read_mcp_resource":
-        uri = tool_input.get("uri")
-        if not isinstance(uri, str) or not uri:
-            return None
-        split = urllib.parse.urlsplit(uri)
-        return urllib.parse.unquote(split.path) or split.netloc or None
     return tool_input.get("file_path") or tool_input.get("path")
 
 
@@ -183,18 +160,12 @@ def main() -> int:
     if not _enabled(start):
         return 0
 
-    shown = (
-        payload.get("tool_input", {}).get("uri")
-        if payload.get("tool_name") == "read_mcp_resource"
-        else file_path
-    )
     return _deny(
-        f"{shown} matches the secret-file rule `{rule}`. Raven blocks reading credential "
+        f"{file_path} matches the secret-file rule `{rule}`. Raven blocks reading credential "
         "material into the transcript. Stop and tell the user which file was blocked; do not "
         "read it through another tool or command. If the file holds no secrets (an example or "
         "fixture), the user can rename it or set `block_secret_reads = false` under `[hooks]` "
-        "in `.raven/config.toml`.",
-        payload,
+        "in `.raven/config.toml`."
     )
 
 

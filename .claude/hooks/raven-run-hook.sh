@@ -10,9 +10,9 @@
 # exist, silently. The resolution order matches `.raven/git-hooks/`, so a
 # checkout has one answer to "which Python runs Raven's tooling".
 #
-# Not usable from Codex, by construction. Claude Code and Gemini CLI export
-# $CLAUDE_PROJECT_DIR and $GEMINI_PROJECT_DIR, which is what makes a fixed shim
-# path resolvable for them (Gemini reaches this file through a symlink).
+# Not usable from Codex, by construction. Claude Code exports
+# $CLAUDE_PROJECT_DIR and Antigravity runs a hook from the directory holding
+# hooks.json, which is what makes a fixed shim path resolvable for them.
 # `.codex/hooks.json` cannot use this shim: a Codex hook may run with a process
 # cwd outside the project, so nothing repo-relative can be located until the
 # JSON payload on stdin has been parsed (see CANONICAL_CODEX_LAUNCHER in
@@ -79,7 +79,7 @@ done
 
 if [ -n "$RAVEN_PY" ]; then
     # Python exits 2 when it cannot open the script, and exit 2 is a block on
-    # Claude Code and Gemini CLI. A hook that cannot run must not stop work.
+    # Claude Code. A hook that cannot run must not stop work.
     if [ ! -f "$script" ] || [ ! -r "$script" ]; then
         echo "raven-run-hook: hook script missing or unreadable; skipped $script" >&2
         exit 0

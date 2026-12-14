@@ -16,7 +16,8 @@ from helpers import REPO_ROOT, RavenTestCase
 
 CLAUDE_BASH_GUARD = REPO_ROOT / "common" / ".claude" / "hooks" / "raven-pre-bash-guard.py"
 CODEX_BASH_GUARD = REPO_ROOT / "common" / ".codex" / "hooks" / "raven-pre-bash-guard.py"
-GEMINI_BASH_GUARD = REPO_ROOT / "common" / ".gemini" / "hooks" / "raven-pre-bash-guard.py"
+AGY_HOOK = REPO_ROOT / "common" / ".agents" / "hooks" / "raven-agy-hook.py"
+AGY_BASH_GUARD = ".agents/hooks/raven-pre-bash-guard.py"
 
 # The git verbs beyond `reset --hard` and `clean -fdx` that destroy work
 # (issue #210), each in the plain and the `git -C <dir>` spelling. Split out
@@ -177,6 +178,24 @@ def _run_bash_guard(guard_path, payload):
     )
 
 
+def _run_agy(hook, payload):
+    """Run a shared hook the way `.agents/hooks.json` does, through the agy translator."""
+    return subprocess.run(
+        [sys.executable, str(AGY_HOOK), hook],
+        input=json.dumps(payload),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def _agy_command(command):
+    return {
+        "hookEventName": "PreToolUse",
+        "toolCall": {"name": "run_command", "args": {"CommandLine": command}},
+    }
+
+
 class BashGuardDestructiveOptionTests(RavenTestCase):
     def test_claude_copy_denies_all_spellings(self):
         for command in DENIED_BASH_COMMANDS:
@@ -223,31 +242,21 @@ class BashGuardDestructiveOptionTests(RavenTestCase):
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(result.stdout.strip(), "")
 
-    def test_gemini_copy_denies_all_spellings(self):
+    def test_agy_copy_denies_all_spellings(self):
         for command in DENIED_BASH_COMMANDS:
             with self.subTest(command=command):
-                payload = {
-                    "hook_event_name": "BeforeTool",
-                    "tool_name": "run_shell_command",
-                    "tool_input": {"command": command},
-                }
-                result = _run_bash_guard(GEMINI_BASH_GUARD, payload)
+                result = _run_agy(AGY_BASH_GUARD, _agy_command(command))
                 self.assertEqual(result.returncode, 0, result.stderr)
                 response = json.loads(result.stdout)
                 self.assertEqual(response["decision"], "deny")
                 self.assertIn("reason", response)
 
-    def test_gemini_copy_allows_safe_commands(self):
+    def test_agy_copy_allows_safe_commands(self):
         for command in ALLOWED_BASH_COMMANDS:
             with self.subTest(command=command):
-                payload = {
-                    "hook_event_name": "BeforeTool",
-                    "tool_name": "run_shell_command",
-                    "tool_input": {"command": command},
-                }
-                result = _run_bash_guard(GEMINI_BASH_GUARD, payload)
+                result = _run_agy(AGY_BASH_GUARD, _agy_command(command))
                 self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertEqual(result.stdout.strip(), "")
+                self.assertEqual(json.loads(result.stdout), {})
 
 
 class BashGuardRegexPatternTests(RavenTestCase):
@@ -286,17 +295,12 @@ class BashGuardRegexPatternTests(RavenTestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout.strip(), "", "a data heredoc must not be denied")
 
-    def test_gemini_copy_allows_a_trigger_phrase_in_a_data_heredoc(self):
-        """Gemini version: a data heredoc body is not a command."""
+    def test_agy_copy_allows_a_trigger_phrase_in_a_data_heredoc(self):
+        """Antigravity version: a data heredoc body is not a command."""
         command = "python - <<'EOF'\n# Example: git reset --hard\nprint(1)\nEOF"
-        payload = {
-            "hook_event_name": "BeforeTool",
-            "tool_name": "run_shell_command",
-            "tool_input": {"command": command},
-        }
-        result = _run_bash_guard(GEMINI_BASH_GUARD, payload)
+        result = _run_agy(AGY_BASH_GUARD, _agy_command(command))
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout.strip(), "", "a data heredoc must not be denied")
+        self.assertEqual(json.loads(result.stdout), {}, "a data heredoc must not be denied")
 
     def test_claude_copy_allows_a_commented_command_in_a_shell_heredoc(self):
         """A `#` comment is kept by the strip (the body is code) but never runs.
@@ -371,29 +375,19 @@ class BashGuardRegexPatternTests(RavenTestCase):
         reason = response["hookSpecificOutput"]["permissionDecisionReason"]
         self.assertIn("destructive", reason.lower())
 
-    def test_gemini_copy_denies_real_git_reset_hard_command(self):
-        """Gemini version: real 'git reset --hard' is still denied."""
+    def test_agy_copy_denies_real_git_reset_hard_command(self):
+        """Antigravity version: real 'git reset --hard' is still denied."""
         command = "git reset --hard HEAD"
-        payload = {
-            "hook_event_name": "BeforeTool",
-            "tool_name": "run_shell_command",
-            "tool_input": {"command": command},
-        }
-        result = _run_bash_guard(GEMINI_BASH_GUARD, payload)
+        result = _run_agy(AGY_BASH_GUARD, _agy_command(command))
         self.assertEqual(result.returncode, 0, result.stderr)
         response = json.loads(result.stdout)
         self.assertEqual(response["decision"], "deny")
         self.assertIn("destructive", response["reason"].lower())
 
-    def test_gemini_copy_denies_a_trigger_phrase_in_a_shell_heredoc(self):
-        """Gemini version: a shell heredoc body is code."""
+    def test_agy_copy_denies_a_trigger_phrase_in_a_shell_heredoc(self):
+        """Antigravity version: a shell heredoc body is code."""
         command = "sh - <<'SCRIPT'\nsudo rm -rf /\nexit 0\nSCRIPT"
-        payload = {
-            "hook_event_name": "BeforeTool",
-            "tool_name": "run_shell_command",
-            "tool_input": {"command": command},
-        }
-        result = _run_bash_guard(GEMINI_BASH_GUARD, payload)
+        result = _run_agy(AGY_BASH_GUARD, _agy_command(command))
         self.assertEqual(result.returncode, 0, result.stderr)
         response = json.loads(result.stdout)
         self.assertEqual(response["decision"], "deny")
@@ -792,31 +786,122 @@ class BashGuardRipgrepReplaceFlagTests(RavenTestCase):
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(result.stdout.strip(), "")
 
-    def test_gemini_copy_denies_bundled_replace_cluster(self):
+    def test_agy_copy_denies_bundled_replace_cluster(self):
         for command in RIPGREP_DENIED_COMMANDS:
             with self.subTest(command=command):
-                payload = {
-                    "hook_event_name": "BeforeTool",
-                    "tool_name": "run_shell_command",
-                    "tool_input": {"command": command},
-                }
-                result = _run_bash_guard(GEMINI_BASH_GUARD, payload)
+                result = _run_agy(AGY_BASH_GUARD, _agy_command(command))
                 self.assertEqual(result.returncode, 0, result.stderr)
                 response = json.loads(result.stdout)
                 self.assertEqual(response["decision"], "deny")
                 self.assertIn("--replace", response["reason"])
 
-    def test_gemini_copy_allows_safe_ripgrep_commands(self):
+    def test_agy_copy_allows_safe_ripgrep_commands(self):
         for command in RIPGREP_ALLOWED_COMMANDS:
             with self.subTest(command=command):
-                payload = {
-                    "hook_event_name": "BeforeTool",
-                    "tool_name": "run_shell_command",
-                    "tool_input": {"command": command},
-                }
-                result = _run_bash_guard(GEMINI_BASH_GUARD, payload)
+                result = _run_agy(AGY_BASH_GUARD, _agy_command(command))
                 self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertEqual(result.stdout.strip(), "")
+                self.assertEqual(json.loads(result.stdout), {})
+
+
+class AgyHookTranslationTests(unittest.TestCase):
+    """`.agents/hooks/raven-agy-hook.py` maps agy payloads to Claude ones and back.
+
+    agy's contract is the agy 1.5.30 `agy-customizations` builtin skill's
+    `docs/hooks.md`; the arguments are what a live `agy -p` run sent a capture hook.
+    """
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+
+    def _hook(self, body):
+        script = self.tmp / "hook.py"
+        script.write_text("import json, sys\npayload = json.load(sys.stdin)\n" + body)
+        return str(script)
+
+    def _pre(self, tool="run_command", **args):
+        return {"hookEventName": "PreToolUse", "toolCall": {"name": tool, "args": args}}
+
+    def test_claude_exit_2_reaches_agy_as_deny_with_the_stderr_reason(self):
+        hook = self._hook('print("no, because", file=sys.stderr)\nsys.exit(2)\n')
+        result = _run_agy(hook, self._pre(CommandLine="ls"))
+        self.assertEqual(json.loads(result.stdout), {"decision": "deny", "reason": "no, because"})
+
+    def test_claude_ask_reaches_agy_as_ask(self):
+        hook = self._hook(
+            "print(json.dumps({'hookSpecificOutput': {'permissionDecision': 'ask', "
+            "'permissionDecisionReason': 'confirm'}}))\n"
+        )
+        result = _run_agy(hook, self._pre(CommandLine="ls"))
+        self.assertEqual(json.loads(result.stdout), {"decision": "ask", "reason": "confirm"})
+
+    def test_allow_and_context_only_answers_are_never_forwarded(self):
+        # An explicit agy `allow` would skip agy's own permission prompt.
+        for answer in ("allow", None):
+            with self.subTest(answer=answer):
+                specific = {"additionalContext": "note"}
+                if answer:
+                    specific["permissionDecision"] = answer
+                hook = self._hook(f"print(json.dumps({{'hookSpecificOutput': {specific!r}}}))\n")
+                result = _run_agy(hook, self._pre(CommandLine="ls"))
+                self.assertEqual(json.loads(result.stdout), {})
+
+    def test_hook_sees_claude_shaped_tool_input(self):
+        hook = self._hook(
+            "print(json.dumps({'hookSpecificOutput': {'permissionDecision': 'deny', "
+            "'permissionDecisionReason': json.dumps([payload['tool_name'], "
+            "payload['tool_input']])}}))\n"
+        )
+        cases = [
+            (self._pre(CommandLine="ls -la"), ["Bash", {"command": "ls -la"}]),
+            (
+                self._pre("read_file", Path="/r/a.py", StartLine=10, EndLine=19),
+                ["Read", {"file_path": "/r/a.py", "offset": 10, "limit": 10}],
+            ),
+            (
+                self._pre("edit_file", Path="/r/a.py", Target="x", Replacement="y"),
+                ["Edit", {"file_path": "/r/a.py", "old_string": "x", "new_string": "y"}],
+            ),
+            (
+                self._pre("write_file", Path="/r/b.py", Content="z"),
+                ["Write", {"file_path": "/r/b.py", "content": "z"}],
+            ),
+        ]
+        for payload, expected in cases:
+            with self.subTest(tool=payload["toolCall"]["name"]):
+                reason = json.loads(_run_agy(hook, payload).stdout)["reason"]
+                self.assertEqual(json.loads(reason), expected)
+
+    def test_unmapped_tool_skips_the_hook(self):
+        hook = self._hook("sys.exit(2)\n")
+        result = _run_agy(hook, self._pre("browser_click", Selector="#x"))
+        self.assertEqual(json.loads(result.stdout), {})
+
+    def test_session_start_text_becomes_an_injected_system_message(self):
+        hook = self._hook("sys.stdout.write('roster line\\n')\n")
+        result = _run_agy(hook, {"hookEventName": "SessionStart", "cwd": str(self.tmp)})
+        self.assertEqual(
+            json.loads(result.stdout),
+            {"injectSteps": [{"systemMessage": {"systemMessage": "roster line\n"}}]},
+        )
+
+    def test_crashing_missing_or_unreadable_input_fails_open(self):
+        crash = self._hook("raise RuntimeError('boom')\n")
+        for hook, stdin in (
+            (crash, json.dumps(self._pre(CommandLine="ls"))),
+            (str(self.tmp / "absent.py"), json.dumps(self._pre(CommandLine="ls"))),
+            (crash, "not json"),
+        ):
+            with self.subTest(hook=hook, stdin=stdin[:10]):
+                result = subprocess.run(
+                    [sys.executable, str(AGY_HOOK), hook],
+                    input=stdin,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertEqual(result.returncode, 0)
+                self.assertEqual(json.loads(result.stdout), {})
 
 
 class AgentHooksTests(RavenTestCase):
@@ -928,39 +1013,29 @@ class AgentHooksTests(RavenTestCase):
                 self.assertEqual(decision["hookEventName"], "PreToolUse")
                 self.assertEqual(decision["permissionDecision"], "deny")
 
-    def test_gemini_pre_hooks_emit_deny_payload_for_blocked_actions(self):
+    def test_agy_pre_hooks_emit_deny_payload_for_blocked_actions(self):
         cases = [
             (
-                "raven-pre-bash-guard.py",
-                {
-                    "hook_event_name": "BeforeTool",
-                    "tool_name": "run_shell_command",
-                    "tool_input": {"command": "git reset --hard"},
-                },
+                ".agents/hooks/raven-pre-bash-guard.py",
+                "run_command",
+                {"CommandLine": "git reset --hard"},
             ),
             (
-                "raven-pre-edit-guard.py",
-                {
-                    "hook_event_name": "BeforeTool",
-                    "tool_name": "write_file",
-                    "tool_input": {"file_path": ".env"},
-                },
+                ".agents/hooks/raven-pre-edit-guard.py",
+                "write_file",
+                {"Path": ".env", "Content": "x"},
             ),
+            (".agents/hooks/raven-pre-edit-guard.py", "edit_file", {"Path": ".env", "Target": "a"}),
         ]
 
-        for hook, payload in cases:
-            with self.subTest(hook=hook):
-                result = subprocess.run(
-                    [sys.executable, str(REPO_ROOT / "common" / ".gemini" / "hooks" / hook)],
-                    input=json.dumps(payload),
-                    capture_output=True,
-                    text=True,
-                    check=False,
-                )
+        for hook, tool, args in cases:
+            with self.subTest(hook=hook, tool=tool):
+                payload = {"hookEventName": "PreToolUse", "toolCall": {"name": tool, "args": args}}
+                result = _run_agy(hook, payload)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 response = json.loads(result.stdout)
                 self.assertEqual(response["decision"], "deny")
-                self.assertIn("reason", response)
+                self.assertTrue(response["reason"])
 
 
 # --- Edit guard: anchored `credentials` + `..` traversal normalization
@@ -2204,12 +2279,6 @@ class NoisyCommandMatchingTests(unittest.TestCase):
         self.assertEqual(self._hint("pytest -q", short), "")
         self.assertIn("RTK", self._hint("pytest -q", long))
 
-    def test_gemini_llm_content_is_sized(self):
-        short = {"llmContent": "Output: ok\nExit Code: 0"}
-        long = {"llmContent": "Output: " + "x\n" * 100 + "Exit Code: 0"}
-        self.assertEqual(self._hint("pytest", short), "")
-        self.assertIn("RTK", self._hint("pytest", long))
-
     def test_runner_specific_quiet_flags_without_a_response(self):
         self.assertEqual(self._hint("pytest -q"), "")
         self.assertIn("RTK", self._hint("pytest -s"))
@@ -2219,34 +2288,6 @@ class NoisyCommandMatchingTests(unittest.TestCase):
 
     def test_a_command_already_using_rtk_is_left_alone(self):
         self.assertEqual(self._hint("rtk pytest -q"), "")
-
-    def test_gemini_payload_receives_gemini_after_tool_and_system_message(self):
-        stub_dir = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, stub_dir, True)
-        stub = Path(stub_dir) / "rtk"
-        stub.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
-        stub.chmod(0o755)
-
-        env = dict(os.environ, PATH=stub_dir)
-        result = subprocess.run(
-            [sys.executable, str(self.HOOK)],
-            input=json.dumps(
-                {
-                    "hook_event_name": "AfterTool",
-                    "tool_name": "run_shell_command",
-                    "tool_input": {"command": "pytest"},
-                }
-            ),
-            capture_output=True,
-            text=True,
-            env=env,
-        )
-        self.assertEqual(result.returncode, 0)
-        data = json.loads(result.stdout)
-        self.assertIn("systemMessage", data)
-        self.assertIn("RTK", data["systemMessage"])
-        self.assertEqual(data["hookSpecificOutput"]["hookEventName"], "AfterTool")
-        self.assertIn("RTK", data["hookSpecificOutput"]["additionalContext"])
 
 
 if __name__ == "__main__":

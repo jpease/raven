@@ -421,6 +421,68 @@ class TestRemovalTests(RelaxationCheckerTestCase):
 
         self._assert_blocks("tests/test_x.py:", "test_b", "no replacement")
 
+    def _commit_retirable_suite(self, test_text: str) -> None:
+        self._write("scripts/pkg/__init__.py", "")
+        self._write("scripts/pkg/subject.py", "VALUE = 1\n")
+        self._write("scripts/pkg/shared.py", "OTHER = 2\n")
+        self._write("tests/test_subject.py", test_text)
+        self._git("add", "--", "scripts", "tests")
+        self._git("commit", "-q", "-m", "baseline")
+
+    _IMPORTS_BOTH = (
+        "from pkg.shared import OTHER\n"
+        "from pkg import (\n    subject,\n)\n\n\n"
+        "def test_a():\n    pass\n"
+    )
+
+    def test_deleting_a_test_file_with_a_deleted_subject_passes(self):
+        # `pkg.shared` stays; one retired import is enough to call the file retired.
+        self._commit_retirable_suite(self._IMPORTS_BOTH)
+        self._git("rm", "-q", "--", "tests/test_subject.py", "scripts/pkg/subject.py")
+
+        self._assert_clean()
+
+    def test_deleting_a_test_file_whose_imports_all_stay_blocks(self):
+        self._commit_retirable_suite(self._IMPORTS_BOTH)
+        self._git("rm", "-q", "--", "tests/test_subject.py")
+
+        self._assert_blocks("tests/test_subject.py:", "test_a", "no replacement")
+
+    def test_deleting_a_test_file_with_no_repo_import_blocks(self):
+        self._commit_retirable_suite("import json\n\n\ndef test_a():\n    pass\n")
+        self._git("rm", "-q", "--", "tests/test_subject.py", "scripts/pkg/subject.py")
+
+        self._assert_blocks("tests/test_subject.py:", "test_a", "no replacement")
+
+    def test_a_scripts_path_literal_names_the_subject(self):
+        self._commit_retirable_suite(
+            'TOOL = ROOT / "scripts/pkg/subject.py"\n\n\ndef test_a():\n    pass\n'
+        )
+        self._git("rm", "-q", "--", "tests/test_subject.py", "scripts/pkg/subject.py")
+
+        self._assert_clean()
+
+    def test_a_bare_py_literal_does_not_name_a_subject(self):
+        self._write("scripts/subject.py", "VALUE = 1\n")
+        self._commit_retirable_suite('TOOL = "subject.py"\n\n\ndef test_a():\n    pass\n')
+        self._git("rm", "-q", "--", "tests/test_subject.py", "scripts/subject.py")
+
+        self._assert_blocks("tests/test_subject.py:", "test_a", "no replacement")
+
+    def test_a_renamed_subject_is_not_a_deleted_one(self):
+        self._commit_retirable_suite(self._IMPORTS_BOTH)
+        self._git("rm", "-q", "--", "tests/test_subject.py")
+        self._git("mv", "scripts/pkg/subject.py", "scripts/pkg/renamed.py")
+
+        self._assert_blocks("tests/test_subject.py:", "test_a", "no replacement")
+
+    def test_shrinking_a_test_file_whose_subject_is_deleted_still_blocks(self):
+        self._commit_retirable_suite(self._IMPORTS_BOTH + "\n\ndef test_b():\n    pass\n")
+        self._git("rm", "-q", "--", "scripts/pkg/subject.py")
+        self._stage("tests/test_subject.py", self._IMPORTS_BOTH)
+
+        self._assert_blocks("tests/test_subject.py:", "test_b", "no replacement")
+
     def test_renaming_a_test_passes(self):
         self._commit("tests/test_x.py", self.TWO_TESTS)
         self._stage("tests/test_x.py", self.TWO_TESTS.replace("test_b", "test_b_renamed"))

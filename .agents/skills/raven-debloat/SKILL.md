@@ -45,7 +45,7 @@ Run the history helper at the start of a sweep to see where to look first. It pr
 
 - Claude Code: `python .claude/scripts/raven-debloat-history.py`
 - Codex: `python .codex/scripts/raven-debloat-history.py`
-- Gemini CLI: `python .gemini/scripts/raven-debloat-history.py`
+- Antigravity CLI: `python .agents/scripts/raven-debloat-history.py`
 
 The numbers nominate; the code decides. A hotspot may be healthy and a coupled pair may be a test beside its subject. Read the file and gather the usual evidence before proposing a removal. Flags tune the window, list length, and coupling thresholds; `--help` lists them.
 

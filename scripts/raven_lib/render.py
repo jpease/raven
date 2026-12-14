@@ -1,8 +1,7 @@
 """Render adapter configuration files deterministically at install time.
 
-Renders `.gemini/settings.json`, `.mcp.json`, and `.codex/config.toml` from
-shared wiring in `common/` and per-language MCP server definitions (#265,
-#271).
+Renders `.mcp.json`, `.codex/config.toml`, and the Antigravity plugin's
+`mcp_config.json` from per-language MCP server definitions (#265, #271).
 """
 
 from __future__ import annotations
@@ -101,40 +100,6 @@ def load_mcp_servers(
     return merged
 
 
-def load_gemini_base_settings(template: Path, common_root: Path | None = None) -> dict[str, Any]:
-    """Load base Gemini settings (hook wiring, etc.) from `common/` and template overrides."""
-    common = resolve_common_root(template, common_root)
-    base_settings: dict[str, Any] = {}
-
-    common_settings = common / ".gemini" / "settings.json"
-    if common_settings.is_file():
-        try:
-            data = json.loads(common_settings.read_text(encoding="utf-8"))
-            if isinstance(data, dict):
-                base_settings = dict(data)
-        except (json.JSONDecodeError, OSError):
-            pass
-
-    template_settings = template / ".gemini" / "settings.json"
-    if template_settings.is_file():
-        try:
-            # If not pointing to common settings, merge template-level overrides
-            if template_settings.resolve() != common_settings.resolve():
-                data = json.loads(template_settings.read_text(encoding="utf-8"))
-                if isinstance(data, dict):
-                    for k, v in data.items():
-                        if k == "mcpServers":
-                            continue
-                        if isinstance(v, dict) and isinstance(base_settings.get(k), dict):
-                            base_settings[k] = {**base_settings[k], **v}
-                        else:
-                            base_settings[k] = v
-        except OSError:
-            pass
-
-    return base_settings
-
-
 def _drop_plugin_covered_lsp(servers: dict[str, Any], template_name: str) -> dict[str, Any]:
     """Remove the `lsp` bridge server for a language with a Claude Code LSP plugin.
 
@@ -142,7 +107,7 @@ def _drop_plugin_covered_lsp(servers: dict[str, Any], template_name: str) -> dic
     plugin means two LSP clients against one workspace -- measured as several
     gigabytes of duplicate `sourcekit-lsp` processes for Swift
     (`raven-lsp-mcp.md`). Only `render_mcp_json` (Claude Code) calls this.
-    `render_codex_config_toml` and `render_gemini_settings` always want the
+    `render_codex_config_toml` and `render_antigravity_mcp_config` always want the
     bridge: neither harness has a plugin alternative to avoid duplicating
     (#271).
     """
@@ -151,32 +116,34 @@ def _drop_plugin_covered_lsp(servers: dict[str, Any], template_name: str) -> dic
     return {name: value for name, value in servers.items() if name != "lsp"}
 
 
-def render_gemini_settings(
+def render_antigravity_mcp_config(
     template: Path, common_root: Path | None = None, optional: Sequence[str] = ()
 ) -> str:
-    """Render `.gemini/settings.json` deterministically with sorted keys and 2-space indents.
+    """Render the Raven plugin's `mcp_config.json` for Antigravity CLI (`agy`).
 
-    Every MCP server, always -- Gemini CLI has no marketplace LSP plugin
-    ecosystem to avoid duplicating, so it gets the same unfiltered set
-    `render_codex_config_toml` does, unlike `render_mcp_json`.
+    Every MCP server, always -- agy has no LSP plugin to avoid duplicating,
+    so it gets the same unfiltered set `render_codex_config_toml` does, unlike
+    `render_mcp_json`. agy's stdio schema is the same `command`/`args`/`env`
+    shape Raven's definitions already use.
+
+    agy starts a plugin's servers in the plugin directory, so a bare `.`
+    argument (the `lsp` bridge's `--workspace .`) would name
+    `.agents/plugins/raven` instead of the repository; it becomes the path
+    back up to the repository root.
     """
-    settings = load_gemini_base_settings(template, common_root)
-    mcp_servers = load_mcp_servers(template, common_root, optional)
-    if mcp_servers:
-        settings["mcpServers"] = mcp_servers
-    return json.dumps(settings, indent=2, sort_keys=True) + "\n"
+    servers = {
+        name: (
+            {**server, "args": [_ANTIGRAVITY_REPO_ROOT if a == "." else a for a in server["args"]]}
+            if isinstance(server.get("args"), list)
+            else server
+        )
+        for name, server in load_mcp_servers(template, common_root, optional).items()
+    }
+    return json.dumps({"mcpServers": servers}, indent=2, sort_keys=True) + "\n"
 
 
-def can_render_gemini_settings(
-    template: Path, common_root: Path | None = None, optional: Sequence[str] = ()
-) -> bool:
-    """Whether inputs exist to render `.gemini/settings.json` for `template`."""
-    common = resolve_common_root(template, common_root)
-    if (common / ".gemini" / "settings.json").is_file():
-        return True
-    if (template / ".gemini" / "settings.json").is_file():
-        return True
-    return bool(load_mcp_servers(template, common_root, optional))
+#: The repository root, relative to `ANTIGRAVITY_PLUGIN_DIR` (`.agents/plugins/raven`).
+_ANTIGRAVITY_REPO_ROOT = "../../.."
 
 
 def render_mcp_json(
@@ -208,9 +175,10 @@ def can_render_mcp_json(
 
 
 #: Templates with a Claude Code marketplace LSP plugin (`raven-lsp-mcp.md`'s
-#: "Provider on Claude Code" column). `.mcp.json` and `.gemini/settings.json`
-#: exclude the `mcp-language-server` bridge for these; `.codex/config.toml`
-#: always includes it, since Codex has no plugin alternative at all.
+#: "Provider on Claude Code" column). `.mcp.json` excludes the
+#: `mcp-language-server` bridge for these; `.codex/config.toml` and the
+#: Antigravity plugin always include it, since neither host has a plugin
+#: alternative.
 CLAUDE_LSP_PLUGIN_TEMPLATES = frozenset(
     {"python", "typescript", "rust", "swift", "go", "lua", "ruby"}
 )
@@ -258,7 +226,7 @@ def render_codex_config_toml(
 ) -> str:
     """Render `.codex/config.toml` deterministically: every MCP server, always.
 
-    Unlike `.mcp.json`/`.gemini/settings.json`, this never drops the `lsp`
+    Unlike `.mcp.json`, this never drops the `lsp`
     bridge for a plugin-covered language -- Codex has no plugin mechanism, so
     `.codex/config.toml` is the one place every template's `mcp-language-
     server` entry always lands (#271).

@@ -63,7 +63,7 @@ the Codex one — run `raven init <language>` first to write
 
 - **Token discipline**: a retrieval order that reaches for `rg`, LSP, and a code index before whole-file reads; noisy commands routed through RTK; and, on Claude Code, a hook that trims oversized command output to its head, its tail, and a file path. Before any work starts, the guidance adds about 5,500 tokens to a Claude Code session and 3,400 to a Codex one (mean of 5 trials each, `fixed-cost` in `docs/evaluation/fixed-cost-attribution.md` and `docs/evaluation/results-codex.md`), and `fixed-cost` fails once that grows past a set ceiling. Whether it saves more than it costs over a task is what `scripts/eval.py` exists to measure, and the answer so far is "not yet shown".
 - **Reusable agent setup**: Share guidance, skills, hooks, rules, and docs across repos.
-- **Agent adapters**: Keep `AGENTS.md` and `.agents/skills` canonical while installing thin Claude Code and Codex compatibility layers, plus an opt-in Gemini CLI layer.
+- **Agent adapters**: Keep `AGENTS.md` and `.agents/skills` canonical while installing thin Claude Code and Codex compatibility layers, plus an opt-in Antigravity CLI (`agy`) layer.
 - **Language-aware templates**: Start with common behavior, then layer language-specific rules.
 - **Safe updates**: Track installed files with `.raven/manifest.json` and only auto-upgrade unchanged Raven-managed files.
 - **Local control**: Configure each destination repo with a self-documented `.raven/config.toml`.
@@ -83,7 +83,7 @@ Reusable agent guidance, plus the state needed to upgrade it safely:
 - Git hooks: three small `sh` shims in git's effective hooks directory (`.git/hooks/` normally) — `commit-msg`, `pre-commit`, and `pre-push` that run the current worktree's own `.raven/git-hooks/` script, so they survive `git worktree remove`; `raven upgrade` replaces the symlinks older versions wrote. From then on, every commit runs `just check-fast` (lint + format) and every push runs `just check` (adds typecheck and test) if a justfile is present, blocking on failure; `commit-msg` strips AI-agent attribution trailers rather than blocking. A hook manager or an external `core.hooksPath` already owning that directory (e.g. husky) makes Raven defer to it instead — see `raven doctor` for how to wire Raven's hooks through it. To remove Raven's own hooks, delete the three shims.
 - `.gitignore`: append-only, the same way as `.gitattributes` and `.ignore` above — entries for `.raven/merge/` and `.claude/settings.local.json`.
 - Claude Code and Codex adapter files, on by default. Codex loads a project's `.codex/` layer — config, hooks, rules, and agents — only after you trust the project, and runs each hook only after you review it once in `/hooks`. Until both are done the Codex files are installed but inert, and nothing in Codex or Raven says so.
-- Gemini CLI adapter files, off by default — enable with `[components.gemini]` in `.raven/config.toml` (every entry defaults `false`; set the ones you want `true`, such as `hooks = true`). Gemini CLI likewise skips a project's `.gemini/` layer until you trust the folder; `raven doctor` reports that state the way it does for Codex. The shipped `.gemini/policies/raven.toml` is currently inert upstream (https://github.com/google-gemini/gemini-cli/issues/18186); the hooks enforce.
+- Antigravity CLI (`agy`) adapter files, off by default — enable with `[components.antigravity]` in `.raven/config.toml` (every entry defaults `false`; set the ones you want `true`, such as `hooks = true`). They go where agy looks: hook wiring in `.agents/hooks.json`, subagents in `.agents/agents/`, and the MCP servers in a workspace plugin under `.agents/plugins/raven/`. agy reads `AGENTS.md` and `.agents/skills/` without any of them. Raven replaced its Gemini CLI adapter with this one; `raven upgrade` rewrites `[components.gemini]` and removes the `.gemini/` files and `GEMINI.md` it installed, keeping any you edited.
 - Starter tool configuration files when the language template ships them and the destination path does not already exist.
 
 ## Commands
@@ -206,7 +206,7 @@ a hook symlink left by an older version, dangling or into another worktree;
 `raven install` fixes it.
 
 `scripts/eval.py` is the other half, and the one the unit tests cannot cover:
-it runs task scenarios through the local `claude`, `codex`, or `gemini` CLI, once with
+it runs task scenarios through the local `claude`, `codex`, or `agy` CLI, once with
 Raven installed and once without, and grades what each run left behind. It
 costs real model calls, so it is on-demand and never part of a gate. See
 [docs/evaluation.md](docs/evaluation.md) for the method and its limits.

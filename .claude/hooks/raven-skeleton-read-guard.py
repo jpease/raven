@@ -2,8 +2,8 @@
 
 """Raven skeleton-first read gate (rung 2).
 
-A Claude Code ``PreToolUse`` hook for ``Read`` and a Gemini CLI ``BeforeTool``
-hook for ``read_file``. When enabled in
+A Claude Code ``PreToolUse`` hook for ``Read``, also run for Antigravity's
+``read_file`` through ``.agents/hooks/raven-agy-hook.py``. When enabled in
 ``.raven/config.toml``, it denies *unbounded* reads of large supported-language
 files and points the agent at the ``raven-skeleton`` helper so it fetches a
 symbol map and reads only the ranges it needs.
@@ -116,14 +116,8 @@ def parse_gate_config(text: str) -> tuple[bool, int]:
 
 
 def is_unbounded_read(tool_input: dict) -> bool:
-    """A read with neither offset/limit (Claude) nor start_line/end_line (Gemini) pulls the whole file."""
-    has_bounds = (
-        bool(tool_input.get("offset"))
-        or bool(tool_input.get("limit"))
-        or bool(tool_input.get("start_line"))
-        or bool(tool_input.get("end_line"))
-    )
-    return not has_bounds
+    """A read with neither ``offset`` nor ``limit`` pulls the whole file."""
+    return not (tool_input.get("offset") or tool_input.get("limit"))
 
 
 #: Backends `raven-skeleton.py` can build a symbol map with. The gate denies a
@@ -190,7 +184,7 @@ def _gate_config() -> tuple[bool, int]:
 
 def _resolve_target(path: str, payload: dict) -> str:
     """Absolute form of ``path``: relative paths resolve against the payload
-    ``cwd`` (Gemini workspace dir) when set, else the install root.
+    ``cwd`` when set, else the install root.
     """
     if os.path.isabs(path):
         return path
@@ -211,14 +205,12 @@ def _load_payload() -> dict | None:
     return payload if isinstance(payload, dict) else None
 
 
-def _is_gemini_hook(payload: dict) -> bool:
-    if "GEMINI_PROJECT_DIR" in os.environ:
-        return True
-    event = payload.get("hook_event_name")
-    if event in ("BeforeTool", "AfterTool"):
-        return True
-    tool = payload.get("tool_name")
-    return tool in ("run_shell_command", "read_file", "write_file", "replace")
+def _adapter_directory_name() -> str:
+    """``.claude`` or ``.agents``, from the unresolved path this hook was installed at."""
+    try:
+        return Path(os.path.abspath(__file__)).parents[1].name
+    except IndexError:
+        return ".claude"
 
 
 def _is_codex_hook(payload: dict) -> bool:
@@ -226,9 +218,6 @@ def _is_codex_hook(payload: dict) -> bool:
 
 
 def _deny(message: str, payload: dict) -> int:
-    if _is_gemini_hook(payload):
-        print(json.dumps({"decision": "deny", "reason": message}))
-        return 0
     if _is_codex_hook(payload):
         print(
             json.dumps(
@@ -276,11 +265,11 @@ def main() -> int:
     ):
         return 0
 
-    if _is_gemini_hook(payload):
+    if _adapter_directory_name() == ".agents":
         message = (
             f"Skeleton-first read gate: {path} is large. Get a symbol map first with the "
-            "raven-skeleton helper (.gemini/scripts/raven-skeleton.py <file>), then call "
-            "read_file with start_line/end_line for only the ranges you need. See the "
+            "raven-skeleton helper (.agents/scripts/raven-skeleton.py <file>), then call "
+            "read_file with StartLine/EndLine for only the ranges you need. See the "
             "raven-skeleton skill."
         )
     else:

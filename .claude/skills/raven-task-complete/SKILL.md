@@ -58,7 +58,7 @@ Stop patching once the work stops converging. Leave the codebase more legible: s
 
 ## Integration with raven-project-lifecycle
 
-When using `raven-project-lifecycle`, run this skill immediately before calling `raven-session.py --complete <unit>` (`.claude/scripts/` for Claude Code, `.codex/scripts/` for Codex, `.gemini/scripts/` for Gemini CLI). The checkpoint hook enforces completion criteria; this skill ensures you meet them before invoking it.
+When using `raven-project-lifecycle`, run this skill immediately before calling `raven-session.py --complete <unit>` (`.claude/scripts/` for Claude Code, `.codex/scripts/` for Codex, `.agents/scripts/` for Antigravity CLI). The checkpoint hook enforces completion criteria; this skill ensures you meet them before invoking it.
 
 ## Output
 

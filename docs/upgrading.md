@@ -35,10 +35,18 @@ Raven reports it and leaves it alone. Starter tool configs such as
 
 Changing `platform` in `.raven/config.toml` works the same way: skills for a
 platform you turned off are removed if untouched, reported and kept if not.
-Turning off a `[components.gemini]` entry removes its files the same way.
+Turning off a `[components.antigravity]` entry removes its files the same way.
 Turning off any other component, or adding an `exclude_paths` entry, stops
 Raven installing and upgrading those files but leaves existing copies in
 place; delete them by hand if you want them gone.
+
+Raven no longer ships a Gemini CLI adapter; its replacement is the Antigravity
+CLI (`agy`) one. On the first upgrade, Raven rewrites `[components.gemini]` as
+`[components.antigravity]`: `hooks`, `scripts` and `subagents` keep their
+values, `settings` becomes `mcp`, and `rules` and `root_instructions` are
+dropped, since agy has no command-policy file and reads `AGENTS.md` itself.
+The `.gemini/` files and `GEMINI.md` Raven installed are removed like any other
+file the template stopped shipping, and any you edited are kept and reported.
 
 ### Switching templates
 
@@ -143,8 +151,7 @@ When either file already exists, Raven writes merge artifacts under
 - `*.patch` — an append-only patch, when the suggestion is safe to express as
   text
 
-For an existing `CLAUDE.md` (and `GEMINI.md`, when the Gemini components are
-enabled):
+For an existing `CLAUDE.md`:
 
 - Raven leaves it alone by default.
 - To take Raven's version instead, answer `Y` at the prompt or run with
@@ -201,7 +208,7 @@ optional = ["gitnexus"]
 A missing key means undecided; an empty list means none.
 
 On `raven upgrade`, when a GitNexus server is configured in `.mcp.json`,
-`.codex/config.toml`, or `.gemini/settings.json` and no decision is recorded:
+`.codex/config.toml`, or `.agents/plugins/raven/mcp_config.json` and no decision is recorded:
 
 - An interactive terminal prompts keep-or-remove and records the answer.
 - A non-interactive run (CI, pipe) keeps the server, records that, and prints
@@ -262,10 +269,8 @@ than hand-merges:
 | Path | What Raven puts there |
 | --- | --- |
 | `CLAUDE.md` | one-line `@AGENTS.md` import |
-| `GEMINI.md` | one-line `@AGENTS.md` import |
 | `.claude/settings.json` | Raven-owned Claude Code settings |
 | `.codex/config.toml` | rendered from Raven's MCP server definitions |
-| `.gemini/settings.json` | rendered from Raven's MCP servers and hook wiring |
 | `.mcp.json` | rendered from Raven's MCP server definitions |
 
 ```sh

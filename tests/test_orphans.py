@@ -225,9 +225,9 @@ class ClassifyOrphansTests(unittest.TestCase):
         self.assertEqual(result.orphan_modified, [])
         self.assertEqual(result.already_gone, [])
 
-    def test_gemini_gated_file_is_never_in_the_orphan_set(self) -> None:
+    def test_antigravity_gated_file_is_never_in_the_orphan_set(self) -> None:
         # Regression guard for #97/#264: shipped_relatives is policy-neutral on
-        # purpose, so a file the Gemini component gate excludes (default off)
+        # purpose, so a file the Antigravity component gate excludes (default off)
         # must still be counted as shipped, and classify_orphans must never
         # bucket it as an orphan. Folding config gating into this computation
         # would regress #97: disabling the component would look like a template
@@ -235,13 +235,13 @@ class ClassifyOrphansTests(unittest.TestCase):
         # config-gated-but-still-shipped files actually get.
         template, dest = self._setup()
         from raven_lib.config import RavenConfig, component_disabled
-        from raven_lib.constants import DEFAULT_GEMINI_COMPONENTS
+        from raven_lib.constants import DEFAULT_ANTIGRAVITY_COMPONENTS
         from raven_lib.hashing import file_sha256
 
-        gemini_rel = "GEMINI.md"
-        _write(template / gemini_rel, "@AGENTS.md\n")
-        target = dest / gemini_rel
-        _write(target, "@AGENTS.md\n")
+        gated_rel = ".agents/hooks.json"
+        _write(template / gated_rel, "{}\n")
+        target = dest / gated_rel
+        _write(target, "{}\n")
         sha = file_sha256(target)
 
         config = RavenConfig(
@@ -252,16 +252,16 @@ class ClassifyOrphansTests(unittest.TestCase):
             codex_components={},
             exclude_paths=[],
             platform="none",
-            gemini_components=dict(DEFAULT_GEMINI_COMPONENTS),
+            antigravity_components=dict(DEFAULT_ANTIGRAVITY_COMPONENTS),
         )
         # Confirm the premise: config *would* gate this file out of a fresh install.
-        self.assertTrue(component_disabled(gemini_rel, config))
+        self.assertTrue(component_disabled(gated_rel, config))
 
-        self.assertIn(gemini_rel, shipped_relatives(template, dest))
+        self.assertIn(gated_rel, shipped_relatives(template, dest))
 
         manifest = {
             "schema": 1,
-            "files": {gemini_rel: {"kind": "file", "installedSha256": sha, "sourceSha256": sha}},
+            "files": {gated_rel: {"kind": "file", "installedSha256": sha, "sourceSha256": sha}},
         }
         result = classify_orphans(template, dest, manifest)
         self.assertEqual(result.will_remove, [])

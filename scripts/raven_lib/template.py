@@ -11,8 +11,10 @@ import os
 import re
 from pathlib import Path
 
-from .config import component_disabled, config_excluded
+from .config import config_excluded
 from .constants import (
+    ANTIGRAVITY_MCP_CONFIG_PATH,
+    ANTIGRAVITY_PLUGIN_MANIFEST_PATH,
     EXCLUDED_NAMES,
     EXPECTED_TEMPLATE_SYMLINKS,
     INTERNAL_TEMPLATE_PATHS,
@@ -26,10 +28,9 @@ from .constants import (
 from .models import RavenConfig, TemplateEntry
 from .render import (
     can_render_codex_config_toml,
-    can_render_gemini_settings,
     can_render_mcp_json,
+    render_antigravity_mcp_config,
     render_codex_config_toml,
-    render_gemini_settings,
     render_mcp_json,
     resolve_common_root,
 )
@@ -229,44 +230,25 @@ def entries_for_destination(
                     copy_as_symlink=False,
                 )
 
-    gemini_settings_rel = ".gemini/settings.json"
     common = resolve_common_root(template)
     optional = tuple(config.optional_mcp or ()) if config is not None else ()
-    if gemini_settings_rel in entries:
-        rendered_str = render_gemini_settings(template, common_root=common, optional=optional)
-        entries[gemini_settings_rel] = TemplateEntry(
-            relative=gemini_settings_rel,
-            source=entries[gemini_settings_rel].source,
-            copy_as_symlink=False,
-            rendered_content=rendered_str.encode("utf-8"),
-        )
-    elif (
-        (
-            config is None
-            or not is_excluded(
-                destination / gemini_settings_rel, gemini_settings_rel, excludes, config
-            )
-        )
-        and can_render_gemini_settings(template, common_root=common, optional=optional)
-        and (
-            (template / gemini_settings_rel).exists()
-            or (common / gemini_settings_rel).exists()
-            or (config is not None and not component_disabled(gemini_settings_rel, config))
+    # The plugin manifest is a plain template file, so it is an entry exactly
+    # when the Antigravity `mcp` component is on and nothing excludes it; the
+    # server config beside it follows it in or out.
+    manifest_entry = entries.get(ANTIGRAVITY_PLUGIN_MANIFEST_PATH)
+    if manifest_entry is not None and (
+        config is None
+        or not is_excluded(
+            destination / ANTIGRAVITY_MCP_CONFIG_PATH, ANTIGRAVITY_MCP_CONFIG_PATH, excludes, config
         )
     ):
-        source_path = (
-            template / gemini_settings_rel
-            if (template / gemini_settings_rel).exists()
-            else common / gemini_settings_rel
-            if (common / gemini_settings_rel).exists()
-            else template / gemini_settings_rel
-        )
-        rendered_str = render_gemini_settings(template, common_root=common, optional=optional)
-        entries[gemini_settings_rel] = TemplateEntry(
-            relative=gemini_settings_rel,
-            source=source_path,
+        entries[ANTIGRAVITY_MCP_CONFIG_PATH] = TemplateEntry(
+            relative=ANTIGRAVITY_MCP_CONFIG_PATH,
+            source=manifest_entry.source.parent / "mcp_config.json",
             copy_as_symlink=False,
-            rendered_content=rendered_str.encode("utf-8"),
+            rendered_content=render_antigravity_mcp_config(
+                template, common_root=common, optional=optional
+            ).encode("utf-8"),
         )
 
     mcp_json_rel = ".mcp.json"

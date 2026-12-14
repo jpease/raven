@@ -18,15 +18,16 @@ import tomllib
 from pathlib import Path
 
 from .constants import (
+    ANTIGRAVITY_COMPONENT_PATHS,
     CLAUDE_COMPONENT_PATHS,
     CODEX_COMPONENT_PATHS,
     COMPONENT_PATHS,
     CONFIG_PATH,
+    DEFAULT_ANTIGRAVITY_COMPONENTS,
     DEFAULT_CLAUDE_COMPONENTS,
     DEFAULT_CODEX_COMPONENTS,
     DEFAULT_COMPONENTS,
-    DEFAULT_GEMINI_COMPONENTS,
-    GEMINI_COMPONENT_PATHS,
+    GEMINI_TO_ANTIGRAVITY_COMPONENTS,
     VALID_PLATFORMS,
 )
 from .models import RavenConfig, SourceSpec
@@ -67,6 +68,33 @@ def _merge_component_overrides(
             raise ConfigError(f"[{label}].{k} must be true or false, got {v!r}")
     overrides = {k: v for k, v in section.items() if k in defaults and isinstance(v, bool)}
     return {**defaults, **overrides}
+
+
+ANTIGRAVITY_SECTION = "[components.antigravity]"
+LEGACY_GEMINI_SECTION = "[components.gemini]"
+
+
+def _antigravity_section(per_agent: dict) -> object:
+    """``[components.antigravity]``, or the retired ``[components.gemini]`` translated to it.
+
+    A config `raven upgrade` has not yet rewritten still holds the Gemini
+    section; reading it through `GEMINI_TO_ANTIGRAVITY_COMPONENTS` here means
+    that same upgrade already installs what the migrated section will say.
+    """
+    section = per_agent.get("antigravity")
+    if section is not None:
+        return section
+    legacy = per_agent.get("gemini")
+    if not isinstance(legacy, dict):
+        return None
+    for key, value in legacy.items():
+        if key in GEMINI_TO_ANTIGRAVITY_COMPONENTS and not isinstance(value, bool):
+            raise ConfigError(f"[components.gemini].{key} must be true or false, got {value!r}")
+    return {
+        GEMINI_TO_ANTIGRAVITY_COMPONENTS[key]: value
+        for key, value in legacy.items()
+        if key in GEMINI_TO_ANTIGRAVITY_COMPONENTS
+    }
 
 
 _SOURCES_TABLE = "sources"
@@ -172,8 +200,10 @@ def build_config(raw: dict, *, exists: bool) -> RavenConfig:
         codex_components=_merge_component_overrides(
             per_agent.get("codex"), "components.codex", DEFAULT_CODEX_COMPONENTS
         ),
-        gemini_components=_merge_component_overrides(
-            per_agent.get("gemini"), "components.gemini", DEFAULT_GEMINI_COMPONENTS
+        antigravity_components=_merge_component_overrides(
+            _antigravity_section(per_agent),
+            "components.antigravity",
+            DEFAULT_ANTIGRAVITY_COMPONENTS,
         ),
         exclude_paths=exclude_paths,
         platform=platform,
@@ -237,12 +267,16 @@ def _section_blocks(text: str) -> dict[str, str]:
     blocks: dict[str, list[str]] = {"": []}
     current = ""
     for line in text.splitlines(keepends=True):
-        stripped = line.strip()
-        if stripped.startswith("[") and stripped.endswith("]"):
-            current = stripped
+        header = _SECTION_HEADER_RE.match(line)
+        if header:
+            current = header.group(1)
             blocks.setdefault(current, [])
         blocks[current].append(line)
     return {header: "".join(lines) for header, lines in blocks.items()}
+
+
+#: A table header, keyed without the trailing `# comment` TOML allows after it.
+_SECTION_HEADER_RE = re.compile(r"^\s*(\[\[?[^\[\]]+\]\]?)\s*(?:#.*)?$")
 
 
 def missing_config_sections(text: str, template_text: str) -> list[str]:
@@ -296,6 +330,108 @@ def sync_config_sections(destination: Path, template_name: str) -> list[str]:
     return appended
 
 
+#: Every comment line any release's starter config put in `[components.gemini]`.
+#: Migration drops these and carries any other comment over as the user's own.
+_RETIRED_GEMINI_COMMENTS = frozenset(
+    {
+        "# Gemini CLI adapter files. Every entry here is off by default, unlike the",
+        "# Claude and Codex sets above: set the ones you want to true and re-run",
+        "# `raven upgrade`. Gemini CLI skips a project's .gemini layer until you trust",
+        "# the folder, which `raven doctor` reports.",
+        "# GEMINI.md, a one-line file importing AGENTS.md, matching CLAUDE.md.",
+        "# Gemini CLI settings at .gemini/settings.json, rendered from Raven's MCP",
+        "# server definitions and hook wiring.",
+        "# Gemini CLI hook scripts under .gemini/hooks/raven-*.",
+        "# Gemini CLI helper scripts under .gemini/scripts/raven-*.",
+        "# Skills invoke these directly, so they stay installed even with hooks off.",
+        "# Gemini CLI subagent definitions under .gemini/agents/raven-*.md.",
+        "# Gemini CLI command approval policy at .gemini/policies/raven.toml.",
+        "# Gemini CLI command approval policy at .gemini/policies/raven.toml and",
+        "# scoped rule files under .gemini/rules/raven-*.",
+    }
+)
+
+
+def migrate_gemini_section(text: str, template_text: str) -> tuple[str, dict[str, bool] | None]:
+    """Replace a retired ``[components.gemini]`` section with ``[components.antigravity]``.
+
+    Returns ``(new text, migrated values)``; ``text`` comes back unchanged when
+    it has no Gemini section, so a second run is a no-op. The new section is the
+    starter config's, commented, with each key a Gemini key maps to set to that
+    key's value, followed by the user's own comment lines from the old section.
+    A config that already declares the Antigravity section keeps it as written
+    and only loses the Gemini one; the values then come back as None.
+    """
+    blocks = _section_blocks(text)
+    legacy_block = blocks.get(LEGACY_GEMINI_SECTION)
+    if legacy_block is None:
+        return text, {}
+    migrated: dict[str, bool] | None = None
+    if ANTIGRAVITY_SECTION in blocks:
+        replacement = ""
+    else:
+        components = parse_config_toml(text).get("components")
+        legacy = components.get("gemini") if isinstance(components, dict) else None
+        legacy = legacy if isinstance(legacy, dict) else {}
+        migrated = {
+            GEMINI_TO_ANTIGRAVITY_COMPONENTS[key]: value
+            for key, value in legacy.items()
+            if key in GEMINI_TO_ANTIGRAVITY_COMPONENTS and isinstance(value, bool)
+        }
+        replacement = _section_blocks(template_text)[ANTIGRAVITY_SECTION]
+        for key, value in migrated.items():
+            replacement = re.sub(
+                rf"(?m)^{key} = (?:true|false)$",
+                f"{key} = {str(value).lower()}",
+                replacement,
+            )
+        own_comments = [
+            line.strip()
+            for line in legacy_block.splitlines()
+            if line.strip().startswith("#") and line.strip() not in _RETIRED_GEMINI_COMMENTS
+        ]
+        if own_comments:
+            replacement = replacement.rstrip("\n") + "\n\n" + "\n".join(own_comments) + "\n"
+        # Keep the blank lines that separated the old section from the next.
+        trailing = legacy_block[len(legacy_block.rstrip("\n")) :] or "\n"
+        replacement = replacement.rstrip("\n") + trailing
+    parts = [
+        replacement if header == LEGACY_GEMINI_SECTION else body for header, body in blocks.items()
+    ]
+    return "".join(parts), migrated
+
+
+def migrate_gemini_config(
+    destination: Path, template_name: str
+) -> tuple[dict[str, bool] | None] | None:
+    """Rewrite the destination config's ``[components.gemini]``; None when it has none.
+
+    Otherwise a one-item tuple holding `migrate_gemini_section`'s values: a dict
+    of migrated keys, or None when an existing Antigravity section was kept.
+    """
+    path = destination / CONFIG_PATH
+    text = path.read_text(encoding="utf-8")
+    config = build_config(parse_config_toml(text), exists=True)
+    template_text = default_config_text(
+        template_name, config.include_readme, config.platform or "none"
+    )
+    updated, migrated = migrate_gemini_section(text, template_text)
+    if updated == text:
+        return None
+    path.write_text(updated, encoding="utf-8")
+    return (migrated,)
+
+
+def has_gemini_section(destination: Path) -> bool:
+    """Whether the destination config still declares the retired Gemini section."""
+    path = destination / CONFIG_PATH
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError:
+        return False
+    return LEGACY_GEMINI_SECTION in _section_blocks(text)
+
+
 def path_within(path: str, prefix: str) -> bool:
     """Whether ``path`` is ``prefix`` itself or a descendant directory entry of it."""
     return path == prefix or path.startswith(f"{prefix}/")
@@ -326,21 +462,23 @@ def _disabled_by_component(
 
 
 def component_disabled(relative: str, config: RavenConfig) -> bool:
-    """Whether ``relative`` falls under a component disabled globally, for Claude, for Codex, or for Gemini."""
+    """Whether ``relative`` falls under a component disabled globally or for one agent adapter."""
     return any(
         _disabled_by_component(relative, components, component_paths)
         for components, component_paths in [
             (config.components, COMPONENT_PATHS),
             (config.claude_components, CLAUDE_COMPONENT_PATHS),
             (config.codex_components, CODEX_COMPONENT_PATHS),
-            (config.gemini_components, GEMINI_COMPONENT_PATHS),
+            (config.antigravity_components, ANTIGRAVITY_COMPONENT_PATHS),
         ]
     )
 
 
-def gemini_component_excluded(relative: str, config: RavenConfig) -> bool:
-    """Whether ``relative`` falls under a disabled Gemini adapter component."""
-    return _disabled_by_component(relative, config.gemini_components, GEMINI_COMPONENT_PATHS)
+def antigravity_component_excluded(relative: str, config: RavenConfig) -> bool:
+    """Whether ``relative`` falls under a disabled Antigravity adapter component."""
+    return _disabled_by_component(
+        relative, config.antigravity_components, ANTIGRAVITY_COMPONENT_PATHS
+    )
 
 
 PLATFORM_GATED_SKILLS: dict[str, str] = {
@@ -450,8 +588,9 @@ _OPTIONAL_LINE_RE = re.compile(r"^\s*optional\s*=")
 #: starter config's commented example still learns what the key means.
 _MCP_SECTION_COMMENT = (
     "# Opt-in MCP servers Raven writes into .mcp.json, .codex/config.toml and\n"
-    "# .gemini/settings.json. Raven ships only Semgrep by default. A missing key means\n"
-    '# "not decided yet"; `optional = []` records the decision "none". Known names:\n'
+    "# .agents/plugins/raven/mcp_config.json. Raven ships only Semgrep by default.\n"
+    '# A missing key means "not decided yet"; `optional = []` records the decision\n'
+    '# "none". Known names:\n'
     '# "gitnexus". Change it with `raven upgrade --keep-mcp NAME` or `--drop-mcp NAME`.\n'
 )
 

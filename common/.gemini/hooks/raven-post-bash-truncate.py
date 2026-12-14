@@ -1,1 +1,0 @@
-../../../common/.claude/hooks/raven-post-bash-truncate.py

@@ -93,31 +93,25 @@ subagents = true
 # Codex rules are experimental and complement, not replace, hook guardrails.
 rules = true
 
-[components.gemini]
-# Gemini CLI adapter files. Every entry here is off by default, unlike the
-# Claude and Codex sets above: set the ones you want to true and re-run
-# `raven upgrade`. Gemini CLI skips a project's .gemini layer until you trust
-# the folder, which `raven doctor` reports.
+[components.antigravity]
+# Antigravity CLI (agy) adapter files. Every entry here is off by default,
+# unlike the Claude and Codex sets above: set the ones you want to true and
+# re-run `raven upgrade`. agy reads AGENTS.md and .agents/skills/ without
+# any of these.
 
-# GEMINI.md, a one-line file importing AGENTS.md, matching CLAUDE.md.
-root_instructions = false
-
-# Gemini CLI settings at .gemini/settings.json, rendered from Raven's MCP
-# server definitions and hook wiring.
-settings = false
-
-# Gemini CLI hook scripts under .gemini/hooks/raven-*.
+# Hook wiring at .agents/hooks.json and hook scripts under .agents/hooks/raven-*.
 hooks = false
 
-# Gemini CLI helper scripts under .gemini/scripts/raven-*.
+# agy helper scripts under .agents/scripts/raven-*.
 # Skills invoke these directly, so they stay installed even with hooks off.
 scripts = false
 
-# Gemini CLI subagent definitions under .gemini/agents/raven-*.md.
+# agy subagent definitions under .agents/agents/raven-*.md.
 subagents = false
 
-# Gemini CLI command approval policy at .gemini/policies/raven.toml.
-rules = false
+# A workspace plugin at .agents/plugins/raven/ carrying Raven's MCP servers,
+# since agy reads mcp_config.json only globally or from a plugin.
+mcp = false
 
 [exclude]
 # Additional template-relative paths to exclude from apply operations.
@@ -142,10 +136,12 @@ checkpoint_enforcement = true
 # can spell as paths. A PreToolUse hook matches each edited path, relative to
 # the repository root, against these fnmatch globs (`*` crosses directory
 # separators, so `migrations/*` covers the whole tree beneath it). On Claude
-# Code a match escalates the edit to a permission prompt; on Codex, which has
-# no `ask` decision yet, it adds a warning to the agent's context instead.
+# Code and Antigravity CLI a match escalates the edit to a permission prompt;
+# on Codex, which has no `ask` decision yet, it adds a warning to the agent's
+# context instead.
 # protected_paths = ["migrations/*", "infra/*.tf", "src/auth/*"]
-# "ask" (default) or "warn". `warn` adds context on both hosts and never prompts.
+# "ask" (default) or "warn". `warn` adds context on Claude Code and Codex and
+# never prompts; Antigravity has no context channel, so there it does nothing.
 # protected_paths_decision = "ask"
 
 [bash_output]
@@ -231,7 +227,7 @@ warn_negated_closing_keyword = true
 
 # [mcp]
 # Opt-in MCP servers Raven can write into .mcp.json, .codex/config.toml and
-# .gemini/settings.json. Raven ships only Semgrep by default; code-intelligence
+# .agents/plugins/raven/mcp_config.json. Raven ships only Semgrep by default; code-intelligence
 # indexes are optional because grep and LSP were as accurate in Raven's tests.
 # Commented out on purpose: a missing key means "not decided yet", and an
 # uncommented `optional = []` records the decision "none".

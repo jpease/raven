@@ -3,7 +3,7 @@
 The `gitnexus` MCP server is an opt-in catalog entry
 (`common/.raven/mcp-optional.json`) selected by `[mcp] optional` in
 `.raven/config.toml`. Raven owns `.mcp.json`, `.codex/config.toml` and
-`.gemini/settings.json` wholesale, so an unmodified copy is rewritten in place
+`.agents/plugins/raven/mcp_config.json` wholesale, so an unmodified copy is rewritten in place
 on upgrade: without a decision, a repository that had the server installed
 would silently lose it. This module turns that case into an explicit
 keep-or-remove question.
@@ -22,10 +22,11 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from .constants import ANTIGRAVITY_MCP_CONFIG_PATH
 from .models import RavenConfig
 
 #: The files Raven renders MCP servers into, relative to the repository root.
-MCP_CONFIG_PATHS = (".mcp.json", ".codex/config.toml", ".gemini/settings.json")
+MCP_CONFIG_PATHS = (".mcp.json", ".codex/config.toml", ANTIGRAVITY_MCP_CONFIG_PATH)
 
 _TOML_SERVER_RE = re.compile(r"^\[mcp_servers\.([A-Za-z0-9_-]+)\]", re.MULTILINE)
 
@@ -118,7 +119,7 @@ def prompt_to_keep_optional_server(name: str) -> bool:
         f"This repository has a '{name}' server configured. Keeping it records "
         f'`[mcp] optional = ["{name}"]` in .raven/config.toml; removing it records '
         "`optional = []` and Raven stops writing the server into .mcp.json, .codex/config.toml "
-        "and .gemini/settings.json (a file you have edited is not rewritten; it gets a "
+        "and .agents/plugins/raven/mcp_config.json (a file you have edited is not rewritten; it gets a "
         "guided-merge artifact instead)."
     )
     hint = SERVER_HINTS.get(name)

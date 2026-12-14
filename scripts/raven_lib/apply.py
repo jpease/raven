@@ -464,7 +464,7 @@ def _write_entry(entry: TemplateEntry, target: Path) -> None:
     """Write one entry's content to ``target``, rendered or copied as the entry demands.
 
     The rendered branch is not optional: `.mcp.json`, `.codex/config.toml` and
-    `.gemini/settings.json` are generated at install time (#271) and their
+    the Antigravity plugin's `mcp_config.json` are generated at install time (#271) and their
     ``source`` path need not exist on disk at all, so a plain ``copy2`` of it
     would fail outright.
     """
@@ -481,7 +481,7 @@ def adoption_needed(
 
     The structural check for a ``root_instructions`` adoptable: true for the
     still-symlinked shape a pre-#253 install left behind (a symlink is never
-    the correct content once the template ships CLAUDE.md/GEMINI.md as a plain
+    the correct content once the template ships CLAUDE.md as a plain
     ``@AGENTS.md`` file), and for a real file whose content differs.
 
     A ``config`` adoptable needs no such probe -- the ``needs_adoption``

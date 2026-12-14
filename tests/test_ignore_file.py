@@ -3,7 +3,7 @@ destination's own ``.ignore``, never whole-file copied.
 
 ripgrep, fd and ast-grep share the ``ignore`` crate and skip dot-directories
 unless a negation says otherwise, so without this file every ``.agents/``,
-``.claude/``, ``.codex/``, ``.gemini/`` and ``.raven/`` path Raven just installed is invisible
+``.claude/``, ``.codex/`` and ``.raven/`` path Raven just installed is invisible
 to the three tools Raven's own retrieval ladder names first. Raven's checkout
 has carried a root ``.ignore`` for years; no template shipped one.
 
@@ -50,7 +50,7 @@ SHIPPED_IGNORE = COMMON / raven.IGNORE_PATH
 # The dot-directories Raven installs guidance into. Pinned by hand, not derived
 # from a walk: adding a Raven-owned dot-directory should fail this test until
 # common/.ignore un-hides it, rather than pass by construction.
-RAVEN_DOT_DIRECTORIES = (".agents", ".claude", ".codex", ".gemini", ".raven")
+RAVEN_DOT_DIRECTORIES = (".agents", ".claude", ".codex", ".raven")
 
 
 def _required_lines(text: str) -> list[str]:
@@ -469,20 +469,18 @@ scripts = false
 subagents = false
 rules = false
 """
-GEMINI_ON = """[components.gemini]
-settings = true
+ANTIGRAVITY_ON = """[components.antigravity]
 hooks = true
 scripts = true
 subagents = true
-rules = true
-root_instructions = true
+mcp = true
 """
 
 
 class IgnoreMirrorCopyTests(RavenTestCase):
     """#350: per-agent copies of a file searchable elsewhere are hidden, once.
 
-    ``.codex/`` and ``.gemini/`` hooks and scripts are byte-identical copies of
+    ``.codex/`` and ``.agents/`` hooks and scripts are byte-identical copies of
     the ``.claude/`` ones, and ``.claude/skills`` mirrors ``.agents/skills``.
     Listing each one three times costs every broad search; hiding a copy whose
     canonical twin is absent would hide the file outright.
@@ -519,7 +517,7 @@ class IgnoreMirrorCopyTests(RavenTestCase):
 
     @unittest.skipUnless(shutil.which("rg"), "ripgrep not installed")
     def test_all_components_list_each_guidance_file_once(self):
-        self._install(GEMINI_ON)
+        self._install(ANTIGRAVITY_ON)
         listed = self._listed()
 
         self.assertNotIn(".raven/manifest.json", listed)
@@ -527,10 +525,10 @@ class IgnoreMirrorCopyTests(RavenTestCase):
         self.assertIn(".claude/scripts/raven-session.py", listed)
         self.assertIn(".agents/skills/raven-plan/SKILL.md", listed)
         self.assertIn(".codex/hooks.json", listed)
-        self.assertIn(".gemini/settings.json", listed)
+        self.assertIn(".agents/hooks.json", listed)
         by_content: dict[bytes, list[str]] = {}
         for relative in listed:
-            if relative.startswith((".agents/", ".claude/", ".codex/", ".gemini/")):
+            if relative.startswith((".agents/", ".claude/", ".codex/")):
                 content = (self.destination / relative).read_bytes()
                 by_content.setdefault(content, []).append(relative)
         duplicates = [paths for paths in by_content.values() if len(paths) > 1]

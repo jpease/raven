@@ -40,7 +40,7 @@ def _write(path: Path, text: str) -> None:
 def _config(
     platform: str | None = "none",
     template: str | None = None,
-    gemini_components: dict[str, bool] | None = None,
+    antigravity_components: dict[str, bool] | None = None,
 ) -> RavenConfig:
     return RavenConfig(
         template=template,
@@ -50,9 +50,9 @@ def _config(
         codex_components={},
         exclude_paths=[],
         platform=platform,
-        gemini_components=dict(raven.DEFAULT_GEMINI_COMPONENTS)
-        if gemini_components is None
-        else gemini_components,
+        antigravity_components=dict(raven.DEFAULT_ANTIGRAVITY_COMPONENTS)
+        if antigravity_components is None
+        else antigravity_components,
     )
 
 
@@ -350,11 +350,11 @@ class ClassifyDeactivatedTests(unittest.TestCase):
         self.assertEqual(result.removable, [])
         self.assertEqual(result.absent, [])
 
-    def test_gemini_gated_file_matching_baseline_is_removable(self) -> None:
+    def test_antigravity_gated_file_matching_baseline_is_removable(self) -> None:
         template, dest = self._setup()
-        rel = "GEMINI.md"
-        _write(template / rel, "@AGENTS.md\n")
-        _write(dest / rel, "@AGENTS.md\n")
+        rel = ".agents/hooks.json"
+        _write(template / rel, "{}\n")
+        _write(dest / rel, "{}\n")
         sha = file_sha256(dest / rel)
         manifest = {
             "schema": 1,
@@ -365,11 +365,11 @@ class ClassifyDeactivatedTests(unittest.TestCase):
         self.assertEqual(result.preserved, [])
         self.assertEqual(result.absent, [])
 
-    def test_gemini_gated_file_locally_modified_is_preserved(self) -> None:
+    def test_antigravity_gated_file_locally_modified_is_preserved(self) -> None:
         template, dest = self._setup()
-        rel = "GEMINI.md"
-        _write(template / rel, "@AGENTS.md\n")
-        _write(dest / rel, "@AGENTS.md\n# local edit\n")
+        rel = ".agents/agents/raven-test-debugger.md"
+        _write(template / rel, "agent\n")
+        _write(dest / rel, "agent\n# local edit\n")
         sha = file_sha256(template / rel)
         manifest = {
             "schema": 1,
@@ -380,19 +380,19 @@ class ClassifyDeactivatedTests(unittest.TestCase):
         self.assertEqual(result.removable, [])
         self.assertEqual(result.absent, [])
 
-    def test_gemini_enabled_file_is_not_classified(self) -> None:
+    def test_antigravity_enabled_file_is_not_classified(self) -> None:
         template, dest = self._setup()
-        rel = "GEMINI.md"
-        _write(template / rel, "@AGENTS.md\n")
-        _write(dest / rel, "@AGENTS.md\n")
+        rel = ".agents/hooks.json"
+        _write(template / rel, "{}\n")
+        _write(dest / rel, "{}\n")
         sha = file_sha256(dest / rel)
         manifest = {
             "schema": 1,
             "files": {rel: {"kind": "file", "installedSha256": sha, "sourceSha256": sha}},
         }
-        enabled_gemini = dict.fromkeys(raven.DEFAULT_GEMINI_COMPONENTS, True)
+        enabled = dict.fromkeys(raven.DEFAULT_ANTIGRAVITY_COMPONENTS, True)
         result = classify_deactivated(
-            template, dest, manifest, _config(gemini_components=enabled_gemini)
+            template, dest, manifest, _config(antigravity_components=enabled)
         )
         self.assertEqual(result, DeactivatedClassification([], [], []))
 

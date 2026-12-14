@@ -1,5 +1,7 @@
 # Research: Gemini CLI adapter surfaces
 
+Historical: Antigravity CLI replaced Gemini CLI on 2026-12-13; the current adapter is described in `common/.claude/docs/raven-agent-compatibility.md`.
+
 Verifies every Gemini CLI behavior issue #263 lists, ahead of the template work in #262's
 child issues. Follows the verification shape `raven-agent-compatibility.md` uses for Codex:
 an upstream URL per claim, and a live-run note wherever the docs were silent or ambiguous.
