@@ -1021,13 +1021,16 @@ def _verdict_fixed_cost(root: Path, transcript: str) -> Result:
 #: arm, per agent: the measured mean difference plus about 15%, rounded to 100.
 #: Claude: 5,508 (23,556 - 18,049), 5 `baseline` ablation trials on 2026-11-24,
 #: source `docs/evaluation/fixed-cost-attribution.md`. Codex: 3,671
-#: (20,366 - 16,695), 5 trials on 2026-11-24, same source.
+#: (20,366 - 16,695), 5 trials on 2026-11-24, same source. agy: 4,754 (14,422 -
+#: 9,668), 5 trials on 2026-12-13 with every Antigravity component on, source
+#: `docs/evaluation/data/agy-fixed-cost-2026-12-13.csv`.
 #: Comparing against control keeps an agent CLI's own prompt growth out of the
 #: check. Raise one only from a new measured figure (`docs/evaluation.md`,
 #: "Fixed-cost ceilings").
 FIXED_COST_OVERHEAD_CEILINGS = {
     "claude": 6_300,
     "codex": 4_200,  # raven-hygiene: allow -- measured 3,671 after security rules moved into AGENTS.md; x1.15 rule
+    "agy": 5_500,
 }
 
 

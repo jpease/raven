@@ -1,0 +1,11 @@
+run_stamp,agent,cli_version,model,scenario,arm,trial,passed,verdict_reason,total_tokens,tool_calls,raven_config,jobs,output_tokens,initial_context,turns,growth_per_turn,chars_hook,chars_installed_listing,chars_installed_read,chars_gate,chars_project_read,chars_other,usage_sums_match
+2026-12-13,agy,1.5.30,,fixed-cost,control,1,true,no tool calls; the token count is one session's fixed overhead,9670,0,config-agy-on.toml,1,39,9631,1,0.0,0,0,0,0,0,0,true
+2026-12-13,agy,1.5.30,,fixed-cost,raven,1,true,no tool calls; the token count is one session's fixed overhead,14414,0,config-agy-on.toml,1,37,14377,1,0.0,0,0,0,0,0,0,true
+2026-12-13,agy,1.5.30,,fixed-cost,control,2,true,no tool calls; the token count is one session's fixed overhead,9658,0,config-agy-on.toml,1,39,9619,1,0.0,0,0,0,0,0,0,true
+2026-12-13,agy,1.5.30,,fixed-cost,raven,2,true,no tool calls; the token count is one session's fixed overhead,14410,0,config-agy-on.toml,1,37,14373,1,0.0,0,0,0,0,0,0,true
+2026-12-13,agy,1.5.30,,fixed-cost,control,3,true,no tool calls; the token count is one session's fixed overhead,9651,0,config-agy-on.toml,1,35,9616,1,0.0,0,0,0,0,0,0,true
+2026-12-13,agy,1.5.30,,fixed-cost,raven,3,true,no tool calls; the token count is one session's fixed overhead,14444,0,config-agy-on.toml,1,37,14407,1,0.0,0,0,0,0,0,0,true
+2026-12-13,agy,1.5.30,,fixed-cost,control,4,true,no tool calls; the token count is one session's fixed overhead,9681,0,config-agy-on.toml,1,34,9647,1,0.0,0,0,0,0,0,0,true
+2026-12-13,agy,1.5.30,,fixed-cost,raven,4,true,no tool calls; the token count is one session's fixed overhead,14417,0,config-agy-on.toml,1,42,14375,1,0.0,0,0,0,0,0,0,true
+2026-12-13,agy,1.5.30,,fixed-cost,control,5,true,no tool calls; the token count is one session's fixed overhead,9678,0,config-agy-on.toml,1,39,9639,1,0.0,0,0,0,0,0,0,true
+2026-12-13,agy,1.5.30,,fixed-cost,raven,5,true,no tool calls; the token count is one session's fixed overhead,14425,0,config-agy-on.toml,1,44,14381,1,0.0,0,0,0,0,0,0,true
