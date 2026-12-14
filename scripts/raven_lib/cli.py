@@ -63,11 +63,10 @@ from .doctor import build_doctor_findings, missing_gate_tools
 from .findings import exit_code
 from .fleet import (
     build_fleet_findings,
-    load_registry,
     register,
     registry_path,
-    save_registry,
     stale_paths,
+    update_registry,
 )
 from .git_hooks import (
     detect_hook_manager,
@@ -1249,8 +1248,8 @@ def cmd_fleet(args: argparse.Namespace) -> int:
         if not stale:
             print("Nothing to prune: every registered repository still has a Raven install.")
         else:
-            remaining = [p for p in load_registry() if p not in set(stale)]
-            if save_registry(remaining):
+            gone = set(stale)
+            if update_registry(lambda current: [p for p in current if p not in gone]):
                 print("Forgot:")
                 for path in stale:
                     print(f"  {path}")
