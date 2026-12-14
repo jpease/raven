@@ -35,6 +35,35 @@ def _legacy_managed_block(content: str) -> str:
 
 
 class ManagedBlocksTests(RavenTestCase):
+    def test_block_update_preserves_crlf_and_unicode_separators_outside_block(self):
+        old_source = self.destination / "old" / "AGENTS.md"
+        new_source = self.destination / "new" / "AGENTS.md"
+        old_source.parent.mkdir()
+        new_source.parent.mkdir()
+        old_source.write_text("# Old RAVEN guidance\n", encoding="utf-8")
+        new_source.write_text("# New RAVEN guidance\n", encoding="utf-8")
+        before = "# Before\r\nfoo\u2028bar\x0cbaz\x85\r\n"
+        after = "\r\n# After\r\n"
+        block = raven.raven_managed_block(old_source.read_text(encoding="utf-8"))
+        target = self.destination / "AGENTS.md"
+        target.write_bytes((before + block.replace("\n", "\r\n") + after).encode("utf-8"))
+
+        raven.update_raven_block(raven.TemplateEntry("AGENTS.md", new_source), target)
+
+        data = target.read_bytes()
+        self.assertTrue(data.startswith(before.encode("utf-8")))
+        self.assertTrue(data.endswith(after.encode("utf-8")))
+        self.assertEqual(data.count(b"\n"), data.count(b"\r\n"))
+        self.assertIn(b"# New RAVEN guidance\r\n", data)
+
+    def test_appends_use_crlf_in_crlf_files(self):
+        gitignore = self.destination / ".gitignore"
+        gitignore.write_bytes(b"build/\r\n")
+        raven.ensure_settings_local_gitignored(self.destination)
+        data = gitignore.read_bytes()
+        self.assertGreater(len(data), len(b"build/\r\n"))
+        self.assertEqual(data.count(b"\n"), data.count(b"\r\n"))
+
     def test_applied_agents_block_can_be_safely_upgraded_without_touching_local_content(self):
         old_source = self.destination / "old" / "AGENTS.md"
         new_source = self.destination / "new" / "AGENTS.md"
