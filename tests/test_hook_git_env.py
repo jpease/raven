@@ -82,6 +82,9 @@ class PoisonedEnvironmentTests(RavenTestCase):
         hook = repo / "hook"
         hook.write_text((HOOKS_SRC / name).read_text(encoding="utf-8"), encoding="utf-8")
         hook.chmod(0o755)
+        lib_dir = repo / ".raven" / "git-hooks" / "lib"
+        lib_dir.mkdir(parents=True)
+        shutil.copy2(HOOKS_SRC / "lib" / "resolve-python.sh", lib_dir)
 
         env = {k: v for k, v in os.environ.items() if k != "PATH"}
         env["PATH"] = os.pathsep.join([str(bin_dir), "/usr/bin", "/bin"])

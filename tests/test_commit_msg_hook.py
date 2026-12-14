@@ -16,20 +16,20 @@ def _install_hook_into(repo: Path) -> Path:
     _repo_root() (issue #202) is install-layout-derived from the hook's own
     __file__, not the process cwd -- so a test exercising a fixture repo's
     config must run a copy of the hook installed at the same relative
-    offset (``.raven/git-hooks/commit-msg``) a real install would use, or
+    offset (``.raven/git-hooks/lib/commit-msg.py``) a real install would use, or
     _repo_root() resolves to this checkout's own tree instead of the
     fixture. Returns the installed hook's path.
     """
-    hooks_dir = repo / ".raven" / "git-hooks"
+    hooks_dir = repo / ".raven" / "git-hooks" / "lib"
     hooks_dir.mkdir(parents=True, exist_ok=True)
-    installed = hooks_dir / "commit-msg"
-    shutil.copy2(REPO_ROOT / "common" / ".raven" / "git-hooks" / "commit-msg", installed)
+    installed = hooks_dir / "commit-msg.py"
+    shutil.copy2(REPO_ROOT / "common" / ".raven" / "git-hooks" / "lib" / "commit-msg.py", installed)
     install_raven_config_lib(repo)
     return installed
 
 
 class CommitMsgHookTests(unittest.TestCase):
-    HOOK_PATH = REPO_ROOT / "common" / ".raven" / "git-hooks" / "commit-msg"
+    HOOK_PATH = REPO_ROOT / "common" / ".raven" / "git-hooks" / "lib" / "commit-msg.py"
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()

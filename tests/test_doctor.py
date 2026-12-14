@@ -2218,18 +2218,32 @@ class DoctorHookInterpreterTests(RavenTestCase):
         findings, _ = self._findings({})
 
         self.assertEqual(
-            [f.id for f in findings], ["doctor.python.missing.agent", "doctor.python.missing.codex"]
+            [f.id for f in findings],
+            [
+                "doctor.python.missing.git",
+                "doctor.python.missing.agent",
+                "doctor.python.missing.codex",
+            ],
         )
         self.assertTrue(all(f.severity is Severity.WARN for f in findings))
-        self.assertIn("cannot start", findings[1].title)
+        self.assertIn("cannot start", findings[0].title)
 
-    def test_a_missing_python3_is_left_to_the_git_hooks_own_loud_failure(self):
+    @unittest.skipIf(os.name == "nt", "the probe order differs on Windows")
+    def test_git_hooks_with_no_interpreter_are_a_warning(self):
         self._install_markers(".raven/git-hooks/pre-commit")
 
         findings, calls = self._findings({})
 
+        self.assertEqual([f.id for f in findings], ["doctor.python.missing.git"])
+        self.assertEqual(calls, ["python3", "python"])
+
+    @unittest.skipIf(os.name == "nt", "the probe order differs on Windows")
+    def test_git_hooks_with_only_python_are_fine(self):
+        self._install_markers(".raven/git-hooks/pre-commit")
+
+        findings, _ = self._findings({"python": "3 12\n"})
+
         self.assertEqual(findings, [])
-        self.assertEqual(calls, ["python3"])
 
     def test_doctor_includes_the_interpreter_warning(self):
         (self.destination / ".raven").mkdir()

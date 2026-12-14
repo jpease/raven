@@ -11,6 +11,7 @@
 .raven/git-hooks/pre-push text eol=lf
 .raven/git-hooks/commit-msg text eol=lf
 .raven/git-hooks/lib/raven_config.py text eol=lf
+.raven/git-hooks/lib/commit-msg.py text eol=lf
 .raven/git-hooks/lib/check-managed-block-integrity.py text eol=lf
 .raven/git-hooks/lib/check-ai-attribution-content.py text eol=lf
 .raven/git-hooks/lib/check-gate-relaxation.py text eol=lf

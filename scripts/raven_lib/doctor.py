@@ -1189,7 +1189,13 @@ def _hook_launchers() -> tuple[_HookLauncher, ...]:
     windows = os.name == "nt"
     shim = (".claude/hooks/raven-run-hook.sh", ".agents/hooks/raven-run-hook.sh")
     return (
-        _HookLauncher("git", "the git hooks", (".raven/git-hooks",), ("python3",), False),
+        _HookLauncher(
+            "git",
+            "the git hooks",
+            (".raven/git-hooks",),
+            ("py", "python", "python3") if windows else ("python3", "python"),
+            True,
+        ),
         _HookLauncher(
             "agent",
             "the Claude Code and Antigravity hooks",
@@ -1222,7 +1228,7 @@ def hook_interpreter_findings(destination: Path, runner: Runner = probe_runner) 
     it picks is below the floor. Agent hooks are fail-open, so either way they
     stop working with no signal a user sees; this is the durable place that
     says so. A version that cannot be read yields nothing. The git hooks fail
-    loudly without `python3`, so that case is left to them.
+    loudly without one, but only at the next commit; this says so ahead of it.
     """
     floor = ".".join(map(str, PYTHON_FLOOR))
     probes: dict[str, RunResult] = {}

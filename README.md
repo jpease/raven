@@ -21,6 +21,8 @@ Raven needs Python 3.11 or later, both for the installer and for the hooks it
 installs. The system `python3` on macOS is older; install a current Python and
 put it first on `PATH`. An older interpreter gets a one-line notice from the
 hook launchers, and its hooks can stop working without further warning.
+The git hooks use the first of `python3`, `python` or `py -3` that runs (the
+Windows order is reversed), so a python.org install on Windows works.
 
 Clone this repository somewhere and note where you put it. Then, from the
 repository you want Raven installed into:

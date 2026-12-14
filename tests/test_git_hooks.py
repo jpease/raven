@@ -49,6 +49,15 @@ class GitHookInstallerTests(unittest.TestCase):
         )
         self.git_hooks_src = self.destination / ".raven" / "git-hooks"
         self.git_hooks_src.mkdir(parents=True)
+        # The hooks source this lib, as in a real install.
+        (self.git_hooks_src / "lib").mkdir()
+        shutil.copy2(
+            raven.REPO_ROOT / "common" / ".raven" / "git-hooks" / "lib" / "resolve-python.sh",
+            self.git_hooks_src / "lib" / "resolve-python.sh",
+        )
+        # Not part of what a test commits: several need the tree to read as clean.
+        with (self.destination / ".git" / "info" / "exclude").open("a", encoding="utf-8") as f:
+            f.write("/.raven/git-hooks/lib/resolve-python.sh\n")
         self.git_hooks_dir = self.destination / ".git" / "hooks"
         self.git_hooks_dir.mkdir(exist_ok=True)
 
@@ -195,7 +204,7 @@ class GitHookInstallerTests(unittest.TestCase):
         self.assertTrue(hook_src.stat().st_mode & 0o111)
 
     def test_returns_empty_when_no_git_hooks_src_dir(self):
-        self.git_hooks_src.rmdir()
+        shutil.rmtree(self.git_hooks_src)
 
         installed = raven.install_git_hooks(self.destination)
 
@@ -352,7 +361,7 @@ class GitHookInstallerTests(unittest.TestCase):
         fake_python = bin_dir / "python3"
         fake_python.write_text(
             "#!/bin/sh\n"
-            f'if [ "$1" = "-c" ]; then exit {version_probe_exit}; fi\n'
+            f'if [ "$2" != "" ]; then exit {version_probe_exit}; fi\n'
             f'exec {shlex.quote(sys.executable)} "$@"\n',
             encoding="utf-8",
         )

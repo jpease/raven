@@ -36,19 +36,20 @@ esac
 # it; `just check-fast` may run a test suite that builds its own repositories.
 with_commit_index() {
     if [ -n "$raven_index_file" ]; then
-        env GIT_INDEX_FILE="$raven_index_file" "$@"
+        (
+            GIT_INDEX_FILE="$raven_index_file"
+            export GIT_INDEX_FILE
+            "$@"
+        )
     else
         "$@"
     fi
 }
 
-# Raven's hook scripts are written for Python 3.11 or later. An older python3
-# runs them until one uses newer syntax, then fails with a traceback that does
-# not say why. Name the cause first; the checks below still run.
-if command -v python3 >/dev/null 2>&1 &&
-    ! python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))' >/dev/null 2>&1; then
-    echo "raven: python3 is older than the 3.11 that Raven's git hooks need; a check below may fail for that reason" >&2
-fi
+# Find a Python that runs (`python3` is not a given on Windows); sourcing sets
+# raven_python, and raven_run_python fails with one line when there is none.
+. "$repo_root/.raven/git-hooks/lib/resolve-python.sh"
+raven_warn_old_python
 
 # Run the fast static checks (lint + format) when the task runner is available;
 # a failure blocks the commit. The slower type-check and test suite run once in
@@ -74,7 +75,7 @@ fi
 # rather than hard-failing.
 attribution_check="$repo_root/.raven/git-hooks/lib/check-ai-attribution-content.py"
 if [ -f "$attribution_check" ]; then
-    with_commit_index python3 "$attribution_check" staged || exit 1
+    with_commit_index raven_run_python "$attribution_check" staged || exit 1
 fi
 
 # Block direct edits inside a RAVEN:BEGIN/RAVEN:END managed block (AGENTS.md
@@ -82,7 +83,7 @@ fi
 # missing (a stale/partial install) rather than hard-failing.
 block_check="$repo_root/.raven/git-hooks/lib/check-managed-block-integrity.py"
 if [ -f "$block_check" ]; then
-    with_commit_index python3 "$block_check" || exit 1
+    with_commit_index raven_run_python "$block_check" || exit 1
 fi
 
 # Block a staged change that adds a blanket lint suppression -- one that names
@@ -91,7 +92,7 @@ fi
 # lib script is missing (a stale/partial install) rather than hard-failing.
 relaxation_check="$repo_root/.raven/git-hooks/lib/check-gate-relaxation.py"
 if [ -f "$relaxation_check" ]; then
-    with_commit_index python3 "$relaxation_check" || exit 1
+    with_commit_index raven_run_python "$relaxation_check" || exit 1
 fi
 
 # Block a staged `raven-precedent: <slug>` marker that names no entry in the
@@ -99,7 +100,7 @@ fi
 # missing (a stale/partial install) rather than hard-failing.
 precedent_check="$repo_root/.raven/git-hooks/lib/check-precedent-links.py"
 if [ -f "$precedent_check" ]; then
-    with_commit_index python3 "$precedent_check" || exit 1
+    with_commit_index raven_run_python "$precedent_check" || exit 1
 fi
 
 # Optional secret scan for staged changes; a detected leak blocks the commit.
