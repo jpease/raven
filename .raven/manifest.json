@@ -371,9 +371,9 @@
       "sourceSha256": "54cb6a0e8688e50a7b6e13db5b0e17224b8a89a35d838b1bc651f3677d2d4054"
     },
     ".claude/hooks/raven-post-bash-truncate.py": {
-      "installedSha256": "8b8972f817622b88636c46133f45fd49e2811081f72f8534d1ffd8c5cfcd3463",
+      "installedSha256": "e9d1c65cfbcb805581ffae5aac80ef523df2abe6813688ac4ebf9c64af565b4d",
       "kind": "file",
-      "sourceSha256": "8b8972f817622b88636c46133f45fd49e2811081f72f8534d1ffd8c5cfcd3463"
+      "sourceSha256": "e9d1c65cfbcb805581ffae5aac80ef523df2abe6813688ac4ebf9c64af565b4d"
     },
     ".claude/hooks/raven-post-edit-format.py": {
       "installedSha256": "ae1da410e5e7f865ce705ff7a18cb92223311b82ae170943f9ec304e24b39779",
@@ -386,9 +386,9 @@
       "sourceSha256": "dba82ba02f0827e4d7196587e79e2d5778459c3aaf7d2efb1640ab3fc709d908"
     },
     ".claude/hooks/raven-pre-bash-test-scope.py": {
-      "installedSha256": "a5a9c1d54eea69b7c4c1636c80d4c756c74ca7667bf1851b323a46264f475445",
+      "installedSha256": "275be6d2b9ddc7c3541306b6629671f01e2a51a7c930c983deb2a5196063e4ed",
       "kind": "file",
-      "sourceSha256": "a5a9c1d54eea69b7c4c1636c80d4c756c74ca7667bf1851b323a46264f475445"
+      "sourceSha256": "275be6d2b9ddc7c3541306b6629671f01e2a51a7c930c983deb2a5196063e4ed"
     },
     ".claude/hooks/raven-pre-edit-guard.py": {
       "installedSha256": "541411614f1519334fa327ec18a58a5d890cb41eb302de061c4c62f92c7255a0",
@@ -676,9 +676,9 @@
       "sourceSha256": "dba82ba02f0827e4d7196587e79e2d5778459c3aaf7d2efb1640ab3fc709d908"
     },
     ".codex/hooks/raven-pre-bash-test-scope.py": {
-      "installedSha256": "a5a9c1d54eea69b7c4c1636c80d4c756c74ca7667bf1851b323a46264f475445",
+      "installedSha256": "275be6d2b9ddc7c3541306b6629671f01e2a51a7c930c983deb2a5196063e4ed",
       "kind": "file",
-      "sourceSha256": "a5a9c1d54eea69b7c4c1636c80d4c756c74ca7667bf1851b323a46264f475445"
+      "sourceSha256": "275be6d2b9ddc7c3541306b6629671f01e2a51a7c930c983deb2a5196063e4ed"
     },
     ".codex/hooks/raven-pre-edit-guard.py": {
       "installedSha256": "541411614f1519334fa327ec18a58a5d890cb41eb302de061c4c62f92c7255a0",
@@ -801,8 +801,8 @@
     "pyright",
     "pytest"
   ],
-  "ravenVersion": "02951d7bf47f-dirty",
+  "ravenVersion": "bb3c97666cf3-dirty",
   "schema": 1,
   "template": "python",
-  "updatedAt": "2026-12-14T18:48:04.171620+00:00"
+  "updatedAt": "2026-12-14T18:58:36.563361+00:00"
 }

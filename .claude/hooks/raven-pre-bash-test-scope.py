@@ -14,16 +14,20 @@ guidance asks for.
 Shared byte-for-byte between the Claude and Codex adapters: both deliver
 ``hookSpecificOutput.additionalContext`` from a PreToolUse command hook, and
 both put ``session_id`` in the payload, which is what makes "first in this
-session" answerable. The stamp lives under the temp directory, never in the
-repository. No ``session_id`` means no stamp and therefore no nudge, rather
+session" answerable. The stamp lives in a private per-user directory under the temp directory,
+never in the repository. No ``session_id`` means no stamp and therefore no nudge, rather
 than a nudge on every test command.
 """
 
 from __future__ import annotations
 
+import contextlib
+import getpass
 import json
+import os
 import re
 import shlex
+import stat
 import sys
 import tempfile
 from pathlib import Path
@@ -173,9 +177,45 @@ def classify(command: str) -> str | None:
     return "whole"
 
 
-def _stamp_path(session_id: str) -> Path:
+def _private_directory(prefix: str) -> Path | None:
+    """A per-user ``<tempdir>/<prefix>-<uid>`` directory only this user can use, or None.
+
+    The shared temp directory may be world-writable, so another user can plant a
+    directory or symlink at the expected name. An existing entry is accepted
+    only when it is a real directory owned by this user with mode ``0o700``.
+    """
+    if hasattr(os, "getuid"):
+        owner: int | str = os.getuid()
+    else:
+        owner = "".join(ch for ch in getpass.getuser() if ch.isalnum() or ch in "-_") or "user"
+    path = Path(tempfile.gettempdir()) / f"{prefix}-{owner}"
+    try:
+        with contextlib.suppress(FileExistsError):
+            os.mkdir(path, 0o700)
+        info = os.lstat(path)
+    except OSError:
+        return None
+    if not stat.S_ISDIR(info.st_mode):
+        return None
+    if hasattr(os, "getuid") and (info.st_uid != owner or stat.S_IMODE(info.st_mode) != 0o700):
+        return None
+    return path
+
+
+def _claim_stamp(session_id: str, verdict: str) -> bool:
+    """Create this session's stamp; False when it exists or cannot be made safely."""
+    directory = _private_directory(STAMP_PREFIX.rstrip("-"))
+    if directory is None:
+        return False
     safe = "".join(ch for ch in session_id if ch.isalnum() or ch in "-_")[:64]
-    return Path(tempfile.gettempdir()) / f"{STAMP_PREFIX}{safe}"
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+    try:
+        fd = os.open(directory / safe, flags, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(verdict)
+    except OSError:
+        return False
+    return True
 
 
 def main() -> int:
@@ -192,12 +232,7 @@ def main() -> int:
     verdict = classify(command)
     if verdict is None:
         return 0
-    stamp = _stamp_path(session_id)
-    if stamp.exists():
-        return 0
-    try:
-        stamp.write_text(verdict, encoding="utf-8")
-    except OSError:
+    if not _claim_stamp(session_id, verdict):
         return 0
     if verdict != "whole":
         return 0

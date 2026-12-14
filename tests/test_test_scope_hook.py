@@ -6,6 +6,7 @@ import json
 import os
 import subprocess
 import sys
+import unittest
 from pathlib import Path
 
 from helpers import REPO_ROOT, RavenTestCase, load_script_module
@@ -108,7 +109,7 @@ class EndToEndTests(RavenTestCase):
         return result.stdout
 
     def _stamps(self) -> list[Path]:
-        return sorted(self.destination.glob("raven-test-scope-*"))
+        return sorted(p for p in self.destination.glob("raven-test-scope-*/*") if p.is_file())
 
     def test_first_whole_suite_run_gets_one_sentence(self):
         output = json.loads(self._run("pytest -q"))["hookSpecificOutput"]
@@ -139,3 +140,18 @@ class EndToEndTests(RavenTestCase):
         self.assertEqual(self._stamps(), [])
         # The session's first *test* command is still to come.
         self.assertNotEqual(self._run("pytest"), "")
+
+    @unittest.skipIf(os.name == "nt", "POSIX modes")
+    def test_stamp_lives_in_a_private_directory(self):
+        self._run("pytest -q")
+        (stamp,) = self._stamps()
+        self.assertEqual(stamp.parent.stat().st_mode & 0o777, 0o700)
+        self.assertEqual(stamp.stat().st_mode & 0o777, 0o600)
+
+    @unittest.skipIf(os.name == "nt", "POSIX symlinks")
+    def test_a_planted_symlink_directory_is_not_followed(self):
+        target = self.destination / "attacker"
+        target.mkdir()
+        (self.destination / f"raven-test-scope-{os.getuid()}").symlink_to(target)
+        self.assertEqual(self._run("pytest -q"), "")
+        self.assertEqual(list(target.iterdir()), [])

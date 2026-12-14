@@ -14,6 +14,7 @@ import os
 import shutil
 import subprocess
 import sys
+import unittest
 from pathlib import Path
 
 from helpers import REPO_ROOT, RavenTestCase, load_script_module
@@ -134,6 +135,54 @@ class EndToEndTests(RavenTestCase):
         self.assertEqual(
             Path(path).read_text(encoding="utf-8"), self._payload(300)["tool_response"]["stdout"]
         )
+
+    def _private_dir(self) -> Path:
+        return self.destination / "tmp" / f"raven-bash-output-{os.getuid()}"
+
+    @unittest.skipIf(os.name == "nt", "POSIX modes")
+    def test_spill_directory_and_file_are_private_to_the_user(self):
+        hook = self._install("[bash_output]\nmax_lines = 50\n")
+        updated = json.loads(self._run(hook, self._payload(300)).stdout)["hookSpecificOutput"][
+            "updatedToolOutput"
+        ]
+        path = Path(self._spill_path(updated["stdout"]))
+        self.assertEqual(path.parent, self._private_dir())
+        self.assertEqual(path.parent.stat().st_mode & 0o777, 0o700)
+        self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+
+    @unittest.skipIf(os.name == "nt", "POSIX symlinks")
+    def test_a_planted_symlink_is_not_followed_and_output_stays_whole(self):
+        hook = self._install("[bash_output]\nmax_lines = 50\n")
+        target = self.destination / "attacker"
+        target.mkdir()
+        self._private_dir().symlink_to(target)
+        result = self._run(hook, self._payload(300))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, "")
+        self.assertEqual(list(target.iterdir()), [])
+
+    @unittest.skipIf(os.name == "nt", "POSIX modes")
+    def test_a_pre_created_open_directory_is_refused(self):
+        hook = self._install("[bash_output]\nmax_lines = 50\n")
+        planted = self._private_dir()
+        planted.mkdir()
+        planted.chmod(0o755)
+        result = self._run(hook, self._payload(300))
+        self.assertEqual(result.stdout, "")
+        self.assertEqual(list(planted.iterdir()), [])
+
+    @unittest.skipIf(os.name == "nt", "POSIX symlinks")
+    def test_a_planted_symlink_at_the_file_name_is_not_followed(self):
+        hook = self._install("[bash_output]\nmax_lines = 50\n")
+        first = json.loads(self._run(hook, self._payload(300)).stdout)
+        path = Path(self._spill_path(first["hookSpecificOutput"]["updatedToolOutput"]["stdout"]))
+        victim = self.destination / "victim"
+        victim.write_text("keep", encoding="utf-8")
+        path.unlink()
+        path.symlink_to(victim)
+        result = self._run(hook, self._payload(300))
+        self.assertEqual(result.stdout, "")
+        self.assertEqual(victim.read_text(encoding="utf-8"), "keep")
 
     def _spill_path(self, text: str) -> str:
         line = next(line for line in text.splitlines() if "Full output:" in line)
