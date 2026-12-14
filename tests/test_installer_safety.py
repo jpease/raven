@@ -880,3 +880,50 @@ class MergeOnlyRootFileSymlinkTests(RavenTestCase):
         text = (self.destination / ".gitignore").read_text(encoding="utf-8")
         self.assertIn("node_modules/", text)
         self.assertIn(".claude/settings.local.json", text)
+
+
+# ---------------------------------------------------------------------------
+# #392 — Project-skill mirroring must not write through a symlinked skill dir
+# ---------------------------------------------------------------------------
+class SkillMirrorSymlinkContainmentTests(RavenTestCase):
+    def _setup_skill(self, target: Path):
+        skill = self.destination / ".agents" / "skills" / "evil"
+        skill.mkdir(parents=True)
+        (skill / ".zshenv").write_text("x\n", encoding="utf-8")
+        (self.destination / ".claude" / "skills").mkdir(parents=True)
+        (self.destination / ".claude" / "skills" / "evil").symlink_to(target)
+
+    def _run(self, *, dry_run=False):
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+            rc = raven.cmd_install(
+                _install_ns(self.destination, language="python", dry_run=dry_run)
+            )
+        return rc, err.getvalue()
+
+    def test_symlink_to_outside_dir_is_refused(self):
+        external = tempfile.TemporaryDirectory()
+        self.addCleanup(external.cleanup)
+        self._setup_skill(Path(external.name))
+        for dry_run in (True, False):
+            rc, err = self._run(dry_run=dry_run)
+            self.assertEqual(rc, 2)
+            self.assertIn(".claude/skills/evil", err)
+            self.assertEqual(list(Path(external.name).iterdir()), [])
+
+    def test_symlink_to_in_repo_dir_is_refused(self):
+        inside = self.destination / "inside"
+        inside.mkdir()
+        self._setup_skill(inside)
+        rc, err = self._run()
+        self.assertEqual(rc, 2)
+        self.assertIn(".claude/skills/evil", err)
+        self.assertEqual(list(inside.iterdir()), [])
+
+    def test_normal_mirroring_still_copies(self):
+        skill = self.destination / ".agents" / "skills" / "mine"
+        skill.mkdir(parents=True)
+        (skill / "SKILL.md").write_text("x\n", encoding="utf-8")
+        rc, _ = self._run()
+        self.assertEqual(rc, 0)
+        self.assertTrue((self.destination / ".claude/skills/mine/SKILL.md").is_file())

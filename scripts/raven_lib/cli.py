@@ -22,6 +22,7 @@ from .apply import (
     classify,
     find_path_collisions,
     find_state_symlink_collisions,
+    pending_skill_mirror_paths,
     prompt_for_adoption,
     prompt_for_template_switch,
 )
@@ -30,6 +31,7 @@ from .blocks import pending_merge_paths, remove_merge_artifacts
 from .config import (
     ConfigError,
     _update_config_platform,
+    component_disabled,
     default_config_text,
     has_gemini_section,
     load_config,
@@ -50,6 +52,7 @@ from .constants import (
     MERGE_ONLY_WRITE_PATHS,
     NON_TEMPLATE_DIRS,
     REPO_ROOT,
+    SKILLS_COMPAT_PATH,
     STARTER_TOOL_CONFIG_PATHS,
     SYMLINK_CHECKOUT_FIX,
     VALID_PLATFORMS,
@@ -368,6 +371,7 @@ def _build_run_plan(
     requested_overrides_norm: list[str],
     existing_overrides: set[str],
     adopt_paths: list[str] | None = None,
+    config: RavenConfig | None = None,
 ) -> RunPlan:
     """Compute the apply plan and every precondition `_run` must check before writing.
 
@@ -380,7 +384,12 @@ def _build_run_plan(
         existing_overrides,
         adopt_paths=adopt_paths,
     )
-    collisions = find_path_collisions(destination, _planned_write_paths(plan))
+    write_paths = _planned_write_paths(plan)
+    if config is None or not component_disabled(SKILLS_COMPAT_PATH, config):
+        # Project-skill mirror copies are unplanned writes; guard their
+        # ancestors (a symlinked `.claude/skills/<name>`) like any other (#392).
+        write_paths += pending_skill_mirror_paths(destination)
+    collisions = find_path_collisions(destination, write_paths)
     state_symlinks = find_state_symlink_collisions(
         destination,
         [CONFIG_PATH.as_posix(), MANIFEST_PATH.as_posix(), *MERGE_ONLY_WRITE_PATHS],
@@ -547,6 +556,7 @@ def _run(
         requested_overrides_norm,
         existing_overrides,
         adopt_paths,
+        config,
     )
     plan = run_plan.plan
     collisions = run_plan.collisions
