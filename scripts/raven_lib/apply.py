@@ -392,7 +392,7 @@ def mirror_project_skills(destination: Path) -> tuple[list[str], list[str]]:
                 diverged.append(f"{SKILLS_COMPAT_PATH}/{relative.as_posix()}")
             continue
         copy.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(source, copy)
+        copy_writable(source, copy)
         mirrored.append(f"{SKILLS_COMPAT_PATH}/{relative.as_posix()}")
     ignored = [
         skill
@@ -464,6 +464,19 @@ def find_state_symlink_collisions(destination: Path, relatives: Iterable[str]) -
     return sorted(collisions)
 
 
+def copy_writable(source: Path, target: Path) -> None:
+    """Copy ``source`` to ``target`` keeping its mode but always owner-writable.
+
+    A read-only template checkout would otherwise install 0444 files that the
+    next upgrade cannot overwrite. An existing (possibly read-only) target is
+    unlinked first so a legacy 0444 install heals.
+    """
+    if target.is_symlink() or target.exists():
+        target.unlink()
+    shutil.copy2(source, target)
+    target.chmod(target.stat().st_mode | 0o200)
+
+
 def copy_paths(
     template: Path,
     destination: Path,
@@ -499,9 +512,9 @@ def copy_paths(
         else:
             if target.is_symlink():
                 target.unlink()
-            shutil.copy2(entry.source, target)
+            copy_writable(entry.source, target)
             if eol != b"\n":
-                # Keep a CRLF working copy CRLF (write_bytes preserves the mode copy2 set).
+                # Keep a CRLF working copy CRLF (write_bytes preserves the copied mode).
                 target.write_bytes(apply_eol(entry.source.read_bytes(), eol))
 
 
@@ -516,7 +529,7 @@ def _write_entry(entry: TemplateEntry, target: Path) -> None:
     if entry.rendered_content is not None:
         target.write_bytes(entry.rendered_content)
     else:
-        shutil.copy2(entry.source, target)
+        copy_writable(entry.source, target)
 
 
 def adoption_needed(
