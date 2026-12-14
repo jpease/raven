@@ -97,6 +97,41 @@ class RegistryTests(FleetTestCase):
         self.assertEqual(fleet.raven_home(), Path(self.home.name))
 
 
+class RegistrySafetyTests(FleetTestCase):
+    def _registry_file(self) -> Path:
+        return Path(self.home.name) / "repos.json"
+
+    def test_unknown_schema_survives_register(self):
+        original = '{"schema":2,"repos":["/a","/b","/c"]}'
+        self._registry_file().write_text(original, encoding="utf-8")
+        self.assertFalse(fleet.register(self._repo("a")))
+        self.assertEqual(self._registry_file().read_text(encoding="utf-8"), original)
+
+    def test_truncated_json_survives_register(self):
+        original = '{"schema":1,"repos":["/a"'
+        self._registry_file().write_text(original, encoding="utf-8")
+        self.assertFalse(fleet.register(self._repo("a")))
+        self.assertEqual(self._registry_file().read_text(encoding="utf-8"), original)
+
+    def test_concurrent_registrations_keep_every_entry(self):
+        import threading
+
+        repos = [self._repo(f"r{i}") for i in range(12)]
+        start = threading.Barrier(len(repos))
+
+        def work(repo):
+            start.wait()
+            fleet.register(repo)
+
+        threads = [threading.Thread(target=work, args=(r,)) for r in repos]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        self.assertEqual(fleet.load_registry(), sorted(r.resolve() for r in repos))
+        self.assertEqual([p.name for p in Path(self.home.name).glob("*.tmp")], [])
+
+
 class FleetFindingTests(FleetTestCase):
     def test_an_empty_registry_is_informational_not_a_warning(self):
         findings = self._findings()

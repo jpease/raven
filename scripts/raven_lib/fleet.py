@@ -19,12 +19,21 @@ what the tests use; nothing writes outside it.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
+import sys
+import threading
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 from .findings import Finding, Severity
 from .manifest import git_ref, load_manifest
+
+if sys.platform == "win32":
+    import msvcrt
+else:
+    import fcntl
 
 #: Registry schema version. Bump only for a breaking shape change; an unknown
 #: version is treated as unreadable rather than guessed at.
@@ -46,60 +55,108 @@ def registry_path() -> Path:
     return raven_home() / "repos.json"
 
 
+def _read_registry(path: Path) -> list[Path] | None:
+    """Registered paths, ``[]`` for a missing file, ``None`` when present but unusable."""
+    try:
+        text = path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return []
+    except OSError:
+        return None
+    try:
+        payload = json.loads(text)
+    except ValueError:
+        return None
+    if not isinstance(payload, dict) or payload.get("schema") != REGISTRY_SCHEMA:
+        return None
+    repos = payload.get("repos")
+    if not isinstance(repos, list):
+        return None
+    return sorted({Path(entry) for entry in repos if isinstance(entry, str) and entry})
+
+
 def load_registry() -> list[Path]:
     """Every registered repository path, de-duplicated and sorted.
 
     Returns an empty list for a missing, unreadable, or unknown-schema file.
     A registry is a convenience, never a source of truth: failing to read one
     must never break `install`, and must never be reported as if the user had
-    no Raven installs.
+    no Raven installs. Writers use `update_registry`, which refuses to replace
+    a file it could not read.
+    """
+    return _read_registry(registry_path()) or []
+
+
+@contextlib.contextmanager
+def _locked(path: Path) -> Iterator[None]:
+    """Hold an exclusive lock on a sidecar file beside ``path`` (POSIX and Windows)."""
+    with open(path.with_name(path.name + ".lock"), "a+b") as handle:
+        if sys.platform == "win32":
+            while True:
+                try:
+                    msvcrt.locking(handle.fileno(), msvcrt.LK_LOCK, 1)
+                    break
+                except OSError:
+                    continue
+        else:
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            if sys.platform == "win32":
+                handle.seek(0)
+                msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+            else:
+                fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+
+
+def update_registry(change: Callable[[list[Path]], list[Path]]) -> bool:
+    """Apply ``change`` to the registered paths, returning whether the file changed.
+
+    The read-modify-write runs under an exclusive lock and lands through a
+    temp file and `os.replace`, so concurrent installs neither lose entries nor
+    leave a half-written file. A file that exists but is unreadable or has an
+    unknown schema is left untouched. Best-effort by design: a read-only or
+    missing home directory means no fleet view, not a failed install.
     """
     path = registry_path()
-    try:
-        payload = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return []
-    if not isinstance(payload, dict) or payload.get("schema") != REGISTRY_SCHEMA:
-        return []
-    repos = payload.get("repos")
-    if not isinstance(repos, list):
-        return []
-    return sorted({Path(entry) for entry in repos if isinstance(entry, str) and entry})
-
-
-def save_registry(paths: list[Path]) -> bool:
-    """Write the registry, returning whether it was written.
-
-    Best-effort by design: a read-only or missing home directory means no fleet
-    view, not a failed install.
-    """
-    path = registry_path()
-    payload = {
-        "schema": REGISTRY_SCHEMA,
-        "repos": sorted({str(p) for p in paths}),
-    }
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+        with _locked(path):
+            current = _read_registry(path)
+            if current is None:
+                return False
+            updated = sorted({str(p) for p in change(current)})
+            if path.exists() and updated == sorted(str(p) for p in current):
+                return False
+            payload = {"schema": REGISTRY_SCHEMA, "repos": updated}
+            tmp = path.with_name(f"{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+            try:
+                tmp.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+                os.replace(tmp, path)
+            finally:
+                tmp.unlink(missing_ok=True)
     except OSError:
         return False
     return True
+
+
+def save_registry(paths: list[Path]) -> bool:
+    """Replace the registry's contents with ``paths``; see `update_registry`."""
+    return update_registry(lambda _current: paths)
 
 
 def register(destination: Path) -> bool:
     """Record ``destination`` as a Raven install, returning whether the registry changed.
 
     Called after a successful `install` or `upgrade`. Idempotent, and silent on
-    failure -- see `save_registry`.
+    failure -- see `update_registry`.
     """
     try:
         resolved = destination.resolve()
     except OSError:
         return False
-    existing = load_registry()
-    if resolved in existing:
-        return False
-    return save_registry([*existing, resolved])
+    return update_registry(lambda current: current if resolved in current else [*current, resolved])
 
 
 def _installed_version(destination: Path) -> str | None:
