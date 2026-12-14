@@ -98,6 +98,55 @@ class ManifestTests(RavenTestCase):
         self.assertNotIn(path, classification.needs_merge)
         self.assertNotIn(path, classification.will_upgrade)
 
+    def _install_older_crlf(self, path, older):
+        raven.copy_paths(self.template, self.destination, [path])
+        raven.update_manifest(
+            self.destination,
+            "python",
+            self.template,
+            self.excludes,
+            raven.load_config(self.destination),
+            [path],
+        )
+        target = self.destination / path
+        target.write_bytes(older.replace(b"\n", b"\r\n"))
+        old_hash = raven.sha256_bytes(older)  # manifests record LF hashes
+        manifest = raven.load_manifest(self.destination)
+        manifest["files"][path]["installedSha256"] = old_hash
+        manifest["files"][path]["sourceSha256"] = old_hash
+        raven.save_manifest(self.destination, manifest)
+        return target
+
+    def test_crlf_copy_of_unmodified_older_file_upgrades_and_keeps_crlf(self):
+        path = ".claude/docs/raven-guardrails.md"
+        target = self._install_older_crlf(path, b"old template content\nsecond line\n")
+
+        classification = raven.classify(self.template, self.destination, self.excludes)
+        self.assertIn(path, classification.will_upgrade)
+        self.assertNotIn(path, classification.needs_merge)
+
+        raven.copy_paths(self.template, self.destination, [path])
+        data = target.read_bytes()
+        self.assertIn(b"\r\n", data)
+        self.assertEqual(data.replace(b"\r\n", b"\n"), (self.template / path).read_bytes())
+
+    def test_crlf_copy_identical_to_source_is_identical(self):
+        path = ".claude/scripts/raven-tool-check.py"
+        raven.copy_paths(self.template, self.destination, [path])
+        target = self.destination / path
+        target.write_bytes(target.read_bytes().replace(b"\n", b"\r\n"))
+
+        classification = raven.classify(self.template, self.destination, self.excludes)
+        self.assertIn(path, classification.identical)
+
+    def test_real_edit_in_crlf_copy_is_still_modified(self):
+        path = ".claude/scripts/raven-tool-check.py"
+        target = self._install_older_crlf(path, b"old template content\nsecond line\n")
+        target.write_bytes(b"old template content\r\nuser edit\r\n")
+
+        classification = raven.classify(self.template, self.destination, self.excludes)
+        self.assertIn(path, classification.needs_merge)
+
     def test_final_newline_only_diff_upgrades_instead_of_merging(self):
         path = ".claude/scripts/raven-tool-check.py"
         raven.copy_paths(self.template, self.destination, [path])
