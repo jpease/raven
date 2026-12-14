@@ -956,11 +956,18 @@ def _mirror_copy_ignore_lines(destination: Path) -> list[str]:
     return lines
 
 
+def _is_generated_copy_line(line: str) -> bool:
+    """Whether ``line`` has the shape `_mirror_copy_ignore_lines` emits."""
+    return any(line.startswith(f"{copy_rel}/raven-") for copy_rel, _ in _MIRROR_COPY_DIRS)
+
+
 def _split_ignore_copies_block(text: str) -> tuple[str, list[str]]:
     """Remove Raven's copies block from ``text``; return the rest and the block's lines.
 
-    The block is the header line plus the non-blank lines under it, along
-    with the one blank separator line Raven wrote above it.
+    The block is the header line plus the lines under it that Raven could
+    have generated (see `_is_generated_copy_line`), along with the one blank
+    separator line Raven wrote above it. The first other line ends the block
+    and is kept, so a line a user appends after it survives (#396).
     """
     lines = text.splitlines(keepends=True)
     try:
@@ -968,7 +975,7 @@ def _split_ignore_copies_block(text: str) -> tuple[str, list[str]]:
     except StopIteration:
         return text, []
     end = start + 1
-    while end < len(lines) and lines[end].strip():
+    while end < len(lines) and _is_generated_copy_line(lines[end].strip()):
         end += 1
     block = [line.strip() for line in lines[start + 1 : end]]
     if start and not lines[start - 1].strip():

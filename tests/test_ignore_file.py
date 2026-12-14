@@ -573,6 +573,24 @@ class IgnoreMirrorCopyTests(RavenTestCase):
         self.assertNotIn(".codex/scripts/raven-*", lines)
         self.assertIn(".claude/skills/raven-*", lines)
 
+    def test_a_user_line_after_the_copies_block_survives_upgrade(self):
+        self._install()
+        target = self.destination / raven.IGNORE_PATH
+        with target.open("a", encoding="utf-8") as f:
+            f.write("my-local-dir/\n")
+        # A template change that alters Raven's own lines.
+        (self.destination / ".codex" / "hooks" / "raven-pre-bash-guard.py").write_text(
+            "# changed\n", encoding="utf-8"
+        )
+
+        raven.ensure_ignore_lines(self.destination)
+        raven.ensure_ignore_lines(self.destination)
+
+        lines = self._ignore_text().splitlines()
+        self.assertEqual(lines.count("my-local-dir/"), 1)
+        self.assertNotIn(".codex/hooks/raven-*", lines)
+        self.assertIn(".codex/hooks/raven-session-checkpoint.py", lines)
+
     def test_an_old_negation_only_ignore_gains_the_lines_once(self):
         self._install()
         old = (
