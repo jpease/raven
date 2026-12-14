@@ -50,6 +50,34 @@ class ApplyTests(RavenTestCase):
         self.assertEqual(classification.needs_merge, [])
         self.assertEqual(classification.excluded, ["README.md"])
 
+    def test_read_only_source_installs_writable_and_upgrades(self):
+        # #403: copy2 carried a read-only source's 0444 into the install, so the
+        # next upgrade's overwrite raised PermissionError mid-apply.
+        rel = ".claude/scripts/raven-tool-check.py"
+        source = self.template / rel
+        original = source.stat().st_mode
+        self.addCleanup(source.chmod, original)
+        source.chmod(0o555)
+
+        raven.copy_paths(self.template, self.destination, [rel])
+        target = self.destination / rel
+        mode = target.stat().st_mode
+        self.assertTrue(mode & 0o200, "installed copy must be user-writable")
+        self.assertTrue(mode & 0o100, "exec bit must survive")
+
+        raven.copy_paths(self.template, self.destination, [rel])
+        self.assertEqual(target.read_bytes(), source.read_bytes())
+
+    def test_upgrade_overwrites_a_legacy_read_only_install(self):
+        rel = ".claude/scripts/raven-tool-check.py"
+        raven.copy_paths(self.template, self.destination, [rel])
+        target = self.destination / rel
+        target.write_bytes(b"old\n")
+        target.chmod(0o444)
+
+        raven.copy_paths(self.template, self.destination, [rel])
+        self.assertEqual(target.read_bytes(), (self.template / rel).read_bytes())
+
     def test_apply_installs_the_skills_compat_dir_as_real_files(self):
         # #274: the template's `.claude/skills` symlink never reaches a
         # destination -- it expands into per-file copies, so a checkout
