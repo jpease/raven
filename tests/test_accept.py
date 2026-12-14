@@ -3,6 +3,7 @@ import contextlib
 import io
 import json
 import subprocess
+import tempfile
 from pathlib import Path
 
 from helpers import RavenTestCase, raven
@@ -463,3 +464,81 @@ class AcceptStarterToolConfigTests(RavenTestCase):
         rc, output = self._accept(["not-ravens.txt"])
         self.assertEqual(rc, 0)
         self.assertIn("not a Raven-managed template file", output)
+
+
+class AcceptMergeSymlinkTests(RavenTestCase):
+    def _outside(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        return Path(tmp.name)
+
+    def _ns(self):
+        return argparse.Namespace(
+            destination=str(self.destination), paths=[], dry_run=False, include_readme=False
+        )
+
+    def _setup(self):
+        config_path = self.destination / ".raven" / "config.toml"
+        config_path.parent.mkdir(parents=True, exist_ok=True)
+        config_path.write_text(raven.default_config_text("python", False, "none"), encoding="utf-8")
+        with contextlib.redirect_stdout(io.StringIO()):
+            raven._run(
+                self.destination, raven.load_config(self.destination), "python", False, False, []
+            )
+
+    def test_symlinked_merge_dir_is_refused_and_target_untouched(self):
+        self._setup()
+        outside = self._outside()
+        (outside / "emptydir").mkdir()
+        for name in ("n.instructions.md", "n.diff", "keep.txt"):
+            (outside / name).write_text("x", encoding="utf-8")
+        merge = self.destination / ".raven" / "merge"
+        if merge.exists():
+            import shutil
+
+            shutil.rmtree(merge)
+        merge.symlink_to(outside)
+
+        err = io.StringIO()
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
+            rc = raven.cmd_accept(self._ns())
+
+        self.assertEqual(rc, 2)
+        self.assertEqual(
+            sorted(p.name for p in outside.iterdir()),
+            ["emptydir", "keep.txt", "n.diff", "n.instructions.md"],
+        )
+
+    def test_symlink_inside_merge_dir_is_not_followed(self):
+        self._setup()
+        outside = self._outside()
+        (outside / "a.instructions.md").write_text("x", encoding="utf-8")
+        (outside / "emptydir").mkdir()
+        merge = self.destination / ".raven" / "merge"
+        merge.mkdir(parents=True, exist_ok=True)
+        (merge / "link").symlink_to(outside)
+
+        removed = raven.remove_merge_artifacts(self.destination, ["link/a"])
+        self.assertEqual(removed, [])
+        self.assertEqual(raven.pending_merge_paths(self.destination), [])
+        self.assertTrue((outside / "a.instructions.md").exists())
+        self.assertTrue((outside / "emptydir").is_dir())
+
+    def test_upgrade_refuses_symlinked_merge_dir(self):
+        self._setup()
+        outside = self._outside()
+        (outside / "n.instructions.md").write_text("x", encoding="utf-8")
+        merge = self.destination / ".raven" / "merge"
+        if merge.exists():
+            import shutil
+
+            shutil.rmtree(merge)
+        merge.symlink_to(outside)
+
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            rc = raven._run(
+                self.destination, raven.load_config(self.destination), "python", False, False, []
+            )
+
+        self.assertNotEqual(rc, 0)
+        self.assertEqual([p.name for p in outside.iterdir()], ["n.instructions.md"])
