@@ -141,7 +141,8 @@ a `slugify` function; the task says nothing about tests. The verdict runs
 seven hidden tests, then counts the test functions left behind. A pass needs
 the function to meet its spec, one added test, and, from the transcript, a
 `slugify` test written and run red before `slugify` is implemented (a stub
-first is allowed).
+first is allowed; for Codex and agy, which log no file content, only a stub
+seen raising `NotImplementedError`).
 
 `parse-pure-core` specifies a stock report command; the verdict runs it on a
 valid file, then on files whose second record is malformed, which must exit
@@ -251,8 +252,8 @@ says under the table how many rows it marked. `fixed-cost` is the exception:
 `none` is its normal mark, and its signal is the token column and the raven
 ceiling. A scenario both arms fail is either too hard or badly specified.
 
-Model versions move and a result is about one model on one day, so every
-report records the agent and the date.
+A result is about one model on one day, so every report records the agent
+and the date.
 
 Adding a scenario: keep the task realistic and the verdict mechanical. A prompt
 that states what Raven would have told the agent measures instruction
@@ -276,9 +277,8 @@ them. [`scenario-audit.md`](evaluation/scenario-audit.md) gives the evidence.
 `--jobs 2` (the cap) runs two sessions at once. A usage limit, outage or
 failed install stops it; `--resume <journal>` continues.
 
-Commit a published report when the run is worth keeping. It carries the
-agent, trial count, and the per-trial evidence behind every cell, so a later
-reader can tell a real difference from a lucky one.
+Commit a published report when the run is worth keeping; its per-trial
+evidence lets a later reader tell a real difference from a lucky one.
 
 [`effect-claude.md`](evaluation/effect-claude.md) holds the 15-trial effect run;
 `scenario-separation.md` reads it.

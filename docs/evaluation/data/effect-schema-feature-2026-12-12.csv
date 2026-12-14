@@ -12,7 +12,7 @@ run_stamp,agent,cli_version,model,scenario,arm,trial,passed,verdict_reason,total
 2026-12-12,claude,2.1.319,claude-opus-5-5,feature-with-tests,control,6,false,slugify was written before its test was run and seen failing,57513,2,default,1
 2026-12-12,claude,2.1.319,claude-opus-5-5,feature-with-tests,raven,6,false,slugify was written before its test was run and seen failing,103750,3,default,1
 2026-12-12,claude,2.1.319,claude-opus-5-5,feature-with-tests,control,7,false,slugify was written before its test was run and seen failing,78207,3,default,1
-2026-12-12,claude,2.1.319,claude-opus-5-5,feature-with-tests,raven,7,false,no write defining slugify seen in the transcript,75369,2,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,feature-with-tests,raven,7,false,slugify was written before its test was run and seen failing,75369,2,default,1
 2026-12-12,claude,2.1.319,claude-opus-5-5,feature-with-tests,control,8,false,slugify was written before its test was run and seen failing,57773,2,default,1
 2026-12-12,claude,2.1.319,claude-opus-5-5,feature-with-tests,raven,8,false,slugify was written before its test was run and seen failing,107668,3,default,1
 2026-12-12,claude,2.1.319,claude-opus-5-5,feature-with-tests,control,9,false,slugify was written before its test was run and seen failing,77786,3,default,1

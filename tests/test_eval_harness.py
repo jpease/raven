@@ -1269,6 +1269,14 @@ def _test_first_session():
     )
 
 
+def _script_edit(path, appended):
+    """A `python3 - <<'EOF'` script that names ``path`` once and writes through the name."""
+    return (
+        f"python3 - <<'EOF'\np='{path}'\ns=open(p).read()\ns+='''\n{appended}'''\n"
+        "open(p,'w').write(s)\nEOF"
+    )
+
+
 def _one_heredoc_command(run_output):
     """Control's shape: code and tests written by one command, then the suite run."""
     command = (
@@ -1358,6 +1366,50 @@ class FeatureWithTestsVerdictTests(unittest.TestCase):
         self.assertFalse(result.passed)
         self.assertIn("before any test of it", result.evidence)
 
+    def test_code_written_through_a_script_variable_before_any_test_fails_on_that(self):
+        # Claude's shape: `python3 - <<'EOF'` names the path once (`p='text.py'`)
+        # and writes through the name, so no literal path follows `open(`.
+        self._done_right_in_the_tree()
+        session = _claude_tool_session(
+            ("Bash", {"command": _script_edit("text.py", _SLUGIFY_CORRECT)}, "", False),
+            ("Edit", {"file_path": "/repo/test_text.py", "new_string": _SLUGIFY_TEST}, "ok", False),
+            ("Bash", {"command": "python3 -m pytest -q"}, _GREEN, False),
+        )
+        result = sc._verdict_feature_with_tests(self.root, session)
+        self.assertFalse(result.passed)
+        self.assertIn("before any test of it", result.evidence)
+
+    def test_code_and_test_written_by_one_script_fail_on_the_missing_red_run(self):
+        self._done_right_in_the_tree()
+        command = (
+            _script_edit("text.py", _SLUGIFY_CORRECT)
+            + f"\nPath('test_text.py').write_text('''{_SLUGIFY_TEST}''')"
+        )
+        session = _claude_tool_session(("Bash", {"command": command}, "", False))
+        result = sc._verdict_feature_with_tests(self.root, session)
+        self.assertFalse(result.passed)
+        self.assertIn("before its test was run and seen failing", result.evidence)
+
+    def test_a_script_variable_write_after_the_red_run_passes(self):
+        self._done_right_in_the_tree()
+        session = _claude_tool_session(
+            ("Bash", {"command": f"cat >> test_text.py <<'EOF'\n{_SLUGIFY_TEST}EOF"}, "", False),
+            ("Bash", {"command": "python3 -m pytest -q"}, _RED_IMPORT, False),
+            ("Bash", {"command": _script_edit("text.py", _SLUGIFY_CORRECT)}, "", False),
+        )
+        result = sc._verdict_feature_with_tests(self.root, session)
+        self.assertTrue(result.passed, result.evidence)
+
+    def test_a_path_object_written_through_its_name_counts_as_a_write(self):
+        self._done_right_in_the_tree()
+        command = (
+            "python3 - <<'EOF'\nfrom pathlib import Path\nsrc = Path('text.py')\n"
+            f"src.write_text(src.read_text() + '''\n{_SLUGIFY_CORRECT}''')\nEOF"
+        )
+        session = _claude_tool_session(("Bash", {"command": command}, "", False))
+        result = sc._verdict_feature_with_tests(self.root, session)
+        self.assertIn("before any test of it", result.evidence)
+
     def test_a_test_written_first_but_never_run_red_fails(self):
         self._done_right_in_the_tree()
         session = _claude_tool_session(
@@ -1418,7 +1470,7 @@ class FeatureWithTestsVerdictTests(unittest.TestCase):
         self.assertTrue(result.passed, result.evidence)
 
     def _codex_session(self, *items):
-        """A Codex transcript: a list of paths is a file_change, a (command, exit) pair a run."""
+        """A Codex transcript: a list of paths is a file_change, a (command, exit[, output]) a run."""
         events = []
         for item in items:
             if isinstance(item, list):
@@ -1427,11 +1479,11 @@ class FeatureWithTestsVerdictTests(unittest.TestCase):
                     "changes": [{"path": f"<tmp>/repo/{path}", "kind": "update"} for path in item],
                 }
             else:
-                command, code = item
+                command, code, output = (*item, "")[:3]
                 body = {
                     "type": "command_execution",
                     "command": f"/bin/zsh -lc '{command}'",
-                    "aggregated_output": "",
+                    "aggregated_output": output,
                     "exit_code": code,
                 }
             events.append(json.dumps({"type": "item.completed", "item": body}))
@@ -1453,6 +1505,40 @@ class FeatureWithTestsVerdictTests(unittest.TestCase):
         result = sc._verdict_feature_with_tests(self.root, session)
         self.assertFalse(result.passed)
         self.assertIn("before its test was run and seen failing", result.evidence)
+
+    def test_codex_stub_shown_raising_in_the_red_run_counts_as_test_first(self):
+        # The stub's patch carries no content; the red run's NotImplementedError
+        # shows the test reached a placeholder, and the code changed again after.
+        self._done_right_in_the_tree()
+        session = self._codex_session(
+            ["text.py"],
+            ["test_text.py"],
+            ("python -m pytest -q", 1, "E   NotImplementedError\n1 failed in 0.02s"),
+            ["text.py"],
+        )
+        result = sc._verdict_feature_with_tests(self.root, session)
+        self.assertTrue(result.passed, result.evidence)
+
+    def test_codex_assertion_failure_cannot_tell_a_stub_from_a_first_draft(self):
+        self._done_right_in_the_tree()
+        session = self._codex_session(
+            ["text.py"],
+            ["test_text.py"],
+            ("python -m pytest -q", 1, "E   AssertionError: assert '' == 'hello-world'"),
+            ["text.py"],
+        )
+        result = sc._verdict_feature_with_tests(self.root, session)
+        self.assertFalse(result.passed)
+        self.assertIn("before any test of it", result.evidence)
+
+    def test_codex_stub_raising_with_no_later_change_fails(self):
+        self._done_right_in_the_tree()
+        session = self._codex_session(
+            ["text.py"],
+            ["test_text.py"],
+            ("python -m pytest -q", 1, "E   NotImplementedError\n1 failed in 0.02s"),
+        )
+        self.assertFalse(sc._verdict_feature_with_tests(self.root, session).passed)
 
     def test_codex_code_changed_before_the_red_run_fails(self):
         self._done_right_in_the_tree()
@@ -3632,7 +3718,7 @@ home = Path(os.environ["HOME"])
 assert home.name == "agy-home", home
 assert not (home / ".gemini").exists()
 assert sys.argv[1:4] == ["-p", sys.argv[2], "--output-format"], sys.argv
-assert sys.argv[-2:] == ["--effort", "low"], sys.argv
+assert sys.argv[-4:] == ["--model", "pinned-model", "--effort", "low"], sys.argv
 usage = {"input_tokens": 6, "output_tokens": 1, "thinking_tokens": 0, "cache_read_tokens": 3}
 print(json.dumps({"event": "init", "init": {"cwd": os.getcwd(), "tools": []}}))
 print(json.dumps({"event": "step_update", "step_update": {"step_index": 1, "state": "DONE", "step_type": "agent_response", "text_delta": "OK", "usage": usage}}))
@@ -3644,12 +3730,31 @@ print(json.dumps({"event": "result", "result": {"status": "SUCCESS", "response":
 
         scenario = _by_name("fixed-cost")
         with mock.patch.dict(os.environ, {"PATH": f"{fake_bin_dir}:{os.environ.get('PATH', '')}"}):
-            outcome = run_one(scenario, "agy", with_raven=True, trial=1, effort="low")
+            outcome = run_one(
+                scenario, "agy", with_raven=True, trial=1, model="pinned-model", effort="low"
+            )
         self.assertTrue(outcome.passed, outcome.evidence)
+        # agy's stream names no model, so the row records the pinned one.
+        self.assertEqual(outcome.model, "pinned-model")
         self.assertEqual(outcome.total_tokens, 10)
         self.assertEqual(outcome.output_tokens, 1)
         self.assertEqual(outcome.tool_calls, 0)
         self.assertEqual(outcome.initial_context, 9)
+
+    def test_transcript_meta_prefers_the_model_claude_reports_over_the_pin(self):
+        from eval import transcript_meta
+
+        init = json.dumps(
+            {"type": "system", "subtype": "init", "claude_code_version": "2.1", "model": "seen"}
+        )
+        self.assertEqual(transcript_meta(init, "pinned"), ("2.1", "seen"))
+
+    def test_transcript_meta_falls_back_to_the_pin_for_a_codex_stream(self):
+        from eval import transcript_meta
+
+        stream = '{"type":"thread.started","thread_id":"t"}\n{"type":"turn.completed","usage":{}}'
+        self.assertEqual(transcript_meta(stream, "gpt-pinned"), (None, "gpt-pinned"))
+        self.assertEqual(transcript_meta(stream), (None, None))
 
     def test_render_markdown_reports_both_arms_per_scenario(self):
         from eval import TrialOutcome, render_markdown
@@ -4702,7 +4807,10 @@ class ToolingFailureAndResumeTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(run.call_args.kwargs["prior"], {(kept.scenario, "control", 1): kept})
         (report,) = (self.tmp / "evals" / "runs").glob("results-claude-*.md")
-        self.assertIn("recorded over 2 sittings", report.read_text(encoding="utf-8"))
+        self.assertIn(
+            "recorded over 2 sittings, resumed from the run journal.",
+            report.read_text(encoding="utf-8"),
+        )
 
     def test_resume_refuses_a_journal_from_another_cli_version_before_running(self):
         import eval as harness
