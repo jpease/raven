@@ -301,6 +301,25 @@ def migrate_skills_compat_dir(destination: Path) -> bool:
     return True
 
 
+def pending_skill_mirror_paths(destination: Path) -> list[str]:
+    """Destination-relative mirror copies `mirror_project_skills` would create.
+
+    Preflight input: the mirror writes are not template paths, so without this
+    the ancestor/symlink guards never see them (#392).
+    """
+    source_root = destination / SKILLS_SOURCE_PATH
+    if not source_root.is_dir():
+        return []
+    pending: list[str] = []
+    for source in sorted(source_root.rglob("*")):
+        if source.is_dir() or source.is_symlink():
+            continue
+        relative = f"{SKILLS_COMPAT_PATH}/{source.relative_to(source_root).as_posix()}"
+        if not _any_exists(destination / relative):
+            pending.append(relative)
+    return pending
+
+
 def mirror_project_skills(destination: Path) -> tuple[list[str], list[str]]:
     """Copy destination-owned skills into `.claude/skills`; report written and diverged.
 
