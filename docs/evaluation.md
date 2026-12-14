@@ -232,10 +232,10 @@ difference plus about 15%, from `docs/evaluation/fixed-cost-attribution.md`.
 |---|---|---|
 | claude | 6,300 | 5,508 = 23,556 - 18,049 (mean of 5 `baseline` ablation trials, 2026-11-24) |
 | codex | 4,200 | 3,671 = 20,366 - 16,695 (mean of 5 trials, 2026-11-24) |
+| agy | 5,500 | 4,754 = 14,422 - 9,668 (5 trials, components on, 2026-12-13) |
 
-agy has no measured figure and so no ceiling. The ceiling never fails a
-control arm. A raven trial fails when either of its arms reports no token
-usage, because the ceiling went unchecked.
+The ceiling never fails a control arm. A raven trial fails when either arm
+reports no token usage.
 
 To raise a ceiling, measure first:
 `python scripts/eval.py --agent <agent> --scenario fixed-cost --trials 5`.
