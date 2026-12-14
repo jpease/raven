@@ -290,6 +290,66 @@ class SessionValidateAllTests(unittest.TestCase):
         self.assertEqual(rc, 0)
 
 
+class SymlinkRefusalTests(unittest.TestCase):
+    """Pre-planted symlinks under the repo must never redirect writes outside it."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name) / "repo"
+        (self.root / ".raven").mkdir(parents=True)
+        self.victim = Path(self.tmp.name) / "victim.txt"
+        self.victim.write_text("precious\n")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def _run(self, args: list[str]) -> int:
+        import os
+
+        mod = load_session()
+        orig = os.getcwd()
+        os.chdir(self.root)
+        try:
+            with patch("sys.stderr", io.StringIO()):
+                try:
+                    return mod.main(args)
+                except SystemExit as exc:
+                    return int(exc.code or 0)
+        finally:
+            os.chdir(orig)
+
+    def _plant(self, rel: str) -> None:
+        (self.root / rel).symlink_to(self.victim)
+
+    def _assert_untouched(self):
+        self.assertEqual(self.victim.read_text(), "precious\n")
+
+    def test_temp_file_symlink_not_used(self):
+        self._plant(".raven/session.tmp")
+        self.assertEqual(self._run(["--init", "greenfield", "unit-a"]), 0)
+        self._assert_untouched()
+        self.assertFalse((self.root / ".raven" / "session.md").is_symlink())
+
+    def test_gitignore_symlink_refused(self):
+        self._plant(".gitignore")
+        self.assertNotEqual(self._run(["--init", "greenfield", "unit-a"]), 0)
+        self._assert_untouched()
+
+    def test_lock_symlink_refused(self):
+        self.assertEqual(self._run(["--init", "greenfield", "unit-a"]), 0)
+        self._plant(".raven/session.lock")
+        self.assertNotEqual(self._run(["--complete", "unit-a"]), 0)
+        self._assert_untouched()
+
+    def test_archive_symlink_refused(self):
+        self.assertEqual(self._run(["--init", "greenfield", "unit-a", "unit-b"]), 0)
+        self.assertEqual(self._run(["--complete", "unit-a"]), 0)
+        self._plant(".raven/session-archive.md")
+        self.assertNotEqual(self._run(["--archive"]), 0)
+        self._assert_untouched()
+        self.assertFalse((self.root / ".raven" / "session.lock").exists())
+
+
 class SessionArchiveTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()

@@ -6,6 +6,7 @@ from __future__ import annotations
 import os
 import re
 import sys
+import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TypedDict
@@ -54,9 +55,21 @@ def _now() -> str:
 
 
 def _atomic_write(path: Path, content: str) -> None:
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text(content, encoding="utf-8")
-    tmp.rename(path)
+    fd, tmp_name = tempfile.mkstemp(dir=path.parent, prefix=f"{path.stem}.", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(content)
+        os.replace(tmp_name, path)
+    except BaseException:
+        Path(tmp_name).unlink(missing_ok=True)
+        raise
+
+
+def _refuse_symlink(path: Path) -> None:
+    """Exit with an error if ``path`` is a symlink, so writes never follow one out of the repo."""
+    if path.is_symlink():
+        print(f"error: refusing to write through symlink {path}", file=sys.stderr)
+        sys.exit(1)
 
 
 def _parse_session(text: str) -> SessionData:
@@ -293,6 +306,7 @@ def _existing_ignore_patterns(text: str) -> set[str]:
 def _update_gitignore() -> None:
     """Append session file entries to .gitignore if not already present."""
     gitignore = Path(".gitignore")
+    _refuse_symlink(gitignore)
     entries = [".raven/session.md", ".raven/session.lock", ".raven/session-archive.md"]
     existing = gitignore.read_text(encoding="utf-8") if gitignore.exists() else ""
     present = _existing_ignore_patterns(existing)
@@ -335,8 +349,15 @@ def _acquire_lock() -> None:
     import time
 
     for attempt in range(4):
+        _refuse_symlink(LOCK_FILE)
         if not LOCK_FILE.exists():
-            LOCK_FILE.write_text(f"{os.getpid()}\n{_now()}", encoding="utf-8")
+            flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+            try:
+                fd = os.open(LOCK_FILE, flags, 0o644)
+            except FileExistsError:
+                continue
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                f.write(f"{os.getpid()}\n{_now()}")
             return
         text = LOCK_FILE.read_text(encoding="utf-8").strip()
         pid_str = text.splitlines()[0] if text else ""
@@ -520,6 +541,7 @@ def cmd_archive(args: list[str]) -> int:
         if not completed:
             print("No completed units to archive.")
             return 0
+        _refuse_symlink(ARCHIVE_FILE)
         archive_lines = [f"\n## Archived {_now()}\n"]
         archive_lines.extend(_format_unit_entry(u) for u in completed)
         with ARCHIVE_FILE.open("a", encoding="utf-8") as f:
