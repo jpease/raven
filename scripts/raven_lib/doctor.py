@@ -16,7 +16,7 @@ from pathlib import Path
 
 from .antigravity_trust import antigravity_settings_path, workspace_trusted
 from .apply import classify
-from .blocks import pending_merge_paths
+from .blocks import duplicate_block_files, pending_merge_paths
 from .codex_trust import (
     TRUSTED as CODEX_TRUSTED,
 )
@@ -1568,6 +1568,24 @@ def merge_only_tracking_findings(destination: Path) -> list[Finding]:
     ]
 
 
+def duplicate_block_findings(destination: Path) -> list[Finding]:
+    """ERROR for each root instruction file holding more than one RAVEN managed block (#406)."""
+    return [
+        Finding(
+            id="doctor.install.duplicate_block",
+            severity=Severity.ERROR,
+            category=_INTEGRITY,
+            title=f"{relative} has more than one RAVEN managed block",
+            detail=(
+                f"Marker lines {', '.join(map(str, lines))}. Upgrade only rewrites the "
+                "first block, so a later one keeps stale guidance and is never reported."
+            ),
+            fix="delete the stale block by hand, then re-run",
+        )
+        for relative, lines in duplicate_block_files(destination).items()
+    ]
+
+
 def optional_mcp_findings(destination: Path, config: RavenConfig) -> list[Finding]:
     """Report an optional MCP server whose state the config and the files disagree on.
 
@@ -2026,6 +2044,7 @@ def build_doctor_findings(destination: Path, runner: Runner = probe_runner) -> l
     findings.extend(hook_integrity_findings(destination))
     findings.extend(gate_relaxation_findings(destination))
     findings.extend(merge_only_tracking_findings(destination))
+    findings.extend(duplicate_block_findings(destination))
     findings.extend(codex_trust_findings(destination))
     findings.extend(antigravity_trust_findings(destination))
     config = load_config(destination)
