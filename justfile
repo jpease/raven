@@ -104,11 +104,16 @@ prose:
 # Fast static checks for the pre-commit hook (no type check, no tests)
 check-fast: lint fmt-check hygiene relaxation prose
 
+# Record the commit `check` starts from, so its last line credits the pre-push
+# stamp only when the run ends on that same commit with a clean tree.
+_verify-begin:
+    [ -f .raven/git-hooks/lib/with-verified-cache.sh ] && sh .raven/git-hooks/lib/with-verified-cache.sh --begin check "$PPID" || true
+
 # Run the standard local verification set (also runs in the pre-push hook).
 # A successful run credits the pre-push stamp too, so a manual `just check`
 # right before pushing skips a redundant rerun in the hook.
-check: check-fast typecheck test
-    [ -f .raven/git-hooks/lib/with-verified-cache.sh ] && sh .raven/git-hooks/lib/with-verified-cache.sh check true || true
+check: _verify-begin check-fast typecheck test
+    [ -f .raven/git-hooks/lib/with-verified-cache.sh ] && sh .raven/git-hooks/lib/with-verified-cache.sh --finish check "$PPID" || true
 
 # Report known advisories in this project's dependency manifests.
 #

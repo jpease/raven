@@ -761,9 +761,9 @@
       "sourceSha256": "2ffab971c5ef20767f672a506b60f633d6de42d31ab46b73f3ac224a8e5d3abb"
     },
     ".raven/git-hooks/lib/with-verified-cache.sh": {
-      "installedSha256": "0958fee682fb6bea3b56e0ee2c503a799e44f2d481c73f881d088d188cb4ae56",
+      "installedSha256": "5f96b4be3f4c341a47657b0784be1b9b8d1254ab69846d0144cbe15d8071b4a1",
       "kind": "file",
-      "sourceSha256": "0958fee682fb6bea3b56e0ee2c503a799e44f2d481c73f881d088d188cb4ae56"
+      "sourceSha256": "5f96b4be3f4c341a47657b0784be1b9b8d1254ab69846d0144cbe15d8071b4a1"
     },
     ".raven/git-hooks/pre-commit": {
       "installedSha256": "6c5d5c60b3253e64d3f7361973e4a89ea1a491a7b1e71041271076f954a5567b",
@@ -771,9 +771,9 @@
       "sourceSha256": "6c5d5c60b3253e64d3f7361973e4a89ea1a491a7b1e71041271076f954a5567b"
     },
     ".raven/git-hooks/pre-push": {
-      "installedSha256": "a25d369902978c6b9be1d149862b0f55d38969f55c73aa05badad10bc3eec641",
+      "installedSha256": "daf13bb9dddfadb1aba80656fb8454bfad2fc77ba2cf3d846d0cd25574e046a5",
       "kind": "file",
-      "sourceSha256": "a25d369902978c6b9be1d149862b0f55d38969f55c73aa05badad10bc3eec641"
+      "sourceSha256": "daf13bb9dddfadb1aba80656fb8454bfad2fc77ba2cf3d846d0cd25574e046a5"
     },
     "AGENTS.md": {
       "installedSha256": "e4cff8aba675a33698d8e2f5c2b2be5178f2240cb9dd351c098bce618a325f0c",
@@ -801,8 +801,8 @@
     "pyright",
     "pytest"
   ],
-  "ravenVersion": "1afb8cdcf3f0-dirty",
+  "ravenVersion": "900daf9e0a0d",
   "schema": 1,
   "template": "python",
-  "updatedAt": "2026-12-14T19:42:06.319675+00:00"
+  "updatedAt": "2026-12-14T19:52:56.521939+00:00"
 }

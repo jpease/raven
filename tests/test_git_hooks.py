@@ -26,6 +26,8 @@ from raven_lib.git_hooks import HookLinkAction, hook_link_action, hook_shim_text
 # fails intermittently when parallel xdist workers share one gpg-agent.
 _NO_GPG_SIGN = ["-c", "commit.gpgsign=false"]
 
+_HAVE_JUST = shutil.which("just") is not None
+
 
 class GitHookInstallerTests(unittest.TestCase):
     def setUp(self):
@@ -123,12 +125,20 @@ class GitHookInstallerTests(unittest.TestCase):
             capture_output=True,
             check=True,
         )
-        head = subprocess.run(
+        head = self._head()
+        env = self._fake_just_env(just_exit)
+        stamp = self.destination / ".git" / "verified-check"
+        return env, head, stamp
+
+    def _head(self) -> str:
+        return subprocess.run(
             ["git", "-C", str(self.destination), "rev-parse", "HEAD"],
             capture_output=True,
             text=True,
             check=True,
         ).stdout.strip()
+
+    def _fake_just_env(self, just_exit: int) -> dict[str, str]:
         bin_tmp = tempfile.TemporaryDirectory()
         self.addCleanup(bin_tmp.cleanup)
         bin_dir = Path(bin_tmp.name)
@@ -139,9 +149,7 @@ class GitHookInstallerTests(unittest.TestCase):
         fake_just = bin_dir / "just"
         fake_just.write_text(f"#!/bin/sh\nexit {just_exit}\n", encoding="utf-8")
         fake_just.chmod(0o755)
-        env = self._hook_env(bin_dir)
-        stamp = self.destination / ".git" / "verified-check"
-        return env, head, stamp
+        return self._hook_env(bin_dir)
 
     def test_installs_hook_as_executable_shim_in_git_hooks(self):
         self._write_hook("commit-msg")
@@ -1691,21 +1699,155 @@ class GitHookInstallerTests(unittest.TestCase):
 
         self.assertEqual(push_result.returncode, 0, push_result.stderr)
 
-    def test_check_recipes_call_shared_cache_script_not_check_fast(self):
+    def _prepare_just_check_repo(self) -> dict[str, str]:
+        """Commit the shipped `_verify-begin` and `check` recipes over stub gates.
+
+        The stub `test` gate fails when FAIL_TEST is set, and commits when
+        RACE_COMMIT is set: a deterministic stand-in for a commit made while a
+        backgrounded `just check` is still running. Returns the env for `just`.
+        """
+        shipped = (raven.REPO_ROOT / "python" / "justfile").read_text(encoding="utf-8")
+        (self.destination / "justfile").write_text(
+            "check-fast:\n    @true\n\ntypecheck:\n    @true\n\ntest:\n"
+            '    [ -z "${FAIL_TEST:-}" ]\n'
+            '    if [ -n "${RACE_COMMIT:-}" ]; then git commit -q --allow-empty -m B; fi\n\n'
+            + self._extract_recipe(shipped, "_verify-begin")
+            + "\n\n"
+            + self._extract_recipe(shipped, "check")
+            + "\n",
+            encoding="utf-8",
+        )
+        lib_dir = self.git_hooks_src / "lib"
+        lib_dir.mkdir(parents=True, exist_ok=True)
+        shutil.copy(self._cache_script(), lib_dir / "with-verified-cache.sh")
+        for args in (
+            ["config", "user.email", "raven@example.com"],
+            ["config", "user.name", "Raven Test"],
+            ["config", "commit.gpgsign", "false"],
+            ["add", "-A"],
+            ["commit", "-q", "-m", "A"],
+        ):
+            subprocess.run(
+                ["git", "-C", str(self.destination), *args], capture_output=True, check=True
+            )
+        # A personal core.hooksPath would otherwise run hooks on the stub commit.
+        return {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull}
+
+    def _just(self, env: dict[str, str], *args: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            ["just", *args],
+            cwd=self.destination,
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+    def _pre_push(self, env: dict[str, str], local_sha: str) -> subprocess.CompletedProcess[str]:
+        hook = raven.REPO_ROOT / "common" / ".raven" / "git-hooks" / "pre-push"
+        return subprocess.run(
+            ["/bin/sh", str(hook)],
+            cwd=self.destination,
+            env=env,
+            input=self._push_stdin(local_sha),
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+    @unittest.skipUnless(_HAVE_JUST, "just not installed")
+    def test_just_check_on_clean_tree_stamps_head_and_pre_push_skips(self):
+        env = self._prepare_just_check_repo()
+        stamp = self.destination / ".git" / "verified-check"
+
+        result = self._just(env, "check")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        head = self._head()
+        self.assertEqual(stamp.read_text(encoding="utf-8").strip(), head)
+        # The fake `just` fails, so a 0 means the hook trusted the stamp.
+        self.assertEqual(self._pre_push(self._fake_just_env(1), head).returncode, 0)
+
+    @unittest.skipUnless(_HAVE_JUST, "just not installed")
+    def test_commit_made_during_just_check_is_not_stamped(self):
+        # The check ran on A; crediting B would let pre-push skip B's gate.
+        env = self._prepare_just_check_repo()
+        stamp = self.destination / ".git" / "verified-check"
+        before = self._head()
+
+        result = self._just({**env, "RACE_COMMIT": "1"}, "check")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        head = self._head()
+        self.assertNotEqual(head, before)
+        self.assertFalse(stamp.exists())
+        self.assertEqual(self._pre_push(self._fake_just_env(1), head).returncode, 1)
+
+    @unittest.skipUnless(_HAVE_JUST, "just not installed")
+    def test_just_no_deps_check_writes_no_stamp(self):
+        # The failed run leaves its start marker behind; a later `--no-deps`
+        # run, which runs no gate, must not be able to consume it.
+        env = self._prepare_just_check_repo()
+        stamp = self.destination / ".git" / "verified-check"
+        self.assertNotEqual(self._just({**env, "FAIL_TEST": "1"}, "check").returncode, 0)
+
+        result = self._just(env, "--no-deps", "check")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse(stamp.exists())
+
+    def test_cache_script_does_not_stamp_when_head_moves_during_command(self):
+        # pre-push wraps `just check` in the script directly; a commit made
+        # while that runs must not be credited either.
+        self._prepare_just_check_repo()
+        stamp = self.destination / ".git" / "verified-check"
+
+        result = subprocess.run(
+            [
+                "/bin/sh",
+                str(self._cache_script()),
+                "check",
+                "git",
+                "commit",
+                "-q",
+                "--allow-empty",
+                "-m",
+                "B",
+            ],
+            cwd=self.destination,
+            env={**os.environ, "GIT_CONFIG_GLOBAL": os.devnull},
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse(stamp.exists())
+
+    def test_check_recipes_bracket_the_gate_with_the_shared_cache_script(self):
         # Only the full-gate `check` target may credit the stamp; narrower
         # targets like `check-fast` must not, since they are not a full
-        # verification pass.
+        # verification pass. Every template starts `check` with the same
+        # `_verify-begin` and ends it with the same line, so the binding the
+        # tests above exercise on the python template holds for all of them.
         root = raven.REPO_ROOT
         candidates = [root / "justfile", *sorted(root.glob("*/justfile"))]
         justfiles = [
             p for p in candidates if p.is_file() and "check:" in p.read_text(encoding="utf-8")
         ]
         self.assertGreaterEqual(len(justfiles), 8, [str(p) for p in justfiles])
+        reference = (root / "python" / "justfile").read_text(encoding="utf-8")
+        begin = self._extract_recipe(reference, "_verify-begin")
+        check_body = self._extract_recipe(reference, "check").splitlines()[1:]
+        self.assertIn("--begin check", begin)
+        self.assertIn("--finish check", "\n".join(check_body))
         for jf in justfiles:
             text = jf.read_text(encoding="utf-8")
-            check_recipe = self._extract_recipe(text, "check")
+            check_recipe = self._extract_recipe(text, "check").splitlines()
             check_fast_recipe = self._extract_recipe(text, "check-fast")
-            self.assertIn("with-verified-cache.sh", check_recipe, str(jf))
+            self.assertEqual(self._extract_recipe(text, "_verify-begin"), begin, str(jf))
+            self.assertEqual(check_recipe[0].split()[1], "_verify-begin", str(jf))
+            self.assertEqual(check_recipe[1:], check_body, str(jf))
             self.assertNotIn("with-verified-cache.sh", check_fast_recipe, str(jf))
 
     def test_pre_push_comment_notes_stamp_may_originate_from_manual_run(self):
