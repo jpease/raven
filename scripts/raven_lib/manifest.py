@@ -8,6 +8,7 @@ to report it.
 
 from __future__ import annotations
 
+import copy
 import json
 import subprocess
 import sys
@@ -204,6 +205,7 @@ def update_manifest(
     """
     if manifest is None:
         manifest = load_manifest(destination)
+    before = copy.deepcopy(manifest)
     manifest["schema"] = 1
     manifest["template"] = template_name
     # Resolved here so the shipped capability roster can read gate tools
@@ -213,7 +215,6 @@ def update_manifest(
     if spec is not None:
         manifest["gateTools"] = list(spec.tools)
     manifest["ravenVersion"] = git_ref()
-    manifest["updatedAt"] = datetime.now(UTC).isoformat()
     manifest.setdefault("files", {})
 
     if entries is None:
@@ -237,7 +238,16 @@ def update_manifest(
     for relative in remove or []:
         manifest["files"].pop(relative, None)
 
+    # A no-op run must not rewrite the tracked file: a timestamp-only diff
+    # would dirty the tree after every upgrade.
+    if _without_timestamp(manifest) == _without_timestamp(before):
+        return
+    manifest["updatedAt"] = datetime.now(UTC).isoformat()
     save_manifest(destination, manifest)
+
+
+def _without_timestamp(manifest: dict) -> dict:
+    return {key: value for key, value in manifest.items() if key != "updatedAt"}
 
 
 def parse_record(raw: object) -> ManifestRecord | None:
