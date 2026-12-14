@@ -32,7 +32,15 @@ from .constants import (
     AdoptableFile,
     _any_exists,
 )
-from .hashing import destination_fingerprint, entry_fingerprint, file_sha256, same_content
+from .hashing import (
+    apply_eol,
+    destination_fingerprint,
+    detect_eol,
+    entry_fingerprint,
+    file_sha256,
+    fold_crlf,
+    same_content,
+)
 from .manifest import load_manifest, parse_record
 from .models import Classification, Fingerprint, ManifestRecord, RavenConfig, TemplateEntry
 from .template import entries_for_destination, iter_template_entries
@@ -165,6 +173,7 @@ def _differs_only_by_final_newline(entry: TemplateEntry, target: Path) -> bool:
         dst = target.read_bytes()
     except OSError:
         return False
+    src, dst = fold_crlf(src), fold_crlf(dst)
     return src != dst and src.rstrip(b"\n") == dst.rstrip(b"\n")
 
 
@@ -476,12 +485,13 @@ def copy_paths(
         entry = entries[relative]
         target = destination / relative
         target.parent.mkdir(parents=True, exist_ok=True)
+        eol = detect_eol(target)
         if update_managed_blocks and block_managed_state(entry, target) == "upgradeable":
             update_raven_block(entry, target)
         elif entry.rendered_content is not None:
             if target.is_symlink():
                 target.unlink()
-            target.write_bytes(entry.rendered_content)
+            target.write_bytes(apply_eol(entry.rendered_content, eol))
         elif entry.copy_as_symlink:
             if _any_exists(target):
                 target.unlink()
@@ -490,6 +500,9 @@ def copy_paths(
             if target.is_symlink():
                 target.unlink()
             shutil.copy2(entry.source, target)
+            if eol != b"\n":
+                # Keep a CRLF working copy CRLF (write_bytes preserves the mode copy2 set).
+                target.write_bytes(apply_eol(entry.source.read_bytes(), eol))
 
 
 def _write_entry(entry: TemplateEntry, target: Path) -> None:
