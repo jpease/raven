@@ -392,6 +392,35 @@ class SkillsTests(RavenTestCase):
         self.assertNotIn(".claude/skills/raven-commit/", gitignore)
         self.assertEqual(gitignore.count("mirrors of untracked"), 1)
 
+    def test_a_gitignored_non_ascii_skill_gets_a_gitignored_mirror(self):
+        # git quotes non-ASCII paths in check-ignore output unless it is
+        # asked for NUL-delimited output, so a name like `café` must still
+        # match its own ignore rule.
+        subprocess.run(
+            ["git", "init", "--quiet", str(self.destination)], check=True, capture_output=True
+        )
+        skill = "café"
+        (self.destination / ".gitignore").write_text(f".agents/skills/{skill}/\n", encoding="utf-8")
+        source = self.destination / ".agents" / "skills" / skill / "SKILL.md"
+        source.parent.mkdir(parents=True)
+        source.write_text("tool installed\n", encoding="utf-8")
+
+        with contextlib.redirect_stdout(io.StringIO()):
+            rc = raven._run(
+                self.destination, raven.load_config(self.destination), "python", False, False, []
+            )
+
+        self.assertEqual(rc, 0)
+        ignored = subprocess.run(
+            ["git", "-C", str(self.destination), "check-ignore", f".claude/skills/{skill}/"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(
+            ignored.returncode, 0, "the mirror of a non-ASCII ignored skill must be ignored"
+        )
+
 
 class ImplementFeatureSkillTests(unittest.TestCase):
     """Guards the scope-ceiling guardrail added for issue #120, and the

@@ -424,19 +424,27 @@ def _git_ignored_skills(destination: Path, prefix: str, root: Path) -> set[str]:
     names = sorted(path.name for path in root.iterdir() if path.is_dir())
     if not names:
         return set()
+    # NUL-delimited in and out: git would otherwise quote a non-ASCII name
+    # such as `café` (core.quotepath), and the quoted form would never match.
+    payload = b"".join(
+        f"{prefix}/{name}".encode("utf-8", "surrogateescape") + b"\0" for name in names
+    )
     try:
         result = subprocess.run(
-            ["git", "-C", str(destination), "check-ignore", "--stdin"],
-            input="\n".join(f"{prefix}/{name}" for name in names),
+            ["git", "-C", str(destination), "check-ignore", "-z", "--stdin"],
+            input=payload,
             capture_output=True,
-            text=True,
             check=False,
         )
     except OSError:
         return set()
     if result.returncode != 0:
         return set()
-    return {Path(line).name for line in result.stdout.splitlines() if line.strip()}
+    return {
+        Path(entry.decode("utf-8", "surrogateescape")).name
+        for entry in result.stdout.split(b"\0")
+        if entry
+    }
 
 
 def find_state_symlink_collisions(destination: Path, relatives: Iterable[str]) -> list[str]:
