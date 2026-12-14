@@ -148,6 +148,10 @@ BLOCKED_PATTERN_SAMPLES: dict[str, list[str]] = {
         "credentials/prod.json",
         "a/credential/prod.json",
     ],
+    r"(^|/)id_(?!.*\.pub$)[^/]*$": ["id_rsa", "id_ed25519", "id_ecdsa", "home/.ssh/id_rsa"],
+    r"(^|/)\.netrc$": [".netrc", "home/.netrc"],
+    r"(^|/)\.git-credentials$": [".git-credentials", "home/.git-credentials"],
+    r"(^|/)\.pypirc$": [".pypirc", "home/.pypirc"],
 }
 
 

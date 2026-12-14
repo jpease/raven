@@ -36,6 +36,33 @@ class MatchTests(RavenTestCase):
             with self.subTest(rule=rule):
                 self.assertEqual(module.matches(path), rule)
 
+    def test_ssh_keys_and_credential_dotfiles_are_covered(self):
+        module = _module()
+        for path in (
+            "id_rsa",
+            "id_ed25519",
+            "id_ecdsa",
+            "home/.ssh/id_rsa",
+            "ID_RSA",
+            ".netrc",
+            ".git-credentials",
+            ".pypirc",
+        ):
+            with self.subTest(path=path):
+                self.assertIsNotNone(module.matches(path))
+
+    def test_public_keys_stay_readable(self):
+        module = _module()
+        for path in ("id_rsa.pub", "home/.ssh/id_ed25519.pub", "ID_RSA.PUB"):
+            with self.subTest(path=path):
+                self.assertIsNone(module.matches(path))
+
+    def test_npmrc_is_a_token_file_not_a_hard_deny(self):
+        module = _module()
+        self.assertIsNone(module.matches(".npmrc"))
+        self.assertTrue(module.is_token_file("pkg/.npmrc"))
+        self.assertFalse(module.is_token_file("pkg/foo.npmrc"))
+
     def test_depth_is_still_covered(self):
         # The whole point of the gitignore-style rules being kept: a nested
         # .env was covered without a `**/` entry, and still is.
@@ -123,6 +150,18 @@ class EndToEndTests(RavenTestCase):
     def _write_config(self, text: str) -> None:
         (self.destination / ".raven").mkdir(exist_ok=True)
         (self.destination / ".raven" / "config.toml").write_text(text, encoding="utf-8")
+
+    def test_npmrc_asks_by_default_and_warns_when_configured(self):
+        ask = json.loads(self._run(".npmrc"))["hookSpecificOutput"]
+        self.assertEqual(ask["permissionDecision"], "ask")
+        self._write_config('[edit_guard]\nprotected_paths_decision = "warn"\n')
+        warn = json.loads(self._run(".npmrc"))["hookSpecificOutput"]
+        self.assertNotIn("permissionDecision", warn)
+        self.assertIn("additionalContext", warn)
+
+    def test_npmrc_is_silent_when_the_guard_is_off(self):
+        self._write_config("[hooks]\nblock_secret_reads = false\n")
+        self.assertEqual(self._run(".npmrc"), "")
 
     def test_agy_read_file_of_a_secret_is_denied_with_the_rule_named(self):
         for path in (".env", "secrets/api.key"):
