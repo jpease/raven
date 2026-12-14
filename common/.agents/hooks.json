@@ -72,6 +72,19 @@
       }
     ]
   },
+  "raven-agy-subagent-mcp-guard": {
+    "PreToolUse": [
+      {
+        "matcher": "call_mcp_tool",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh hooks/raven-run-hook.sh .agents/hooks/raven-agy-hook.py subagent-mcp-guard"
+          }
+        ]
+      }
+    ]
+  },
   "raven-post-edit-format": {
     "PostToolUse": [
       {

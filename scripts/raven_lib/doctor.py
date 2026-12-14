@@ -14,6 +14,7 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+from .antigravity_trust import antigravity_settings_path, workspace_trusted
 from .apply import classify
 from .blocks import pending_merge_paths
 from .codex_trust import (
@@ -1945,6 +1946,52 @@ def codex_trust_findings(destination: Path) -> list[Finding]:
     ]
 
 
+_ANTIGRAVITY = "Antigravity adapter"
+
+
+def antigravity_trust_findings(destination: Path) -> list[Finding]:
+    """OK/WARN on whether interactive agy will run the installed `.agents/hooks.json`.
+
+    agy runs a repository's workspace hooks interactively only once the folder
+    is trusted, and the session that accepts trust still runs without them.
+    Empty unless the Antigravity `hooks` component is on. A missing or
+    unreadable settings file records no trust, so it warns too: the Codex
+    check does not skip that case either, and for agy its outcome is the same
+    as an untrusted folder.
+    """
+    config = load_config(destination)
+    if not config.antigravity_components.get("hooks"):
+        return []
+    settings = antigravity_settings_path()
+    if workspace_trusted(destination, settings):
+        return [
+            Finding(
+                id="doctor.antigravity.trusted",
+                severity=Severity.OK,
+                category=_ANTIGRAVITY,
+                title="Antigravity trusts this repository",
+                detail="interactive agy sessions run the installed .agents/hooks.json",
+            )
+        ]
+    return [
+        Finding(
+            id="doctor.antigravity.untrusted",
+            severity=Severity.WARN,
+            category=_ANTIGRAVITY,
+            title="Antigravity has not trusted this repository",
+            detail=(
+                f"trustedWorkspaces in {settings} does not list this repository's exact "
+                "path (a trusted parent does not count), so interactive agy runs none of "
+                "Raven's hooks; print mode (`agy -p`) needs no trust"
+            ),
+            fix=(
+                "run `agy` in this repository, accept the folder-trust prompt, then quit "
+                "and restart agy: the session that accepts trust runs without Raven's hooks"
+            ),
+        )
+    ]
+
+
 def build_doctor_findings(destination: Path, runner: Runner = probe_runner) -> list[Finding]:
     """Assemble the full `raven doctor` findings list: config sanity, then every other check.
 
@@ -1974,6 +2021,7 @@ def build_doctor_findings(destination: Path, runner: Runner = probe_runner) -> l
     findings.extend(gate_relaxation_findings(destination))
     findings.extend(merge_only_tracking_findings(destination))
     findings.extend(codex_trust_findings(destination))
+    findings.extend(antigravity_trust_findings(destination))
     config = load_config(destination)
     if config.exists:
         findings.extend(drift_findings(destination))

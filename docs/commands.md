@@ -150,6 +150,19 @@ is trusted. Each hook additionally needs a one-time review in Codex's `/hooks`;
 that state lives outside the config file, so doctor names it but cannot check
 it. Skipped when the repository has no `.codex/` directory.
 
+### Antigravity trust
+
+Interactive Antigravity CLI (`agy`) asks to trust a folder it has not seen, and
+runs the installed `.agents/hooks.json` only in a trusted one. The session in
+which you accept trust still runs none of Raven's hooks, so restart `agy` once
+after accepting. Doctor reads `trustedWorkspaces` in agy's user settings,
+`.gemini/antigravity-cli/settings.json` under your home directory, and reports
+`doctor.antigravity.untrusted` as a warning when it does not list this
+repository's exact path, given or symlink-resolved; a trusted parent directory
+does not count, and a missing settings file counts as untrusted. A trusted
+repository gets an OK finding. Print mode (`agy -p`) needs no trust. Skipped
+unless `[components.antigravity] hooks` is on.
+
 ### Sources
 
 A repository can declare a skill library that is installed outside it, such as

@@ -31,14 +31,14 @@
       "sourceSha256": "2f01b64226c447425732b1e69681ee48c5ab14871c10ec3ff62284644a097f23"
     },
     ".agents/hooks.json": {
-      "installedSha256": "2ef458e9ac9d0e2492e2ead91fec8a9b1be0269882e57691882289ccb1cb16b5",
+      "installedSha256": "dfb258ba282dfcd2d18acbc7a523314734afddf6738858959d2b86ae837aeca6",
       "kind": "file",
-      "sourceSha256": "2ef458e9ac9d0e2492e2ead91fec8a9b1be0269882e57691882289ccb1cb16b5"
+      "sourceSha256": "dfb258ba282dfcd2d18acbc7a523314734afddf6738858959d2b86ae837aeca6"
     },
     ".agents/hooks/raven-agy-hook.py": {
-      "installedSha256": "2f8c0307052539948286d11491f7150363dc3450fd1c095c0130e46adc2a638e",
+      "installedSha256": "0dacefbb380c78926785f0a769dd5c5ec972093fb4ae08063311b4305cd28619",
       "kind": "file",
-      "sourceSha256": "2f8c0307052539948286d11491f7150363dc3450fd1c095c0130e46adc2a638e"
+      "sourceSha256": "0dacefbb380c78926785f0a769dd5c5ec972093fb4ae08063311b4305cd28619"
     },
     ".agents/hooks/raven-post-edit-format.py": {
       "installedSha256": "ae1da410e5e7f865ce705ff7a18cb92223311b82ae170943f9ec304e24b39779",
@@ -301,9 +301,9 @@
       "sourceSha256": "0a45826237817077b16e2c53a4bd208eae29e4f46ad3694a8a4e6c1958be5182"
     },
     ".claude/docs/raven-agent-compatibility.md": {
-      "installedSha256": "9d5f79019e3500c23eae28b5fb0e5ba1ad9dd05362add44fe9d092060ac1660e",
+      "installedSha256": "c2e4952010a09c67a880f4dc08932020bc19ec5c1f0bdbfd43cc128d85c5c4f9",
       "kind": "file",
-      "sourceSha256": "9d5f79019e3500c23eae28b5fb0e5ba1ad9dd05362add44fe9d092060ac1660e"
+      "sourceSha256": "c2e4952010a09c67a880f4dc08932020bc19ec5c1f0bdbfd43cc128d85c5c4f9"
     },
     ".claude/docs/raven-antipatterns.md": {
       "installedSha256": "adc7b66f5f5d8a8ae50055a740aecf8c7ca9d276089e6b92ac3f0fe8a0b907f1",
@@ -796,8 +796,8 @@
     "pyright",
     "pytest"
   ],
-  "ravenVersion": "54445092cb45-dirty",
+  "ravenVersion": "85c86446d172-dirty",
   "schema": 1,
   "template": "python",
-  "updatedAt": "2026-12-14T01:32:16.378649+00:00"
+  "updatedAt": "2026-12-14T04:29:54.662524+00:00"
 }

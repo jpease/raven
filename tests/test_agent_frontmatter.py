@@ -1,3 +1,4 @@
+import importlib.util
 import re
 import unittest
 
@@ -5,15 +6,22 @@ from helpers import REPO_ROOT
 
 FRONTMATTER_RE = re.compile(r"\A---\n(.*?)\n---\n", re.DOTALL)
 
+
+def _agy_mcp_write_tools():
+    """The agy hook's ``MCP_WRITE_TOOLS``: one list for both adapters' MCP write set."""
+    path = REPO_ROOT / "common" / ".agents" / "hooks" / "raven-agy-hook.py"
+    spec = importlib.util.spec_from_file_location("raven_agy_hook", path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.MCP_WRITE_TOOLS
+
+
 # The full read-only guarantee: every write/rename-capable operation an
-# agent could otherwise reach, including the LSP/GitNexus MCP write paths.
-REQUIRED_DISALLOWED_TOOLS = {
-    "Write",
-    "Edit",
-    "NotebookEdit",
-    "mcp__lsp__edit_file",
-    "mcp__lsp__rename_symbol",
-    "mcp__gitnexus__rename",
+# agent could otherwise reach, including the LSP/GitNexus MCP write paths
+# that the agy hook denies to agy subagents.
+REQUIRED_DISALLOWED_TOOLS = {"Write", "Edit", "NotebookEdit"} | {
+    f"mcp__{server}__{tool}" for server, tool in _agy_mcp_write_tools()
 }
 
 READ_ONLY_AGENTS = ("raven-code-reviewer", "raven-codebase-cartographer", "raven-refactor-reviewer")
@@ -85,6 +93,18 @@ class ReadOnlyAgentDisallowedToolsTests(unittest.TestCase):
                     f"{agent_name} disallowedTools is missing {sorted(missing)!r} -- "
                     "the read-only guarantee is incomplete",
                 )
+
+    def test_agy_hook_denies_every_mcp_tool_the_claude_agents_disallow(self):
+        # agy has no denylist field, so the agy hook's MCP_WRITE_TOOLS is the
+        # agy half of this guarantee. An MCP tool added to disallowedTools alone
+        # would stay open to agy subagents.
+        for agent_name in READ_ONLY_AGENTS:
+            with self.subTest(agent=agent_name):
+                disallowed = {
+                    tool.strip() for tool in self._fields(agent_name)["disallowedTools"].split(",")
+                }
+                mcp = {tool for tool in disallowed if tool.startswith("mcp__")}
+                self.assertEqual(mcp - REQUIRED_DISALLOWED_TOOLS, set())
 
 
 def agy_tools(path):

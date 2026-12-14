@@ -904,6 +904,86 @@ class AgyHookTranslationTests(unittest.TestCase):
                 self.assertEqual(json.loads(result.stdout), {})
 
 
+class AgySubagentMcpGuardTests(unittest.TestCase):
+    """`subagent-mcp-guard` denies the MCP write tools to agy subagents.
+
+    The payload shape is what agy 1.5.30 sent for a subagent's `call_mcp_tool`:
+    a subagent's `conversationId` differs from its `rootConversationId`.
+    """
+
+    def _call(self, server, tool, conversation="sub", root="main"):
+        payload = {
+            "hookEventName": "PreToolUse",
+            "toolCall": {
+                "name": "call_mcp_tool",
+                "args": {"ServerName": server, "ToolName": tool, "Arguments": {}},
+            },
+        }
+        if conversation is not None:
+            payload["conversationId"] = conversation
+        if root is not None:
+            payload["rootConversationId"] = root
+        result = _run_agy("subagent-mcp-guard", payload)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return json.loads(result.stdout)
+
+    def test_subagent_write_tools_are_denied_with_a_hand_back_reason(self):
+        for server, tool in (
+            ("raven_lsp", "rename_symbol"),
+            ("raven_lsp", "edit_file"),
+            ("lsp", "rename_symbol"),
+            ("lsp", "edit_file"),
+            ("raven_gitnexus", "rename"),
+            ("gitnexus", "rename"),
+        ):
+            with self.subTest(server=server, tool=tool):
+                answer = self._call(server, tool)
+                self.assertEqual(answer["decision"], "deny")
+                self.assertIn(f"{server}.{tool}", answer["reason"])
+                self.assertIn("main agent", answer["reason"])
+
+    def test_main_agent_read_tools_and_missing_ids_pass_silently(self):
+        for label, kwargs in (
+            ("main agent", {"server": "raven_lsp", "tool": "rename_symbol", "root": "sub"}),
+            ("read tool", {"server": "raven_lsp", "tool": "definition"}),
+            ("other server", {"server": "raven_semgrep", "tool": "rename"}),
+            ("no root id", {"server": "raven_lsp", "tool": "rename_symbol", "root": None}),
+            ("no ids", {"server": "lsp", "tool": "edit_file", "conversation": None, "root": None}),
+            ("empty id", {"server": "lsp", "tool": "edit_file", "conversation": ""}),
+        ):
+            with self.subTest(label):
+                self.assertEqual(self._call(**kwargs), {})
+
+    def test_malformed_payload_fails_open(self):
+        for stdin in ("not json", "[]", json.dumps({"conversationId": "a", "toolCall": 3})):
+            with self.subTest(stdin=stdin):
+                result = subprocess.run(
+                    [sys.executable, str(AGY_HOOK), "subagent-mcp-guard"],
+                    input=stdin,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertEqual(result.returncode, 0)
+                self.assertEqual(json.loads(result.stdout), {})
+
+    def test_hooks_json_wires_the_guard_to_call_mcp_tool(self):
+        wiring = json.loads(
+            (REPO_ROOT / "common" / ".agents" / "hooks.json").read_text(encoding="utf-8")
+        )
+        commands = [
+            hook["command"]
+            for entries in wiring.values()
+            for group in entries.get("PreToolUse", [])
+            if group["matcher"] == "call_mcp_tool"
+            for hook in group["hooks"]
+        ]
+        self.assertEqual(
+            commands,
+            ["sh hooks/raven-run-hook.sh .agents/hooks/raven-agy-hook.py subagent-mcp-guard"],
+        )
+
+
 class AgentHooksTests(RavenTestCase):
     def test_hooks_tolerate_null_tool_input(self):
         hooks = [
