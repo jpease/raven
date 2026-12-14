@@ -1092,26 +1092,41 @@ def pending_merge_paths(destination: Path) -> list[str]:
         return []
     suffix = ".instructions.md"
     paths = [
-        artifact.relative_to(merge_dir).as_posix()[: -len(suffix)]
-        for artifact in merge_dir.rglob(f"*{suffix}")
+        (Path(root) / name).relative_to(merge_dir).as_posix()[: -len(suffix)]
+        for root, _dirs, names in os.walk(merge_dir, followlinks=False)
+        for name in names
+        if name.endswith(suffix) and not (Path(root) / name).is_symlink()
     ]
     return sorted(paths)
 
 
+def _has_symlink_between(base: Path, target: Path) -> bool:
+    """True if any directory strictly between ``base`` and ``target`` is a symlink."""
+    return any(
+        parent.is_symlink()
+        for parent in target.parents
+        if parent != base and base in parent.parents
+    )
+
+
 def remove_merge_artifacts(destination: Path, paths: list[str]) -> list[str]:
-    """Delete the guided-merge artifacts for ``paths`` and prune empty dirs."""
+    """Delete the guided-merge artifacts for ``paths`` and prune empty dirs.
+
+    Never follows a symlink: a link inside the merge dir cannot redirect deletion
+    (#393). Callers refuse a symlinked ``.raven/merge`` itself before calling.
+    """
     merge_dir = destination / MERGE_DIR
     removed: list[str] = []
     for relative in paths:
         for suffix in _MERGE_ARTIFACT_SUFFIXES:
             artifact = merge_dir / f"{relative}{suffix}"
+            if _has_symlink_between(merge_dir, artifact):
+                continue
             if artifact.exists() or artifact.is_symlink():
                 artifact.unlink()
                 removed.append(artifact.relative_to(destination).as_posix())
-    if merge_dir.is_dir():
-        for directory in sorted((p for p in merge_dir.rglob("*") if p.is_dir()), reverse=True):
+    if merge_dir.is_dir() and not merge_dir.is_symlink():
+        for root, _dirs, _names in os.walk(merge_dir, topdown=False, followlinks=False):
             with suppress(OSError):
-                directory.rmdir()
-        with suppress(OSError):
-            merge_dir.rmdir()
+                Path(root).rmdir()
     return sorted(removed)

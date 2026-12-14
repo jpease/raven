@@ -389,6 +389,9 @@ def _build_run_plan(
         # Project-skill mirror copies are unplanned writes; guard their
         # ancestors (a symlinked `.claude/skills/<name>`) like any other (#392).
         write_paths += pending_skill_mirror_paths(destination)
+    # Guided-merge artifacts land under .raven/merge; a symlinked merge dir is
+    # refused like any other symlinked ancestor (#393).
+    write_paths.append((MERGE_DIR / "x").as_posix())
     collisions = find_path_collisions(destination, write_paths)
     state_symlinks = find_state_symlink_collisions(
         destination,
@@ -1056,6 +1059,26 @@ def cmd_accept(args: argparse.Namespace) -> int:
         return 2
     template_name = _config_template_or_report(destination, config)
     if template_name is None:
+        return 2
+    # A symlinked `.raven`/`.raven/merge` would make artifact cleanup delete
+    # files wherever it points; refuse before reading or deleting anything (#393).
+    merge_probe = (MERGE_DIR / "x").as_posix()
+    blocking = find_path_collisions(destination, [merge_probe])
+    blocking += [
+        p
+        for p in find_state_symlink_collisions(destination, [MERGE_DIR.as_posix()])
+        if p not in blocking
+    ]
+    if blocking:
+        print(
+            "error: existing paths block merge-artifact cleanup; nothing was changed:",
+            file=sys.stderr,
+        )
+        for blocked in blocking:
+            print(
+                f"  {blocked} (symlink or non-directory; cleanup would escape the destination)",
+                file=sys.stderr,
+            )
         return 2
     template = REPO_ROOT / template_name
     # accept copies nothing, but it hashes template content into the manifest
