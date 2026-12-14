@@ -5,8 +5,8 @@ A relaxation may still land, but only as a line a reviewer can see someone
 chose. Five detectors run over the staged index:
 
 1. **An unexplained suppression comment** added to a `.py` file: no rule
-   code, or a code with no reason. File-level blanket forms (`ruff: noqa`
-   with no code, `mypy: ignore-errors`) always report. The committed and
+   code, or a code with no reason. File-level blanket forms (`ruff: noqa` or
+   `flake8: noqa` with no code, `mypy: ignore-errors`) always report. The committed and
    staged versions of the file are each reduced to a multiset of reportable
    suppressions; only a staged one with no committed counterpart is a
    finding. A suppression that moved, was reindented, or travelled through a
@@ -124,7 +124,10 @@ _SUPPRESSIONS = (
 
 #: File-level blankets. Neither has a narrow form, so both always report.
 _FILE_BLANKETS = (
-    (re.compile(r"#\s*ruff\s*:\s*noqa\s*$", re.IGNORECASE), "a file-level `ruff: noqa`"),
+    (
+        re.compile(r"#\s*(?:ruff|flake8)\s*:\s*noqa\s*$", re.IGNORECASE),
+        "a file-level ruff/flake8 `noqa`",
+    ),
     (re.compile(r"#\s*mypy\s*:\s*ignore-errors\b", re.IGNORECASE), "a file-level mypy ignore"),
 )
 
