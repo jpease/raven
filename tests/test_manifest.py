@@ -265,6 +265,18 @@ class ManifestTests(RavenTestCase):
         self.assertEqual(manifest, {"schema": 1, "files": {}})
         self.assertIn("warning", err.getvalue())
 
+    def test_load_manifest_warns_and_defaults_on_non_utf8_manifest(self):
+        manifest_path = self.destination / ".raven" / "manifest.json"
+        manifest_path.parent.mkdir(parents=True, exist_ok=True)
+        manifest_path.write_bytes(b'{"schema": 1, "files": {}}\xff')
+        err = io.StringIO()
+
+        with contextlib.redirect_stderr(err):
+            manifest = raven.load_manifest(self.destination)
+
+        self.assertEqual(manifest, {"schema": 1, "files": {}})
+        self.assertIn("warning", err.getvalue())
+
     def test_update_manifest_can_adopt_identical_existing_file(self):
         path = ".claude/scripts/raven-tool-check.py"
         raven.copy_paths(self.template, self.destination, [path])
