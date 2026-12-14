@@ -1,22 +1,22 @@
 # Run the test suite
 test:
-    npx vitest run
+    npx --no-install vitest run
 
 # Run lint checks
 lint:
-    npx eslint .
+    npx --no-install eslint .
 
 # Format the codebase
 format:
-    npx prettier --write .
+    npx --no-install prettier --write .
 
 # Check formatting without modifying files
 fmt-check:
-    npx prettier --check .
+    npx --no-install prettier --check .
 
 # Run type checks
 typecheck:
-    npx tsc --noEmit
+    npx --no-install tsc --noEmit
 
 # Fast static checks for the pre-commit hook (no type check, no tests)
 check-fast: lint fmt-check

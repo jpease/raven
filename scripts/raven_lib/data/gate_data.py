@@ -77,10 +77,10 @@ GATE_DATA: dict[str, dict[str, object]] = {
         "detect_signals": ["package.json", "tsconfig.json"],
         "config_signals": [["tsconfig.json", ""]],
         "fallback_commands": {
-            "lint": ["npx", "eslint", "."],
-            "fmt-check": ["npx", "prettier", "--check", "."],
-            "typecheck": ["npx", "tsc", "--noEmit"],
-            "test": ["npx", "vitest", "run"],
+            "lint": ["npx", "--no-install", "eslint", "."],
+            "fmt-check": ["npx", "--no-install", "prettier", "--check", "."],
+            "typecheck": ["npx", "--no-install", "tsc", "--noEmit"],
+            "test": ["npx", "--no-install", "vitest", "run"],
         },
     },
     "swift": {
