@@ -811,8 +811,8 @@
     "pyright",
     "pytest"
   ],
-  "ravenVersion": "458056d70890",
+  "ravenVersion": "2c37514cc460",
   "schema": 1,
   "template": "python",
-  "updatedAt": "2026-12-14T21:21:39.361417+00:00"
+  "updatedAt": "2026-12-14T21:34:25.734809+00:00"
 }
