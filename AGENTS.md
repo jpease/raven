@@ -46,7 +46,7 @@ This repository is Raven itself: the reusable template library and installer for
 
 ## Merging To Main
 
-- `main` is protected. Thirteen status checks are required, for administrators too: `Checks (Python 3.11)` through `(Python 3.14)`, `Self-check`, and one `Template smoke` per template language. Changes reach `main` through a pull request.
+- `main` is protected. Fourteen status checks are required, for administrators too: `Checks (Python 3.11)` through `(Python 3.14)`, `Self-check`, and one `Template smoke` per template language. Changes reach `main` through a pull request.
 - Merge in two separate commands. Run `gh pr checks <number> --watch` on its own and read its exit status; only then run `gh pr merge <number> --rebase --delete-branch`.
 - Do not pipe the watch into `tail`, `cut`, or `grep` ahead of `&&`. A pipeline reports its last command's status, so a failed check reads as success.
 - Push every commit before starting the watch, or it reports the previous run.
