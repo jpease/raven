@@ -264,7 +264,9 @@ def astgrep_skeleton(path: str, language: str | None = None) -> list[dict] | Non
     rule = astgrep_rule(language)
     if rule is not None:
         command = [binary, "scan", "--inline-rules", rule, "--json=stream", "--", path]
-        result = subprocess.run(command, capture_output=True, text=True, check=False)
+        result = subprocess.run(
+            command, capture_output=True, text=True, encoding="utf-8", errors="replace", check=False
+        )
         if result.returncode != 0:
             return None
         rows = parse_astgrep_stream(result.stdout)
@@ -283,7 +285,9 @@ def astgrep_skeleton(path: str, language: str | None = None) -> list[dict] | Non
             "--",
             path,
         ]
-        result = subprocess.run(command, capture_output=True, text=True, check=False)
+        result = subprocess.run(
+            command, capture_output=True, text=True, encoding="utf-8", errors="replace", check=False
+        )
         # ``ast-grep run`` follows the grep/rg convention: exit 1 means "ran
         # fine, zero matches" (verified against ast-grep 0.44.1), not an
         # error -- only other codes (e.g. an invalid --kind) are real
@@ -311,7 +315,12 @@ def astgrep_skeleton(path: str, language: str | None = None) -> list[dict] | Non
             path,
         ]
         supplement_result = subprocess.run(
-            supplement_command, capture_output=True, text=True, check=False
+            supplement_command,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            check=False,
         )
         if supplement_result.returncode == 0:
             rows = rows + parse_astgrep_stream(supplement_result.stdout)
@@ -402,6 +411,8 @@ def rg_skeleton(path: str, language: str | None = None) -> list[dict] | None:
         [binary, "--line-number", "--no-heading", "-e", pattern, "--", path],
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         check=False,
     )
     # rg exits 1 when there are simply no matches; only >1 is a real error.

@@ -84,6 +84,32 @@ class AiAttributionContentHookTests(unittest.TestCase):
         self.assertEqual(rc, 1)
         self.assertIn("staged diff", err)
 
+    def _stage_bytes(self, path: str, content: bytes) -> None:
+        (self.repo / path).write_bytes(content)
+        subprocess.run(["git", "-C", str(self.repo), "add", path], check=True)
+
+    def test_staged_latin1_file_does_not_crash_or_block(self):
+        self._commit("README.md", "# repo\n")
+        self._stage_bytes("latin1.txt", b"caf\xe9\n")
+        rc, err = self._run("staged")
+        self.assertEqual(rc, 0, err)
+
+    def test_staged_latin1_file_still_blocks_attribution_on_a_utf8_line(self):
+        self._commit("README.md", "# repo\n")
+        self._stage_bytes("latin1.txt", b"caf\xe9\n" + attribution_line("Claude").encode())
+        rc, _ = self._run("staged")
+        self.assertEqual(rc, 1)
+
+    def test_push_plan_over_invalid_utf8_commit_does_not_traceback(self):
+        self._commit("README.md", "# repo\n")
+        self._stage_bytes("latin1.txt", b"caf\xe9\n")
+        self._git("commit", "-q", "-m", "latin1")
+        rc, err = self._run_plan(
+            push_plan_line("refs/heads/main", self._rev_parse(), self._ZERO_SHA)
+        )
+        self.assertEqual(rc, 0, err)
+        self.assertNotIn("Traceback", err)
+
     def test_allows_staged_clean_content(self):
         self._commit("README.md", "# repo\n")
         self._stage("notes.py", "# written by the platform team\nprint('hi')\n")

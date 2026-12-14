@@ -184,7 +184,14 @@ def run_sweep(paths: list[str], only: tuple[str, ...]) -> int:
 
 def git(*args: str) -> subprocess.CompletedProcess[str]:
     """Run git, capturing text output; never raises on a nonzero exit."""
-    return subprocess.run(["git", *args], capture_output=True, text=True, check=False)
+    return subprocess.run(
+        ["git", *args],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
+    )
 
 
 def run_subjects(count: int) -> int:
