@@ -139,6 +139,28 @@ class CodexBreakdownTests(unittest.TestCase):
         self.assertIsNone(found.chars)
 
 
+class AgyBreakdownTests(unittest.TestCase):
+    #: The live capture the harness tests share (`tests/test_eval_harness.py`).
+    STREAM = (REPO_ROOT / "tests" / "fixtures" / "agy-stream.jsonl").read_text(encoding="utf-8")
+    CAT_OUTPUT = "Command exited with code 0.\n\nCommand output:\nbeta\r\n"
+
+    def test_each_finished_response_is_one_turn_with_cache_reads_in_its_context(self):
+        found = _found(bd.agy_breakdown(self.STREAM))
+        # Responses 1, 3, 5, 7: input plus cache reads.
+        self.assertEqual(found.initial_context, 9866)
+        self.assertEqual(found.turns, 4)
+        self.assertEqual(found.growth_per_turn, (2143 + 8263 - 9866) / 3)
+        self.assertEqual(
+            found.chars,
+            dict.fromkeys(bd.SOURCES, 0) | {"project_read": len(self.CAT_OUTPUT)},
+        )
+
+    def test_usage_sum_check_matches_and_mismatches(self):
+        self.assertIs(_found(bd.agy_breakdown(self.STREAM)).usage_sums_match, True)
+        tampered = self.STREAM.replace('"input_tokens":16760', '"input_tokens":16761')
+        self.assertIs(_found(bd.agy_breakdown(tampered)).usage_sums_match, False)
+
+
 class ReportTests(unittest.TestCase):
     def _trial(self, arm: str, trial: int, transcript: str) -> harness.TrialOutcome:
         return harness.TrialOutcome(

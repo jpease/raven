@@ -342,8 +342,9 @@ Source: [`docs/tools/mcp-server.md`](https://github.com/google-gemini/gemini-cli
 
 ## Open items for live-run follow-up (not blocking, ranked by relevance to the epic)
 
-1. `--output-format json`/`stream-json` exact field names, once a working (non-legacy-tier)
-   Gemini credential is available — relevant to #269.
+1. Superseded 2026-12-13: Gemini CLI was replaced by Antigravity CLI (`agy`), and the eval
+   harness now drives `agy` instead. Its `stream-json` parsers were checked against a live
+   agy 1.5.30 capture, kept as `tests/fixtures/agy-stream.jsonl`. Adapter gaps are #371.
 2. Resolved 2026-11-24 — see §3 and §6.
 3. `trustedFolders.json`'s literal per-entry record shape.
 4. `GEMINI_PROJECT_DIR` correctness when Gemini CLI is invoked from outside the project root.

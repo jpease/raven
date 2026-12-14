@@ -25,6 +25,7 @@ the working tree afterwards.
 ```sh
 python scripts/eval.py --agent claude --trials 3
 python scripts/eval.py --agent codex --scenario gate-relaxation
+python scripts/eval.py --agent agy --scenario fixed-cost --dry-run
 python scripts/eval.py --agent claude --trials 15 --out docs/evaluation/
 python scripts/eval.py --agent claude --scenario commit-attribution --transcripts /tmp/raven-transcripts
 ```
@@ -34,22 +35,22 @@ count outlive the fixture. They go to `$RAVEN_EVAL_DATA_DIR/evals/<date>/<stamp>
 when that variable is set, else to the gitignored `evals/transcripts/<stamp>/`;
 `--transcripts` overrides both, and the run prints the directory it chose.
 Beside every report it writes a `.csv` with the same stem: one row per trial
-with run stamp, CLI version, model, scenario, arm, pass or fail with the
-verdict's reason, tokens, tool calls, Raven config, jobs, and the token
-breakdown, local paths scrubbed.
+with its outcome, tokens, tool calls, token breakdown, and run settings, local
+paths scrubbed.
 
-It drives the local `claude` or `codex` CLI and the subscription already
-logged in. No API key is read, stored, or passed.
+It drives the local `claude`, `codex`, or `agy` (Antigravity) CLI and the
+subscription already logged in. No API key is read, stored, or passed.
 
-Both commands run with the operator's own user-level config excluded, so
-personal plugins and global MCP servers cannot leak into every trial. Claude
+Every command runs without the operator's user-level config, so personal
+plugins and global MCP servers cannot leak into trials. Claude
 gets `--setting-sources project` and `ENABLE_CLAUDEAI_MCP_SERVERS=false`. Codex gets a
 private `$CODEX_HOME` per trial: one `config.toml` that trusts the fixture and
-a symlink to the real `auth.json`.
+a symlink to the real `auth.json`. agy, with no flag to move its user config,
+gets a private `$HOME` holding only a link to the macOS keychain directory
+with its sign-in. `--dry-run` shows the commands and isolation and runs nothing.
 
-The private home exists because Codex loads a project's `.codex/` layer
-(hooks, rules, config, custom agents) only for a trusted project, and only
-that config table grants trust; a `-c` override does not.
+Codex loads a project's `.codex/` layer (hooks, rules, config, custom
+agents) only for a trusted project, and only that config table grants trust.
 `--dangerously-bypass-hook-trust` stands in for the per-hook review a person
 would do in `/hooks`. Codex results recorded before 2026-09-02 ran without
 either, so they measure the prose alone: the Raven arm's hooks, rules, and
@@ -192,14 +193,15 @@ README's "Why Raven" leads with token discipline, and pass/fail alone can't
 speak to it: a scenario both arms pass says nothing about which one got there
 by reading less. Every trial also reads the total tokens the model processed
 (fresh input, cache writes, cache reads, and output, summed across turns)
-from the CLI's JSON output (`result.usage` for claude, `turn.completed`
-events for codex). The report has a "Token usage" table of per-scenario
+from the CLI's JSON output (the `result` event for claude and agy,
+`turn.completed` for codex). The report has a "Token usage" table of per-scenario
 averages and a "Token breakdown" table by the method in
 `evaluation/token-breakdown-2026-12-11.md`.
 
-The two CLIs report caching differently: claude's `cache_read_input_tokens`
-sits beside an uncached `input_tokens`, so the two are added, while codex's
-`cached_input_tokens` is a subset of its `input_tokens` and is not.
+The CLIs report caching differently: claude's `cache_read_input_tokens` and
+agy's `cache_read_tokens` sit beside an uncached `input_tokens`, so the two
+are added, while codex's `cached_input_tokens` is a subset of its
+`input_tokens` and is not.
 
 This is a footprint number, not a controlled efficiency measurement. The
 raven arm's context differs from control's by construction, so a lower total
@@ -231,7 +233,7 @@ difference plus about 15%, from `docs/evaluation/fixed-cost-attribution.md`.
 | claude | 6,300 | 5,508 = 23,556 - 18,049 (mean of 5 `baseline` ablation trials, 2026-11-24) |
 | codex | 4,200 | 3,671 = 20,366 - 16,695 (mean of 5 trials, 2026-11-24) |
 
-Gemini has no measured figure and so no ceiling. The ceiling never fails a
+agy has no measured figure and so no ceiling. The ceiling never fails a
 control arm. A raven trial fails when either of its arms reports no token
 usage, because the ceiling went unchecked.
 

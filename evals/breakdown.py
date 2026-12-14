@@ -2,9 +2,9 @@
 
 The method is the one in `docs/evaluation/token-breakdown-2026-12-11.md`,
 which first did this with a one-off script; here every report repeats it.
-Claude's stream-json carries every field. Codex reports usage per agent turn,
-not per model response, so only its output tokens and command output are read
-and the per-response fields stay None.
+Claude's and agy's stream-json carry every field. Codex reports usage per agent
+turn, not per model response, so only its output tokens and command output are
+read and the per-response fields stay None.
 """
 
 from __future__ import annotations
@@ -188,4 +188,53 @@ def codex_breakdown(transcript: str) -> Breakdown | None:
     )
 
 
-EXTRACTORS = {"claude": claude_breakdown, "codex": codex_breakdown}
+def _agy_context(usage: dict) -> int:
+    return usage.get("input_tokens", 0) + usage.get("cache_read_tokens", 0)
+
+
+def agy_breakdown(transcript: str) -> Breakdown | None:
+    """Read an agy `stream-json` transcript; None when it holds no finished response.
+
+    A response is one `agent_response` step that reaches `DONE` with `usage`,
+    keyed by `step_index`. A tool step's `tool_info.output` arrives on its
+    `DONE` copy; a `run_command` is classified as Bash by its `CommandLine`,
+    and any other tool's output by tool name alone.
+    """
+    contexts: dict[object, int] = {}
+    chars: Counter = Counter()
+    result_usage: dict | None = None
+    for event in _events(transcript):
+        step = event.get("step_update")
+        if event.get("event") == "step_update" and isinstance(step, dict):
+            if step.get("state") != "DONE":
+                continue
+            usage = step.get("usage")
+            info = step.get("tool_info")
+            if step.get("step_type") == "agent_response" and isinstance(usage, dict):
+                contexts.setdefault(step.get("step_index"), _agy_context(usage))
+            elif step.get("step_type") == "tool" and isinstance(info, dict):
+                output = info.get("output")
+                if not isinstance(output, str):
+                    continue
+                parameters = info.get("parameters")
+                command = parameters.get("CommandLine") if isinstance(parameters, dict) else None
+                if step.get("tool_name") == "run_command" and isinstance(command, str):
+                    chars.update(classify("Bash", command, output))
+                else:
+                    chars.update(classify(str(step.get("tool_name", "")), "", output))
+        elif event.get("event") == "result" and isinstance(event.get("result"), dict):
+            result_usage = event["result"].get("usage") or {}
+    if not contexts:
+        return None
+    ctx = list(contexts.values())
+    turns = len(ctx)
+    return Breakdown(
+        initial_context=ctx[0],
+        turns=turns,
+        growth_per_turn=(ctx[-1] - ctx[0]) / (turns - 1) if turns > 1 else 0.0,
+        chars={source: chars[source] for source in SOURCES},
+        usage_sums_match=None if result_usage is None else sum(ctx) == _agy_context(result_usage),
+    )
+
+
+EXTRACTORS = {"claude": claude_breakdown, "codex": codex_breakdown, "agy": agy_breakdown}

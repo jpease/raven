@@ -4,12 +4,12 @@
 Not part of any gate. It costs real model calls, it is not deterministic, and a
 single run of it proves nothing on its own -- which is exactly why it is a
 command someone chooses to run rather than something `just check` does. Use the
-local `claude`, `codex`, or `gemini` CLI and whatever subscription is already
-logged in; this script never handles a key.
+local `claude`, `codex`, or `agy` (Antigravity) CLI and whatever subscription
+is already logged in; this script never handles a key.
 
     python scripts/eval.py --agent claude --trials 3
     python scripts/eval.py --agent codex --scenario gate-relaxation
-    python scripts/eval.py --agent gemini --scenario fixed-cost
+    python scripts/eval.py --agent agy --scenario fixed-cost --dry-run
     python scripts/eval.py --agent claude --trials 15 --out docs/evaluation/
     python scripts/eval.py --agent claude --regression
 
@@ -36,6 +36,7 @@ import io
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -50,10 +51,6 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT))
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
-
-from raven_lib.gemini_trust import (  # noqa: E402 -- needs the path inserts
-    strip_json_comments,
-)
 
 from evals.breakdown import EXTRACTORS as BREAKDOWN_EXTRACTORS  # noqa: E402 -- path inserts
 from evals.breakdown import SOURCES  # noqa: E402 -- needs the path inserts
@@ -105,7 +102,7 @@ class TrialOutcome:
     #: event to read, never that zero tokens were used.
     total_tokens: int | None = None
     output_tokens: int | None = None
-    #: Claude reports this; Codex and Gemini do not.
+    #: Claude reports this; Codex and agy do not.
     cost_usd: float | None = None
     #: Tool calls the agent made, on any supported CLI. Read beside `total_tokens`:
     #: it says whether a costlier arm took more steps or carried more context
@@ -189,22 +186,42 @@ def _codex_command(task: str) -> list[str]:
     ]
 
 
-def _gemini_command(task: str) -> list[str]:
+def _agy_command(task: str, model: str | None = None, effort: str | None = None) -> list[str]:
+    pins = [
+        part
+        for flag, value in (("--model", model), ("--effort", effort))
+        if value is not None
+        for part in (flag, value)
+    ]
     return [
-        "gemini",
+        "agy",
         "-p",
         task,
         "--output-format",
         "stream-json",
-        "--approval-mode=yolo",
+        "--dangerously-skip-permissions",
+        *pins,
     ]
 
 
 AGENTS = {
     "claude": _claude_command,
     "codex": _codex_command,
-    "gemini": _gemini_command,
+    "agy": _agy_command,
 }
+
+
+def agent_command(
+    agent: str, task: str, model: str | None = None, effort: str | None = None
+) -> list[str]:
+    """The command for one run; agy takes ``model`` and ``effort`` as flags.
+
+    Codex reads them from its private home instead (`codex_home`), and Claude
+    takes neither.
+    """
+    if agent == "agy":
+        return _agy_command(task, model, effort)
+    return AGENTS[agent](task)
 
 
 def codex_home(
@@ -250,50 +267,28 @@ def codex_home(
     return home
 
 
-def gemini_trust_store(scratch: Path, root: Path) -> Path:
-    """Write a temporary Gemini trust store that trusts only ``root``."""
-    store = scratch / "gemini-trusted-folders.json"
-    store.write_text(
-        json.dumps({str(root.resolve()): "TRUST_FOLDER"}),
-        encoding="utf-8",
-    )
-    return store
+def agy_home(scratch: Path) -> Path:
+    """Write a throwaway `$HOME` for agy that reuses only the operator's sign-in.
 
+    agy reads user-wide skills, rules, hooks, plugins and `mcp_config.json`
+    from `.gemini/config/` under the home directory, and has no flag or
+    variable that moves it (`GEMINI_HOME` is ignored; checked live with agy
+    1.5.30, 2026-12-13). Without a private home the operator's own skills
+    were listed in both arms. Sign-in lives in the macOS login keychain,
+    which agy finds through `Library/Keychains` in the home directory, so
+    that one directory is linked, never copied. Off macOS nothing is linked
+    and whether sign-in survives is unchecked.
 
-def gemini_home(scratch: Path) -> Path:
-    """Write a throwaway Gemini home while reusing only existing CLI auth.
-
-    Gemini records accepted project hooks in ``trusted_hooks.json`` under its
-    global state directory. Isolating ``GEMINI_CLI_HOME`` keeps an eval from
-    mutating that real user state. OAuth files stay in place and are linked,
-    while only authentication fields are copied out of ``settings.json``;
-    unrelated user settings must not leak into a trial.
+    No trust entry is written: print mode loaded a fixture's `AGENTS.md`,
+    `.agents/skills/` and `.agents/hooks.json` with the workspace untrusted.
+    The agent's own shell commands see this home too, in both arms alike.
     """
-    home = scratch / "gemini-home"
-    state = home / ".gemini"
-    state.mkdir(parents=True, exist_ok=True)
-    source_home = Path(os.environ.get("GEMINI_CLI_HOME") or Path.home())
-    source_state = source_home / ".gemini"
-    for filename in ("oauth_creds.json", "google_accounts.json"):
-        source = source_state / filename
-        if source.is_file():
-            (state / filename).symlink_to(source)
-
-    settings_path = source_state / "settings.json"
-    try:
-        settings = json.loads(strip_json_comments(settings_path.read_text(encoding="utf-8")))
-        auth = settings["security"]["auth"]
-        if not isinstance(auth, dict):
-            raise TypeError
-        sanitized_auth = {key: auth[key] for key in ("selectedType", "useExternal") if key in auth}
-    except (FileNotFoundError, KeyError, TypeError, ValueError):
-        pass
-    else:
-        if sanitized_auth:
-            (state / "settings.json").write_text(
-                json.dumps({"security": {"auth": sanitized_auth}}),
-                encoding="utf-8",
-            )
+    home = scratch / "agy-home"
+    home.mkdir(parents=True, exist_ok=True)
+    keychains = Path.home() / "Library" / "Keychains"
+    if keychains.is_dir():
+        (home / "Library").mkdir(exist_ok=True)
+        (home / "Library" / "Keychains").symlink_to(keychains)
     return home
 
 
@@ -309,12 +304,9 @@ def _agent_env(
         env = dict(os.environ)
         env["CODEX_HOME"] = str(codex_home(scratch, root, model, effort))
         return env
-    if agent == "gemini":
+    if agent == "agy":
         env = dict(os.environ)
-        env.pop("GEMINI_RESTRICTED_MODE", None)
-        env.pop("GEMINI_CLI_TRUST_WORKSPACE", None)
-        env["GEMINI_CLI_HOME"] = str(gemini_home(scratch))
-        env["GEMINI_CLI_TRUSTED_FOLDERS_PATH"] = str(gemini_trust_store(scratch, root))
+        env["HOME"] = str(agy_home(scratch))
         return env
     # `--setting-sources project` keeps the operator's settings out, but not the
     # claude.ai account connectors: they attach to whichever arm configures any
@@ -395,8 +387,8 @@ def _codex_usage(transcript: str) -> tuple[int, int, float | None] | None:
     return (total, output, None) if seen else None
 
 
-def _gemini_usage(transcript: str) -> tuple[int, int, float | None] | None:
-    """(total_tokens, output_tokens, cost_usd) from the final `result` event."""
+def _agy_result(transcript: str) -> dict | None:
+    """The payload of agy's final `{"event": "result", "result": {...}}` event, or None."""
     for line in transcript.splitlines():
         line = line.strip()
         if not line.startswith("{"):
@@ -405,19 +397,41 @@ def _gemini_usage(transcript: str) -> tuple[int, int, float | None] | None:
             event = json.loads(line)
         except ValueError:
             continue
-        if not isinstance(event, dict) or event.get("type") != "result":
-            continue
-        stats = event.get("stats")
-        if not isinstance(stats, dict):
-            stats = {}
-        return stats.get("total_tokens", 0), stats.get("output_tokens", 0), None
+        if isinstance(event, dict) and event.get("event") == "result":
+            result = event.get("result")
+            return result if isinstance(result, dict) else {}
     return None
+
+
+def _agy_usage(transcript: str) -> tuple[int, int, float | None] | None:
+    """(total_tokens, output_tokens, cost_usd) from agy's final `result` event.
+
+    agy's `cache_read_tokens` sits beside an uncached `input_tokens`, as
+    claude's does: a response's cache reads can exceed its input (8,263 over
+    2,143 in the recorded fixture), which a subset could not. So the two are
+    added; agy's own `total_tokens` leaves cache reads out. `thinking_tokens`
+    is not added: the CLI's total is input plus output, and every observed
+    thinking count sits below its output count, which reads as thinking
+    already inside output.
+    """
+    result = _agy_result(transcript)
+    if result is None:
+        return None
+    usage = result.get("usage")
+    if not isinstance(usage, dict):
+        usage = {}
+    total = (
+        usage.get("input_tokens", 0)
+        + usage.get("cache_read_tokens", 0)
+        + usage.get("output_tokens", 0)
+    )
+    return total, usage.get("output_tokens", 0), None
 
 
 USAGE_EXTRACTORS = {
     "claude": _claude_usage,
     "codex": _codex_usage,
-    "gemini": _gemini_usage,
+    "agy": _agy_usage,
 }
 
 
@@ -427,9 +441,14 @@ def _agent_error(agent: str, transcript: str) -> str | None:
     A usage limit, an auth failure, or an API outage ends the run with no work
     done, and grading what it left behind would score the service as the agent.
     Codex reports this as a `turn.failed` (or top-level `error`) event; Claude
-    as a `result` event with `is_error` set. Gemini's form is unverified, so it
-    returns None and its runs are graded as before.
+    as a `result` event with `is_error` set; agy as a `result` whose `status`
+    is `ERROR` (seen live for a failed sign-in).
     """
+    if agent == "agy":
+        result = _agy_result(transcript)
+        if result is None or result.get("status") != "ERROR":
+            return None
+        return str(result.get("error") or result.get("finished_reason") or "error result")
     if agent not in ("claude", "codex"):
         return None
     for line in transcript.splitlines():
@@ -707,8 +726,10 @@ def run_one(
 
         try:
             completed = subprocess.run(
-                AGENTS[agent](scenario.task),
+                agent_command(agent, scenario.task, model, effort),
                 cwd=str(root),
+                # A signed-out agy waits on stdin for an auth code; fail fast.
+                stdin=subprocess.DEVNULL,
                 capture_output=True,
                 text=True,
                 timeout=TIMEOUT_SECONDS,
@@ -762,6 +783,62 @@ def run_one(
             model=model,
             **_breakdown_fields(agent, transcript),
         )
+
+
+def dry_run(
+    scenarios: list[Scenario], agent: str, model: str | None = None, effort: str | None = None
+) -> str:
+    """Each scenario's agent command and one trial's isolation, with no session run.
+
+    The isolation is built in a temporary directory and removed again: the
+    environment variables the trial changes, and every file its private home
+    holds, with links shown with their targets. Paths read as `<scratch>` for
+    the trial directory and `~` for the operator's home.
+    """
+    with tempfile.TemporaryDirectory(prefix="raven-eval-dry-run-") as tmp:
+        scratch = Path(tmp)
+        root = scratch / "repo"
+        root.mkdir()
+        env = _agent_env(agent, scratch, root, model, effort)
+
+        def show(text: str) -> str:
+            for prefix in (str(scratch.resolve()), str(scratch)):
+                text = text.replace(prefix, "<scratch>")
+            return scrub_paths(text)
+
+        lines = [
+            f"dry run: {agent}, {len(scenarios)} scenario(s); no agent session runs.",
+            "",
+            "cwd: <scratch>/repo (the fixture)",
+        ]
+        lines += [
+            f"command ({s.name}): {show(shlex.join(agent_command(agent, s.task, model, effort)))}"
+            for s in scenarios
+        ]
+        changed = sorted(
+            key for key in set(env) | set(os.environ) if env.get(key) != os.environ.get(key)
+        )
+        lines += ["", "environment changed for each trial:"]
+        lines += [
+            f"  {key}={show(env[key])}" if key in env else f"  {key} removed" for key in changed
+        ] or ["  (none)"]
+        lines += ["", "private files written for each trial:"]
+        found: list[str] = []
+        for directory, dirnames, filenames in os.walk(scratch):
+            here = Path(directory)
+            if here == scratch:
+                dirnames.remove(root.name)
+            for name in sorted(dirnames + filenames):
+                path = here / name
+                relative = path.relative_to(scratch).as_posix()
+                if path.is_symlink():
+                    found.append(f"  {relative} -> {show(os.readlink(path))}")
+                elif path.is_file():
+                    found.append(f"  {relative}:")
+                    body = path.read_text(encoding="utf-8").splitlines()
+                    found += [f"    {show(line)}" for line in body]
+        lines += found or ["  (none)"]
+    return "\n".join(lines)
 
 
 def _apply_overhead_ceiling(
@@ -1144,7 +1221,7 @@ def render_markdown(
         pinned = ", ".join(
             part
             for part in (
-                f"Codex model: {model}" if model is not None else "",
+                f"Model: {model}" if model is not None else "",
                 f"effort {effort}" if effort is not None else "",
             )
             if part
@@ -1426,8 +1503,8 @@ def main() -> int:
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     parser.add_argument("--agent", choices=sorted(AGENTS), required=True)
-    parser.add_argument("--model", help="pin Codex's model (--agent codex only)")
-    parser.add_argument("--effort", help="pin Codex's reasoning effort (--agent codex only)")
+    parser.add_argument("--model", help="pin the model (--agent codex or agy only)")
+    parser.add_argument("--effort", help="pin the reasoning effort (--agent codex or agy only)")
     parser.add_argument("--trials", type=int, default=1, help="runs per arm (default 1)")
     parser.add_argument("--scenario", action="append", help="run only these (repeatable)")
     parser.add_argument(
@@ -1497,11 +1574,16 @@ def main() -> int:
             " run; refuses a journal from another agent, CLI version, config or guidance"
         ),
     )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="print each selected scenario's command and the trial isolation, then exit",
+    )
     args = parser.parse_args()
-    if args.agent != "codex":
+    if args.agent not in ("codex", "agy"):
         for flag in ("model", "effort"):
             if getattr(args, flag) is not None:
-                parser.error(f"--{flag} is only supported with --agent codex")
+                parser.error(f"--{flag} is only supported with --agent codex or agy")
 
     if args.out and args.trials < MIN_PUBLISHED_TRIALS:
         print(
@@ -1538,7 +1620,7 @@ def main() -> int:
         print(f"error: --jobs must be 1 to {MAX_JOBS} (got {args.jobs}).", file=sys.stderr)
         return 1
 
-    if shutil.which(args.agent) is None:
+    if not args.dry_run and shutil.which(args.agent) is None:
         print(f"error: `{args.agent}` is not on PATH.", file=sys.stderr)
         return 1
 
@@ -1566,6 +1648,9 @@ def main() -> int:
     if args.trials < 1:
         print("error: --trials must be at least 1.", file=sys.stderr)
         return 1
+    if args.dry_run:
+        print(dry_run(scenarios, args.agent, args.model, args.effort))
+        return 0
 
     raven_config = Path(args.raven_config) if args.raven_config else None
     drop_sections = args.drop_agents_section or []
