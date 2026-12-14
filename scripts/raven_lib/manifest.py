@@ -157,6 +157,20 @@ def git_ref() -> str:
     return sha
 
 
+def _recorded_version(destination: Path) -> str:
+    """The ``ravenVersion`` to record for ``destination``.
+
+    Raven's own tracked manifest never takes the ``-dirty`` marker (#450): the
+    self-upgrade runs on an uncommitted worktree by design, and a dirty sha
+    committed to main is meaningless to every later checkout and conflicts
+    across concurrent PRs. A downstream install keeps the marker (#243).
+    """
+    version = git_ref()
+    if destination.resolve() == REPO_ROOT:
+        return version.removesuffix("-dirty")
+    return version
+
+
 def save_manifest(destination: Path, manifest: dict) -> None:
     """Write ``manifest`` as sorted, indented JSON to ``.raven/manifest.json``."""
     path = destination / MANIFEST_PATH
@@ -235,7 +249,7 @@ def update_manifest(
     spec = gate_spec_for(template_name)
     if spec is not None:
         manifest["gateTools"] = list(spec.tools)
-    manifest["ravenVersion"] = git_ref()
+    manifest["ravenVersion"] = _recorded_version(destination)
     manifest.setdefault("files", {})
 
     if entries is None:
