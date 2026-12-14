@@ -771,9 +771,9 @@
       "sourceSha256": "9bebd870bc466498ecd2b471a1bc72b788bc8daae4a66e5fd5caeae9c4079cc1"
     },
     ".raven/git-hooks/lib/with-verified-cache.sh": {
-      "installedSha256": "5f96b4be3f4c341a47657b0784be1b9b8d1254ab69846d0144cbe15d8071b4a1",
+      "installedSha256": "cfc7e533aecfa80565f98935ebda70f6d57d9fe5caf2575401b0781a2a8ce286",
       "kind": "file",
-      "sourceSha256": "5f96b4be3f4c341a47657b0784be1b9b8d1254ab69846d0144cbe15d8071b4a1"
+      "sourceSha256": "cfc7e533aecfa80565f98935ebda70f6d57d9fe5caf2575401b0781a2a8ce286"
     },
     ".raven/git-hooks/pre-commit": {
       "installedSha256": "c0bfcefa6069370a83464abd616786c0215a6c6267d9fd6cdf76aed4a82872b2",
