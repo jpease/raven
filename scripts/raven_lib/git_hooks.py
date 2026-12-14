@@ -299,6 +299,10 @@ def hook_link_action(
     return HookLinkAction.CREATE
 
 
+#: The hooks Raven ships; only these are ever wired into the git hooks dir.
+SHIPPED_HOOKS = ("commit-msg", "pre-commit", "pre-push")
+
+
 def _read_hook_text(path: Path) -> str | None:
     try:
         return path.read_text(encoding="utf-8")
@@ -313,7 +317,7 @@ def _write_shim(path: Path, text: str) -> None:
 
 
 def install_git_hooks(destination: Path) -> list[str]:
-    """Install a shim for each .raven/git-hooks/* into the effective hooks dir.
+    """Install a shim for each shipped hook in .raven/git-hooks/ into the effective hooks dir.
 
     Returns the installed hook names.
     """
@@ -337,8 +341,9 @@ def install_git_hooks(destination: Path) -> list[str]:
         )
         return []
     installed: list[str] = []
-    for hook_src in sorted(git_hooks_src.iterdir()):
-        if hook_src.name.startswith(".") or not hook_src.is_file():
+    for name in SHIPPED_HOOKS:
+        hook_src = git_hooks_src / name
+        if hook_src.is_symlink() or not hook_src.is_file():
             continue
         hook_src.chmod(hook_src.stat().st_mode | 0o111)
         hook_link = hooks_dir / hook_src.name

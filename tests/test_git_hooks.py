@@ -154,6 +154,30 @@ class GitHookInstallerTests(unittest.TestCase):
         self.assertEqual(link.read_text(encoding="utf-8"), hook_shim_text("commit-msg"))
         self.assertTrue(link.stat().st_mode & 0o111)
 
+    def test_extra_file_in_git_hooks_is_not_wired(self):
+        extra = self._write_hook("post-checkout")
+        before = extra.stat().st_mode
+
+        installed = raven.install_git_hooks(self.destination)
+
+        self.assertEqual(installed, [])
+        self.assertFalse((self.git_hooks_dir / "post-checkout").exists())
+        self.assertEqual(extra.stat().st_mode, before)
+
+    def test_symlinked_hook_is_not_wired_or_chmodded(self):
+        outside = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, outside)
+        target = outside / "target.sh"
+        target.write_text("#!/bin/sh\n", encoding="utf-8")
+        target.chmod(0o644)
+        (self.git_hooks_src / "pre-commit").symlink_to(target)
+
+        installed = raven.install_git_hooks(self.destination)
+
+        self.assertEqual(installed, [])
+        self.assertFalse((self.git_hooks_dir / "pre-commit").exists())
+        self.assertEqual(target.stat().st_mode & 0o777, 0o644)
+
     def test_makes_hook_file_executable(self):
         self._write_hook("commit-msg")
 
