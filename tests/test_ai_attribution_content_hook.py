@@ -703,7 +703,7 @@ class AiAttributionContentHookTests(unittest.TestCase):
         lib = load_script_module("ai_attribution_content_lib_for_pattern_check", self.SCRIPT_PATH)
         hook = load_script_module(
             "commit_msg_hook_for_pattern_check",
-            REPO_ROOT / "common" / ".raven" / "git-hooks" / "commit-msg",
+            REPO_ROOT / "common" / ".raven" / "git-hooks" / "lib" / "commit-msg.py",
         )
         self.assertEqual(lib._MESSAGE_PATTERN.pattern, hook._AI_TRAILER.pattern)
         self.assertEqual(lib._MESSAGE_PATTERN.flags, hook._AI_TRAILER.flags)

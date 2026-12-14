@@ -55,7 +55,7 @@ def _shebang_extensionless_relatives(git_hooks_dir: Path) -> list[str]:
 def _lib_python_relatives(lib_dir: Path) -> list[str]:
     """``.py`` files directly under ``.raven/git-hooks/lib/``.
 
-    Always invoked as ``python3 "$path"`` from a calling shell hook (explicit
+    Always invoked as ``<python> "$path"`` from a calling shell hook (explicit
     interpreter, shebang irrelevant), so ``eol=lf`` is not correctness-critical
     here the way it is for the extensionless entry points above -- but they get
     an explicit entry anyway so the directory does not have a confusing
@@ -108,7 +108,7 @@ class GitattributesShippedCoverageTests(unittest.TestCase):
             "common/.gitattributes",
         )
 
-    def test_scan_finds_exactly_the_three_entry_points_and_five_lib_files(self):
+    def test_scan_finds_exactly_the_three_entry_points_and_six_lib_files(self):
         # Pins the scan's own result, not the .gitattributes coverage (the two
         # tests above already assert that) -- so a change to the shipped
         # git-hooks tree that this scan silently stops seeing (a bug in the
@@ -128,6 +128,7 @@ class GitattributesShippedCoverageTests(unittest.TestCase):
                 ".raven/git-hooks/lib/check-gate-relaxation.py",
                 ".raven/git-hooks/lib/check-managed-block-integrity.py",
                 ".raven/git-hooks/lib/check-precedent-links.py",
+                ".raven/git-hooks/lib/commit-msg.py",
                 ".raven/git-hooks/lib/raven_config.py",
             ],
         )

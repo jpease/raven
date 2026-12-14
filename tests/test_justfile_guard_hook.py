@@ -63,6 +63,10 @@ class JustfileGuardHookTests(unittest.TestCase):
             installed = hooks_dir / name
             shutil.copy2(HOOKS_SRC / name, installed)
             installed.chmod(0o755)
+        # The hooks source the interpreter resolver from the repo, as in a real install.
+        lib_dir = self.repo / ".raven" / "git-hooks" / "lib"
+        lib_dir.mkdir(parents=True)
+        shutil.copy2(HOOKS_SRC / "lib" / "resolve-python.sh", lib_dir)
 
     def _env(self) -> dict[str, str]:
         return {

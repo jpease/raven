@@ -28,13 +28,10 @@ remote_name="$1"
 repo_root=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0
 cd "$repo_root" || exit 0
 
-# Raven's hook scripts are written for Python 3.11 or later. An older python3
-# runs them until one uses newer syntax, then fails with a traceback that does
-# not say why. Name the cause first; the checks below still run.
-if command -v python3 >/dev/null 2>&1 &&
-    ! python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))' >/dev/null 2>&1; then
-    echo "raven: python3 is older than the 3.11 that Raven's git hooks need; a check below may fail for that reason" >&2
-fi
+# Find a Python that runs (`python3` is not a given on Windows); sourcing sets
+# raven_python, and raven_run_python fails with one line when there is none.
+. "$repo_root/.raven/git-hooks/lib/resolve-python.sh"
+raven_warn_old_python
 
 # HEAD is resolved up front: the delete-only/no-op check below only cares
 # whether any ref update is real, but the stamp check further down needs it to
@@ -98,7 +95,7 @@ done
 attribution_check="$repo_root/.raven/git-hooks/lib/check-ai-attribution-content.py"
 if [ -f "$attribution_check" ]; then
     printf '%s' "$push_plan" |
-        python3 "$attribution_check" outbound --push-plan --remote "$remote_name" || exit 1
+        raven_run_python "$attribution_check" outbound --push-plan --remote "$remote_name" || exit 1
 fi
 
 # Run the full verification set (lint, format, type-check, tests) before code
