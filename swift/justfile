@@ -4,6 +4,11 @@
 # fill in. Override either for one invocation via an environment variable, e.g.
 # `SCHEME=MyApp just build` or `DESTINATION='platform=macOS' just test`.
 
+# Recipe arguments reach the shell as "$1", never through `{{...}}`: just expands
+# that before the shell parses the script, so a scheme containing `$(...)` or a
+# quote (from project.yml or $SCHEME) would run or break the command.
+set positional-arguments
+
 # Resolve the Xcode scheme without hard-coding it or assuming XcodeGen: honor a
 # $SCHEME override, then an XcodeGen `project.yml` name:, then the first scheme
 # `xcodebuild -list` reports. Only the Xcode path calls this, and only once a
@@ -42,7 +47,7 @@ _destination scheme:
         printf '%s\n' "$DESTINATION"
         exit 0
     fi
-    id=$(xcodebuild -showdestinations -scheme "{{scheme}}" 2>/dev/null | awk '
+    id=$(xcodebuild -showdestinations -scheme "$1" 2>/dev/null | awk '
         /Available destinations/ { p = 1; next }
         /Ineligible destinations/ { p = 0 }
         !p { next }
@@ -64,7 +69,7 @@ _destination scheme:
         printf 'id=%s\n' "$id"
         exit 0
     fi
-    echo "error: could not resolve a destination for scheme '{{scheme}}'. Set DESTINATION=<value> (run 'xcodebuild -showdestinations -scheme {{scheme}}' to see options)." >&2
+    echo "error: could not resolve a destination for scheme '$1'. Set DESTINATION=<value> (run 'xcodebuild -showdestinations -scheme \"$1\"' to see options)." >&2
     exit 1
 
 # SwiftPM package -> `swift test`; Xcode project -> `xcodebuild`; neither present
