@@ -23,8 +23,9 @@ trials, or a `--resume` journal from a different run), 2 (a tooling problem
 stopped the run).
 
 Every finished trial is appended to a journal under `evals/runs/` before the
-next one starts. A run a tooling problem stopped continues with
-`--resume <journal>`, which runs only the trials the journal lacks.
+next one starts. A stopped run, whether a tooling problem, a timeout, or an
+interruption ended it, continues with `--resume <journal>`, which runs only
+the trials the journal lacks.
 """
 
 from __future__ import annotations
@@ -108,7 +109,8 @@ class TrialOutcome:
     #: it says whether a costlier arm took more steps or carried more context
     #: per step. None means the transcript held no events to count.
     tool_calls: int | None = None
-    #: From the transcript where the CLI reports them (Claude's `system/init`).
+    #: From the transcript where the CLI reports them (Claude's `system/init`);
+    #: otherwise the model is the pinned `--model`, if any.
     cli_version: str | None = None
     model: str | None = None
     #: Per-source breakdown (`evals/breakdown.py`); None where the CLI's
@@ -486,8 +488,12 @@ TOOLING_FAILURES = frozenset(
 )
 
 
-def transcript_meta(transcript: str) -> tuple[str | None, str | None]:
-    """(CLI version, model) from Claude's `system/init` event; None where a CLI names neither."""
+def transcript_meta(transcript: str, pinned: str | None = None) -> tuple[str | None, str | None]:
+    """(CLI version, model) from Claude's `system/init` event.
+
+    Codex's `--json` stream and agy's `stream-json` name neither, so the model
+    is the ``pinned`` `--model` value there, and None when nothing was pinned.
+    """
     for line in transcript.splitlines():
         line = line.strip()
         if not line.startswith("{"):
@@ -501,8 +507,8 @@ def transcript_meta(transcript: str) -> tuple[str | None, str | None]:
             and event.get("type") == "system"
             and event.get("subtype") == "init"
         ):
-            return event.get("claude_code_version"), event.get("model")
-    return None, None
+            return event.get("claude_code_version"), event.get("model") or pinned
+    return None, pinned
 
 
 # ---------------------------------------------------------------------------
@@ -749,7 +755,7 @@ def run_one(
 
         agent_error = _agent_error(agent, transcript)
         if agent_error is not None:
-            cli_version, model = transcript_meta(transcript)
+            cli_version, model = transcript_meta(transcript, model)
             return TrialOutcome(
                 scenario.name,
                 arm,
@@ -768,7 +774,7 @@ def run_one(
 
         usage = USAGE_EXTRACTORS.get(agent, lambda _t: None)(transcript)
         total_tokens, output_tokens, cost_usd = usage if usage else (None, None, None)
-        cli_version, model = transcript_meta(transcript)
+        cli_version, model = transcript_meta(transcript, model)
         return TrialOutcome(
             scenario.name,
             arm,
@@ -1228,11 +1234,10 @@ def render_markdown(
         )
         lines += [f"{pinned}.", ""]
     if sittings > 1:
-        resumed = (
-            f"The trials were recorded over {sittings} sittings: a tooling problem"
-            " stopped the run and it was resumed from its journal."
-        )
-        lines += [resumed, ""]
+        lines += [
+            f"The trials were recorded over {sittings} sittings, resumed from the run journal.",
+            "",
+        ]
     if drop_sections == [DROP_ALL]:
         lines += ["Ablation: `AGENTS.md` (and the `CLAUDE.md` importing it) removed.", ""]
     elif drop_sections:

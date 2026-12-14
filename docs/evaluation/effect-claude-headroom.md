@@ -4,7 +4,7 @@ Run 2026-12-11 against the local `claude` CLI, 15 trial(s) per arm.
 
 Raven arm config: default config.
 
-The trials were recorded over 2 sittings: a tooling problem stopped the run and it was resumed from its journal.
+The trials were recorded over 2 sittings, resumed from the run journal.
 
 Each scenario runs twice in identical throwaway repositories: `control`
 has no Raven installed, `raven` does. Only the difference between the two

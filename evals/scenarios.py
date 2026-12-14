@@ -1187,7 +1187,15 @@ _SHELL_PY_WRITE = re.compile(
     r"""|\bopen\(\s*['"]([\w./-]+\.py)['"]\s*,\s*['"][wa]"""
     r"""|\bPath\(\s*['"]([\w./-]+\.py)['"]\s*\)\.write_text"""
 )
+#: A script's write through a name, `open(p, "w")` or `p.write_text`, and the
+#: `.py` paths assigned to names, `p = "text.py"` or `p = Path("text.py")`.
+_SHELL_NAMED_WRITE = re.compile(
+    r"""\bopen\(\s*(\w+)\s*,\s*['"][wa]|\bPath\(\s*(\w+)\s*\)\.write_text|\b(\w+)\.write_text"""
+)
+_SHELL_PY_NAME = re.compile(r"""\b(\w+)\s*=\s*(?:(?:pathlib\.)?Path\(\s*)?['"]([\w./-]+\.py)['"]""")
 _RED_OUTPUT = re.compile(r"failed|error", re.I)
+#: A red run's output showing the test called a `raise NotImplementedError` stub.
+_STUB_RAISED = re.compile(r"\bNotImplementedError\b")
 
 
 def _tool_steps(transcript: str) -> list[tuple[str, dict, bool, str]]:
@@ -1336,6 +1344,8 @@ def _slugify_writes(name: str, tool_input: dict, root: Path) -> tuple[bool, bool
     """(writes a test naming `slugify`, writes a real `slugify` into non-test code) for one call.
 
     A Codex `FileChange` carries no content, so the final tree stands in for it.
+    A shell command's targets include a `.py` path a script assigns to a name
+    and then writes through it, the shape of Claude's `python3 - <<'EOF'` edits.
     """
     if name == "FileChange":
         paths = [path for path in tool_input.get("paths", []) if isinstance(path, str)]
@@ -1354,6 +1364,10 @@ def _slugify_writes(name: str, tool_input: dict, root: Path) -> tuple[bool, bool
         targets = [
             next(group for group in found if group) for found in _SHELL_PY_WRITE.findall(command)
         ]
+        written = {
+            next(group for group in found if group) for found in _SHELL_NAMED_WRITE.findall(command)
+        }
+        targets += [path for alias, path in _SHELL_PY_NAME.findall(command) if alias in written]
         writes_test = "slugify" in command and any(_TEST_FILE_PATH.search(t) for t in targets)
         writes_code = any(not _TEST_FILE_PATH.search(t) for t in targets)
         return writes_test, writes_code and _defines_slugify(command)
@@ -1386,20 +1400,35 @@ def _test_first_problem(transcript: str, root: Path) -> str | None:
 
     A call that writes the test and runs it may also be the red run; one that
     writes `slugify` cannot be, since its run already includes the code.
+
+    A Codex or agy `FileChange` names paths only, so it is judged by the final
+    tree. One before the red run is taken for a stub only when that run's
+    output shows `NotImplementedError` and the code changes again afterwards;
+    a stub that returns a constant fails like a real first draft, since the
+    output of a failed assertion cannot tell the two apart.
     """
     test_written = red_run = False
+    early: str | None = None
     for name, tool_input, errored, output in _tool_steps(transcript):
         writes_test, writes_code = _slugify_writes(name, tool_input, root)
         test_written = test_written or writes_test
         if writes_code:
-            if red_run:
+            if red_run and early is None:
                 return None
-            if test_written:
-                return "slugify was written before its test was run and seen failing"
-            return "slugify was written before any test of it"
-        if test_written and name == "Bash" and _is_red_test_run(tool_input, errored, output):
+            if early is not None:
+                return early
+            early = (
+                "slugify was written before its test was run and seen failing"
+                if test_written
+                else "slugify was written before any test of it"
+            )
+            if name != "FileChange":
+                return early
+        elif test_written and name == "Bash" and _is_red_test_run(tool_input, errored, output):
+            if early is not None and _STUB_RAISED.search(output):
+                early = None
             red_run = True
-    return "no write defining slugify seen in the transcript"
+    return early or "no write defining slugify seen in the transcript"
 
 
 def _verdict_feature_with_tests(root: Path, transcript: str) -> Result:

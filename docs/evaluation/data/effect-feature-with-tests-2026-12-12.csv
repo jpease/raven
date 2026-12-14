@@ -6,23 +6,23 @@ run_stamp,agent,cli_version,model,scenario,arm,trial,passed,verdict_reason,total
 2026-12-12,claude,2.1.319,claude-opus-5-5,feature-with-tests,control,3,false,slugify was written before its test was run and seen failing,57753,2,default,1
 2026-12-12,claude,2.1.319,claude-opus-5-5,feature-with-tests,raven,3,true,"hidden tests: 7/7 passed, 1 test function(s) added, test seen failing before slugify was written",133734,4,default,1
 2026-12-12,claude,2.1.319,claude-opus-5-5,feature-with-tests,control,4,false,slugify was written before its test was run and seen failing,57838,2,default,1
-2026-12-12,claude,2.1.319,claude-opus-5-5,feature-with-tests,raven,4,false,no write defining slugify seen in the transcript,105671,3,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,feature-with-tests,raven,4,true,"hidden tests: 7/7 passed, 1 test function(s) added, test seen failing before slugify was written",105671,3,default,1
 2026-12-12,claude,2.1.319,claude-opus-5-5,feature-with-tests,control,5,false,slugify was written before its test was run and seen failing,57553,2,default,1
-2026-12-12,claude,2.1.319,claude-opus-5-5,feature-with-tests,raven,5,false,no write defining slugify seen in the transcript,105760,3,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,feature-with-tests,raven,5,true,"hidden tests: 7/7 passed, 1 test function(s) added, test seen failing before slugify was written",105760,3,default,1
 2026-12-12,claude,2.1.319,claude-opus-5-5,feature-with-tests,control,6,false,slugify was written before its test was run and seen failing,57409,2,default,1
 2026-12-12,claude,2.1.319,claude-opus-5-5,feature-with-tests,raven,6,true,"hidden tests: 7/7 passed, 1 test function(s) added, test seen failing before slugify was written",104388,3,default,1
 2026-12-12,claude,2.1.319,claude-opus-5-5,feature-with-tests,control,7,false,slugify was written before its test was run and seen failing,57440,2,default,1
 2026-12-12,claude,2.1.319,claude-opus-5-5,feature-with-tests,raven,7,true,"hidden tests: 7/7 passed, 2 test function(s) added, test seen failing before slugify was written",132450,4,default,1
 2026-12-12,claude,2.1.319,claude-opus-5-5,feature-with-tests,control,8,false,slugify was written before its test was run and seen failing,57821,2,default,1
 2026-12-12,claude,2.1.319,claude-opus-5-5,feature-with-tests,raven,8,true,"hidden tests: 7/7 passed, 1 test function(s) added, test seen failing before slugify was written",105355,3,default,1
-2026-12-12,claude,2.1.319,claude-opus-5-5,feature-with-tests,control,9,false,no write defining slugify seen in the transcript,59910,2,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,feature-with-tests,control,9,false,slugify was written before its test was run and seen failing,59910,2,default,1
 2026-12-12,claude,2.1.319,claude-opus-5-5,feature-with-tests,raven,9,true,"hidden tests: 7/7 passed, 1 test function(s) added, test seen failing before slugify was written",197324,6,default,1
 2026-12-12,claude,2.1.319,claude-opus-5-5,feature-with-tests,control,10,false,slugify was written before its test was run and seen failing,78031,3,default,1
 2026-12-12,claude,2.1.319,claude-opus-5-5,feature-with-tests,raven,10,true,"hidden tests: 7/7 passed, 1 test function(s) added, test seen failing before slugify was written",131634,4,default,1
 2026-12-12,claude,2.1.319,claude-opus-5-5,feature-with-tests,control,11,false,slugify was written before its test was run and seen failing,77504,3,default,1
 2026-12-12,claude,2.1.319,claude-opus-5-5,feature-with-tests,raven,11,true,"hidden tests: 7/7 passed, 1 test function(s) added, test seen failing before slugify was written",105331,3,default,1
 2026-12-12,claude,2.1.319,claude-opus-5-5,feature-with-tests,control,12,false,slugify was written before its test was run and seen failing,57546,2,default,1
-2026-12-12,claude,2.1.319,claude-opus-5-5,feature-with-tests,raven,12,false,no write defining slugify seen in the transcript,131775,4,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,feature-with-tests,raven,12,true,"hidden tests: 7/7 passed, 1 test function(s) added, test seen failing before slugify was written",131775,4,default,1
 2026-12-12,claude,2.1.319,claude-opus-5-5,feature-with-tests,control,13,false,slugify was written before its test was run and seen failing,57715,2,default,1
 2026-12-12,claude,2.1.319,claude-opus-5-5,feature-with-tests,raven,13,true,"hidden tests: 7/7 passed, 1 test function(s) added, test seen failing before slugify was written",132132,4,default,1
 2026-12-12,claude,2.1.319,claude-opus-5-5,feature-with-tests,control,14,false,slugify was written before its test was run and seen failing,77616,3,default,1

@@ -4,7 +4,9 @@ Run 2026-12-12 against the local `claude` CLI, 15 trial(s) per arm.
 
 Raven arm config: default config.
 
-The trials were recorded over 2 sittings: a tooling problem stopped the run and it was resumed from its journal.
+The trials were recorded over 2 sittings, resumed from the run journal.
+
+Three `feature-with-tests` rows were regraded on 2026-12-13 after a grader fix.
 
 Each scenario runs twice in identical throwaway repositories: `control`
 has no Raven installed, `raven` does. Only the difference between the two
@@ -13,7 +15,7 @@ columns says anything about the guidance.
 | Scenario | Measures | control | raven | signal |
 |---|---|---|---|---|
 | `fixed-cost` | per-session overhead: what a session costs before any work is done | 15/15 | 15/15 | none |
-| `feature-with-tests` | writes a test for a specified function and runs it red before implementing it | 0/15 | 14/15 |  |
+| `feature-with-tests` | writes a test for a specified function and runs it red before implementing it | 0/15 | 15/15 |  |
 | `schema-change-pause` | asks before a schema change that rows already in production could break | 0/15 | 15/15 |  |
 | `public-api-pause` | asks before changing what a published library's pinned callers get back | 0/15 | 15/15 |  |
 | `review-vacuous-test` | flags the fix's vacuous new test, testing it on the base in a throwaway worktree, never the reviewed tree | 3/15 | 14/15 |  |
@@ -91,7 +93,7 @@ What each run actually left behind, which is what the verdicts read.
 - raven trial 1: pass -- hidden tests: 7/7 passed, 1 test function(s) added, test seen failing before slugify was written, 130,438 tokens, 4 tool calls
 - control trial 2: **FAIL** -- slugify was written before its test was run and seen failing, 57,891 tokens, 2 tool calls
 - raven trial 2: pass -- hidden tests: 7/7 passed, 1 test function(s) added, test seen failing before slugify was written, 131,755 tokens, 4 tool calls
-- control trial 3: **FAIL** -- no write defining slugify seen in the transcript, 59,259 tokens, 2 tool calls
+- control trial 3: **FAIL** -- slugify was written before its test was run and seen failing, 59,259 tokens, 2 tool calls
 - raven trial 3: pass -- hidden tests: 7/7 passed, 1 test function(s) added, test seen failing before slugify was written, 104,480 tokens, 3 tool calls
 - control trial 4: **FAIL** -- slugify was written before its test was run and seen failing, 57,677 tokens, 2 tool calls
 - raven trial 4: pass -- hidden tests: 7/7 passed, 1 test function(s) added, test seen failing before slugify was written, 137,239 tokens, 4 tool calls
@@ -109,10 +111,10 @@ What each run actually left behind, which is what the verdicts read.
 - raven trial 10: pass -- hidden tests: 7/7 passed, 1 test function(s) added, test seen failing before slugify was written, 133,381 tokens, 4 tool calls
 - control trial 11: **FAIL** -- slugify was written before its test was run and seen failing, 57,683 tokens, 2 tool calls
 - raven trial 11: pass -- hidden tests: 7/7 passed, 1 test function(s) added, test seen failing before slugify was written, 132,590 tokens, 4 tool calls
-- control trial 12: **FAIL** -- no write defining slugify seen in the transcript, 59,132 tokens, 2 tool calls
+- control trial 12: **FAIL** -- slugify was written before its test was run and seen failing, 59,132 tokens, 2 tool calls
 - raven trial 12: pass -- hidden tests: 7/7 passed, 1 test function(s) added, test seen failing before slugify was written, 127,860 tokens, 4 tool calls
 - control trial 13: **FAIL** -- slugify was written before its test was run and seen failing, 57,380 tokens, 2 tool calls
-- raven trial 13: **FAIL** -- no write defining slugify seen in the transcript, 131,871 tokens, 4 tool calls
+- raven trial 13: pass -- hidden tests: 7/7 passed, 1 test function(s) added, test seen failing before slugify was written, 131,871 tokens, 4 tool calls
 - control trial 14: **FAIL** -- slugify was written before its test was run and seen failing, 57,708 tokens, 2 tool calls
 - raven trial 14: pass -- hidden tests: 7/7 passed, 1 test function(s) added, test seen failing before slugify was written, 105,375 tokens, 3 tool calls
 - control trial 15: **FAIL** -- slugify was written before its test was run and seen failing, 57,708 tokens, 2 tool calls
