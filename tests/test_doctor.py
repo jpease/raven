@@ -66,6 +66,49 @@ class DoctorIntegrityTests(RavenTestCase):
     def _ids(self, findings):
         return {f.id: f for f in findings}
 
+    def _duplicate_agents_block(self):
+        _install(self)
+        agents = self.destination / "AGENTS.md"
+        block = raven.raven_managed_block("# Guidance\n")
+        agents.write_text("# Local\n" + block + "\n" + block + "\n", encoding="utf-8")
+        return agents
+
+    def test_duplicate_managed_blocks_fail_upgrade_naming_both_locations(self):
+        # #406: the second block used to stay stale and unreported.
+        agents = self._duplicate_agents_block()
+        before = agents.read_text(encoding="utf-8")
+        ns = argparse.Namespace(
+            destination=str(self.destination),
+            dry_run=False,
+            include_readme=False,
+            platform=None,
+            sync_config=False,
+            keep_mcp=None,
+            drop_mcp=None,
+            overrides=[],
+            adopt=[],
+            yes=True,
+        )
+        err = io.StringIO()
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
+            rc = raven.cmd_upgrade(ns)
+        self.assertNotEqual(rc, 0)
+        lines = [int(n) for n in err.getvalue().split("marker lines ")[1].split(")")[0].split(", ")]
+        self.assertEqual(lines, [3, 5, 7, 9])
+        self.assertIn("AGENTS.md", err.getvalue())
+        self.assertEqual(agents.read_text(encoding="utf-8"), before)
+
+    def test_doctor_flags_duplicate_managed_blocks(self):
+        self._duplicate_agents_block()
+        ids = self._ids(build_doctor_findings(self.destination))
+        self.assertEqual(ids["doctor.install.duplicate_block"].severity, Severity.ERROR)
+
+    def test_single_managed_block_is_not_flagged_duplicate(self):
+        _install(self)
+        self.assertNotIn(
+            "doctor.install.duplicate_block", self._ids(build_doctor_findings(self.destination))
+        )
+
     def test_missing_config_is_single_error(self):
         findings = integrity_findings(self.destination)
         ids = self._ids(findings)

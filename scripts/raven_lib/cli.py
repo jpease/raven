@@ -27,7 +27,7 @@ from .apply import (
     prompt_for_template_switch,
 )
 from .assess import build_assess_findings
-from .blocks import pending_merge_paths, remove_merge_artifacts
+from .blocks import duplicate_block_files, pending_merge_paths, remove_merge_artifacts
 from .config import (
     ConfigError,
     _update_config_platform,
@@ -472,6 +472,17 @@ def _run(
     # _config_template_or_report, but _run must not rely solely on that.
     if template_name not in list_language_templates():
         print(f"Unknown language template: {template_name}", file=sys.stderr)
+        return 2
+
+    duplicates = duplicate_block_files(destination)
+    if duplicates:
+        for relative, lines in duplicates.items():
+            print(
+                f"error: {relative} has more than one RAVEN managed block "
+                f"(marker lines {', '.join(map(str, lines))}); Raven will not update either. "
+                "Delete the stale block by hand, then re-run.",
+                file=sys.stderr,
+            )
         return 2
 
     # Before the first read of template content: a flattened checkout would

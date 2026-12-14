@@ -210,6 +210,42 @@ def find_raven_block(text: str) -> RavenBlock | None:
     return None
 
 
+def duplicate_block_lines(text: str) -> list[int]:
+    """1-based line numbers of every managed-block marker when ``text`` holds more than one block.
+
+    ``find_raven_block`` only sees the first block, so a second one (bad merge,
+    copy-paste) would never be rewritten and would keep feeding stale guidance.
+    Empty means at most one BEGIN and one END, i.e. nothing ambiguous.
+    """
+    begins: list[int] = []
+    ends: list[int] = []
+    for number, line in enumerate(text.splitlines(), 1):
+        stripped = line.strip()
+        if RAVEN_BLOCK_BEGIN_RE.fullmatch(stripped):
+            begins.append(number)
+        elif stripped == RAVEN_BLOCK_END:
+            ends.append(number)
+    if len(begins) < 2 and len(ends) < 2:
+        return []
+    return sorted(begins + ends)
+
+
+def duplicate_block_files(destination: Path) -> dict[str, list[int]]:
+    """Root instruction files under ``destination`` with duplicate managed blocks, by marker lines."""
+    found: dict[str, list[int]] = {}
+    for relative in sorted(ROOT_INSTRUCTION_FILES):
+        path = destination / relative
+        if path.is_symlink() or not path.is_file():
+            continue
+        try:
+            lines = duplicate_block_lines(path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError):
+            continue
+        if lines:
+            found[relative] = lines
+    return found
+
+
 def raven_block_sha_is_current(block: RavenBlock) -> bool:
     """True when the declared sha was produced by the current algorithm.
 
