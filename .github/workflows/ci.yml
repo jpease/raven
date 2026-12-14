@@ -130,7 +130,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        template: [python, typescript, go, rust, swift, elixir, lua, dotfiles]
+        template: [python, typescript, go, rust, swift, elixir, lua, ruby, dotfiles]
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
