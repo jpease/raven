@@ -47,6 +47,7 @@ from .constants import (
     DEFAULT_EXCLUDES,
     MANIFEST_PATH,
     MERGE_DIR,
+    MERGE_ONLY_WRITE_PATHS,
     NON_TEMPLATE_DIRS,
     REPO_ROOT,
     STARTER_TOOL_CONFIG_PATHS,
@@ -381,7 +382,8 @@ def _build_run_plan(
     )
     collisions = find_path_collisions(destination, _planned_write_paths(plan))
     state_symlinks = find_state_symlink_collisions(
-        destination, [CONFIG_PATH.as_posix(), MANIFEST_PATH.as_posix()]
+        destination,
+        [CONFIG_PATH.as_posix(), MANIFEST_PATH.as_posix(), *MERGE_ONLY_WRITE_PATHS],
     )
     backup_conflicts = [
         path

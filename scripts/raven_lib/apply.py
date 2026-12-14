@@ -401,7 +401,9 @@ def _git_ignored_skills(destination: Path, prefix: str, root: Path) -> set[str]:
 
 
 def find_state_symlink_collisions(destination: Path, relatives: Iterable[str]) -> list[str]:
-    """State-file targets whose final component is a symlink (broken ones too).
+    """Reusable final-component symlink guard: the ``relatives`` that are symlinks.
+
+    Covers Raven state files and the merge-only root files; broken links count.
 
     Unlike ``find_path_collisions``, which inspects only ancestor directories,
     this checks each *final* path itself. A ``.raven/config.toml`` or

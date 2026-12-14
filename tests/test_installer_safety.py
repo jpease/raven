@@ -816,3 +816,67 @@ class InitContainmentTests(RavenTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MergeOnlyRootFileSymlinkTests(RavenTestCase):
+    """`.gitignore`, `.gitattributes` and `.ignore` are merged in place, so a
+    symlink at any of them must be refused before anything is written.
+    """
+
+    FILES = (".gitignore", ".gitattributes", ".ignore")
+
+    def _run(self, command, *, dry_run=False):
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+            if command == "install":
+                rc = raven.cmd_install(
+                    _install_ns(self.destination, language="python", dry_run=dry_run)
+                )
+            else:
+                rc = raven.cmd_upgrade(_upgrade_ns(self.destination, dry_run=dry_run))
+        return rc, err.getvalue()
+
+    def _snapshot(self):
+        return sorted(
+            p.relative_to(self.destination).as_posix()
+            for p in self.destination.rglob("*")
+            if not p.is_dir()
+        )
+
+    def _check(self, name, *, dangling, command, dry_run=False):
+        external = tempfile.TemporaryDirectory()
+        self.addCleanup(external.cleanup)
+        outside = Path(external.name) / "outside"
+        if not dangling:
+            outside.write_text("precious\n", encoding="utf-8")
+        if command == "upgrade":
+            self.assertEqual(self._run("install")[0], 0)
+            (self.destination / name).unlink(missing_ok=True)
+        (self.destination / name).symlink_to(outside)
+        before = self._snapshot()
+        rc, err = self._run(command, dry_run=dry_run)
+        self.assertEqual(rc, 2, err)
+        self.assertIn(name, err)
+        if dangling:
+            self.assertFalse(outside.exists())
+        else:
+            self.assertEqual(outside.read_text(encoding="utf-8"), "precious\n")
+        self.assertEqual(self._snapshot(), before)
+
+    def test_install_and_upgrade_refuse_symlinked_merge_only_file(self):
+        for name in self.FILES:
+            for dangling in (False, True):
+                for command in ("install", "upgrade"):
+                    for dry_run in (False, True):
+                        with self.subTest(
+                            name=name, dangling=dangling, command=command, dry=dry_run
+                        ):
+                            self.setUp()
+                            self._check(name, dangling=dangling, command=command, dry_run=dry_run)
+
+    def test_regular_merge_only_file_still_merges(self):
+        (self.destination / ".gitignore").write_text("node_modules/\n", encoding="utf-8")
+        self.assertEqual(self._run("install")[0], 0)
+        text = (self.destination / ".gitignore").read_text(encoding="utf-8")
+        self.assertIn("node_modules/", text)
+        self.assertIn(".claude/settings.local.json", text)

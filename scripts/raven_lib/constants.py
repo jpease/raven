@@ -121,6 +121,9 @@ ADOPTABLE_CONFIG_PATHS: frozenset[str] = frozenset(
 GITATTRIBUTES_PATH = ".gitattributes"
 IGNORE_PATH = ".ignore"
 MERGE_ONLY_TEMPLATE_PATHS = {GITATTRIBUTES_PATH, IGNORE_PATH}
+# Root files Raven edits in place without shipping them as template entries.
+# Each is merged through its final path, so none may be a symlink.
+MERGE_ONLY_WRITE_PATHS = (".gitignore", GITATTRIBUTES_PATH, IGNORE_PATH)
 # Internal template assets used as input to install-time renderers (e.g. MCP
 # server definitions) that must never be copied to the destination repository.
 MCP_DEFINITION_PATH = ".raven/mcp.json"
