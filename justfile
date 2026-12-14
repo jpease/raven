@@ -81,8 +81,12 @@ typecheck:
 # Raven's own public-repo hygiene gate (see AGENTS.md's "Public Repository
 # Hygiene" section), not part of the shipped python/justfile template, so it
 # lives here rather than in a recipe common templates inherit.
+#
+# The pre-commit hook passes the commit's index as RAVEN_STAGED_INDEX (set
+# for `commit -a`, `-i` and pathspec commits); `hygiene`, `relaxation` and
+# `prose` read it through GIT_INDEX_FILE so they check what is committed.
 hygiene:
-    ./scripts/check-staged-hygiene.py
+    env ${RAVEN_STAGED_INDEX:+GIT_INDEX_FILE="$RAVEN_STAGED_INDEX"} ./scripts/check-staged-hygiene.py
 
 # Scan staged content for a change that relaxes a quality gate: an
 # unexplained suppression comment, a linter config edited to check less, or a
@@ -90,12 +94,12 @@ hygiene:
 # Repo-only for the same reason as `hygiene`: it enforces Raven's own policy
 # on Raven's own commits, and is not part of the shipped python/justfile.
 relaxation:
-    ./scripts/check-staged-relaxation.py
+    env ${RAVEN_STAGED_INDEX:+GIT_INDEX_FILE="$RAVEN_STAGED_INDEX"} ./scripts/check-staged-relaxation.py
 
 # Prose budgets for docs, shipped guidance, and comment blocks (see AGENTS.md's
 # "Prose Budget" section). Repo-only, like `hygiene` and `relaxation`.
 prose:
-    ./scripts/check-prose.py
+    env ${RAVEN_STAGED_INDEX:+GIT_INDEX_FILE="$RAVEN_STAGED_INDEX"} ./scripts/check-prose.py
 
 # Fast static checks for the pre-commit hook (no type check, no tests)
 check-fast: lint fmt-check hygiene relaxation prose

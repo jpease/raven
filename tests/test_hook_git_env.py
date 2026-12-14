@@ -14,6 +14,7 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
+import sys
 import unittest
 from pathlib import Path
 
@@ -54,6 +55,10 @@ class GuardPresenceTests(unittest.TestCase):
                 self.assertLess(unset_at, git_at, f"{name} calls git before unsetting GIT_DIR")
 
 
+# Assembled at runtime so the relaxation gate does not flag this file itself.
+_BLANKET_NOQA = "x = 1  # " + "noqa\n"
+
+
 @unittest.skipUnless(shutil.which("git"), "git is required")
 class PoisonedEnvironmentTests(RavenTestCase):
     """End-to-end: a poisoned GIT_DIR must not reach the gate the hook runs."""
@@ -68,7 +73,8 @@ class PoisonedEnvironmentTests(RavenTestCase):
         seen = bin_dir / "seen.txt"
         # A fake `just` that records whatever git environment reached it.
         (bin_dir / "just").write_text(
-            f'#!/bin/sh\nprintf "GIT_DIR=[%s]\\n" "${{GIT_DIR-}}" > {seen}\nexit 0\n',
+            f'#!/bin/sh\nprintf "GIT_DIR=[%s] GIT_INDEX_FILE=[%s]\\n" '
+            f'"${{GIT_DIR-}}" "${{GIT_INDEX_FILE-}}" > {seen}\nexit 0\n',
             encoding="utf-8",
         )
         (bin_dir / "just").chmod(0o755)
@@ -95,3 +101,89 @@ class PoisonedEnvironmentTests(RavenTestCase):
         decoy = str(Path(self.destination).parent / "someone-elses.git")
         observed = self._run_hook("pre-commit", {"GIT_DIR": decoy})
         self.assertIn("GIT_DIR=[]", observed, f"gate saw a git environment: {observed!r}")
+
+    def test_pre_commit_keeps_the_commit_index_away_from_the_gate(self):
+        # The captured index goes to the index readers only; a test suite run
+        # by `just check-fast` must not see it.
+        decoy = str(Path(self.destination).parent / "next-index.lock")
+        observed = self._run_hook("pre-commit", {"GIT_INDEX_FILE": decoy})
+        self.assertIn("GIT_INDEX_FILE=[]", observed, f"gate saw the index: {observed!r}")
+
+
+@unittest.skipUnless(shutil.which("git"), "git is required")
+class CommitIndexTests(RavenTestCase):
+    """`commit -a`, `-i` and pathspec commits hand the hook a private index.
+
+    The hook's checks have to read that index, not `.git/index`, which git
+    updates only after the hook returns.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.repo = self.destination / "repo"
+        bin_dir = self.destination / "bin"
+        bin_dir.mkdir()
+        # python3 must be 3.11+ for the lib checks; `just` stays off PATH so
+        # only the hook's own index readers run.
+        (bin_dir / "python3").symlink_to(sys.executable)
+        gitleaks = shutil.which("gitleaks")
+        if gitleaks:
+            (bin_dir / "gitleaks").symlink_to(gitleaks)
+        self.env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_") and k != "PATH"}
+        self.env["PATH"] = os.pathsep.join([str(bin_dir), "/usr/bin", "/bin"])
+        self.env["GIT_CONFIG_GLOBAL"] = os.devnull
+        self.env["GIT_CONFIG_NOSYSTEM"] = "1"
+        self._git("init", "-q", str(self.repo), cwd=self.destination)
+        self._git("config", "user.email", "fixture@example.com")
+        self._git("config", "user.name", "Fixture")
+        shutil.copytree(HOOKS_SRC, self.repo / ".raven" / "git-hooks")
+        with (self.repo / ".git" / "info" / "exclude").open("a", encoding="utf-8") as fh:
+            fh.write(".raven/\n")
+        shim = self.repo / ".git" / "hooks" / "pre-commit"
+        shim.write_text(
+            '#!/bin/sh\nexec "$(git rev-parse --show-toplevel)/.raven/git-hooks/pre-commit" "$@"\n',
+            encoding="utf-8",
+        )
+        shim.chmod(0o755)
+        (self.repo / ".raven" / "git-hooks" / "pre-commit").chmod(0o755)
+        (self.repo / "a.py").write_text("x = 1\n", encoding="utf-8")
+        self._git("add", "a.py")
+        self._git("commit", "-qm", "init")
+
+    def _git(self, *args: str, cwd: Path | None = None) -> subprocess.CompletedProcess:
+        return subprocess.run(
+            ["git", *args],
+            cwd=cwd or self.repo,
+            env=self.env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+    def _head(self) -> str:
+        return self._git("rev-parse", "HEAD").stdout.strip()
+
+    def _assert_blocked(self, *commit_args: str) -> None:
+        before = self._head()
+        result = self._git("commit", "-q", "-m", "change", *commit_args)
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self._head(), before, "a commit was created")
+
+    def test_commit_all_with_a_blanket_noqa_is_blocked(self):
+        (self.repo / "a.py").write_text(_BLANKET_NOQA, encoding="utf-8")
+        self._assert_blocked("-a")
+
+    def test_pathspec_commit_with_a_blanket_noqa_is_blocked(self):
+        (self.repo / "a.py").write_text(_BLANKET_NOQA, encoding="utf-8")
+        self._assert_blocked("a.py")
+
+    def test_include_commit_with_a_blanket_noqa_is_blocked(self):
+        (self.repo / "a.py").write_text(_BLANKET_NOQA, encoding="utf-8")
+        self._assert_blocked("-i", "a.py")
+
+    @unittest.skipUnless(shutil.which("gitleaks"), "gitleaks is not installed")
+    def test_commit_all_with_a_secret_is_blocked_by_gitleaks(self):
+        # Assembled at runtime so this file holds no literal token.
+        token = "ghp_" + "8mR2kQ7vXw4Lp9Tn3Bz6Hc1Yd5Fj0Ga2Ks7E"
+        (self.repo / "a.py").write_text(f'x = 1\nTOKEN = "{token}"\n', encoding="utf-8")
+        self._assert_blocked("-a")
