@@ -94,7 +94,24 @@ class GatesTests(unittest.TestCase):
     def test_typescript_fmt_check_fallback_is_prettier(self):
         spec = gate_spec_for("typescript")
         assert spec is not None
-        self.assertEqual(spec.fallback_commands["fmt-check"], ("npx", "prettier", "--check", "."))
+        self.assertEqual(
+            spec.fallback_commands["fmt-check"],
+            ("npx", "--no-install", "prettier", "--check", "."),
+        )
+
+    def test_typescript_npx_never_installs(self):
+        # #386 -- a bare `npx <tool>` downloads and runs an unpinned package when
+        # it is not a local dependency; every shipped call must refuse to install.
+        repo_root = Path(__file__).resolve().parents[1]
+        justfile = (repo_root / "typescript" / "justfile").read_text(encoding="utf-8")
+        calls = [line.split() for line in justfile.splitlines() if "npx" in line.split()]
+        self.assertTrue(calls)
+        for words in calls:
+            self.assertEqual(words[:2], ["npx", "--no-install"], words)
+        spec = gate_spec_for("typescript")
+        assert spec is not None
+        for recipe, command in spec.fallback_commands.items():
+            self.assertEqual(command[:2], ("npx", "--no-install"), recipe)
 
     def test_elixir_recipes_include_fmt_check(self):
         # Issue #62 — `elixir/justfile`'s `check-fast` runs `fmt-check`, so the
