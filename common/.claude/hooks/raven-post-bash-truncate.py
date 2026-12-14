@@ -30,9 +30,13 @@ was.
 
 from __future__ import annotations
 
+import contextlib
+import getpass
 import hashlib
 import importlib.util
 import json
+import os
+import stat
 import sys
 import tempfile
 from importlib.machinery import SourceFileLoader
@@ -124,19 +128,48 @@ def truncate(
     return "\n".join(kept) + ("\n" if stdout.endswith("\n") else "")
 
 
+def _private_directory(prefix: str) -> Path | None:
+    """A per-user ``<tempdir>/<prefix>-<uid>`` directory only this user can use, or None.
+
+    The shared temp directory may be world-writable, so another user can plant a
+    directory or symlink at the expected name. An existing entry is accepted
+    only when it is a real directory owned by this user with mode ``0o700``.
+    """
+    if hasattr(os, "getuid"):
+        owner: int | str = os.getuid()
+    else:
+        owner = "".join(ch for ch in getpass.getuser() if ch.isalnum() or ch in "-_") or "user"
+    path = Path(tempfile.gettempdir()) / f"{prefix}-{owner}"
+    try:
+        with contextlib.suppress(FileExistsError):
+            os.mkdir(path, 0o700)
+        info = os.lstat(path)
+    except OSError:
+        return None
+    if not stat.S_ISDIR(info.st_mode):
+        return None
+    if hasattr(os, "getuid") and (info.st_uid != owner or stat.S_IMODE(info.st_mode) != 0o700):
+        return None
+    return path
+
+
 def _spill(text: str, session_id: str, stream: str = "") -> str | None:
-    """Write the complete output under the temp directory; the path, or None.
+    """Write the complete output to a private per-user directory; the path, or None.
 
     stdout keeps ``<session>-<digest>.log``; another stream adds ``-<stream>``.
     """
-    directory = Path(tempfile.gettempdir()) / SPILL_DIRECTORY_NAME
+    directory = _private_directory(SPILL_DIRECTORY_NAME)
+    if directory is None:
+        return None
     digest = hashlib.sha1(text.encode("utf-8", "replace")).hexdigest()[:12]
     safe_session = "".join(ch for ch in session_id if ch.isalnum() or ch in "-_")[:32] or "session"
     suffix = f"-{stream}" if stream else ""
     path = directory / f"{safe_session}-{digest}{suffix}.log"
     try:
-        directory.mkdir(parents=True, exist_ok=True)
-        path.write_text(text, encoding="utf-8", errors="replace")
+        flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0)
+        fd = os.open(path, flags, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8", errors="replace") as handle:
+            handle.write(text)
     except OSError:
         return None
     return str(path)
