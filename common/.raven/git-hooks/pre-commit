@@ -14,11 +14,33 @@
 # linked worktree, the right gitdir) from the current directory. A fixture that
 # genuinely wants a different repository has to say so explicitly, which is the
 # point.
+#
+# GIT_INDEX_FILE is the exception worth keeping: `commit -a`, `-i` and a
+# pathspec commit stage into a private index and name it there, and git updates
+# `.git/index` only after this hook returns. Capture it so the checks that read
+# staged content can be pointed back at what is actually being committed.
+raven_index_file="${GIT_INDEX_FILE:-}"
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR \
     GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES
 
 repo_root=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0
 cd "$repo_root" || exit 0
+
+# Git may name the index relative to the worktree root, where hooks start.
+case "$raven_index_file" in
+    '' | /*) ;;
+    *) raven_index_file="$repo_root/$raven_index_file" ;;
+esac
+
+# Run an index-reading check against the commit's index. Only these steps get
+# it; `just check-fast` may run a test suite that builds its own repositories.
+with_commit_index() {
+    if [ -n "$raven_index_file" ]; then
+        env GIT_INDEX_FILE="$raven_index_file" "$@"
+    else
+        "$@"
+    fi
+}
 
 # Raven's hook scripts are written for Python 3.11 or later. An older python3
 # runs them until one uses newer syntax, then fails with a traceback that does
@@ -40,8 +62,10 @@ fi
 # have already cd-ed to repo_root, so the bare names are repo-root relative:
 # a justfile in some *parent* directory is deliberately not this repo's gate.
 # JUST_JUSTFILE wins when set, since that is how `just` itself resolves.
+# RAVEN_STAGED_INDEX names the commit's index under a name git ignores, for a
+# recipe that reads staged content to opt into explicitly.
 if command -v just >/dev/null 2>&1 && { [ -n "$JUST_JUSTFILE" ] || [ -f justfile ] || [ -f Justfile ] || [ -f .justfile ]; }; then
-    just check-fast || exit 1
+    RAVEN_STAGED_INDEX="$raven_index_file" just check-fast || exit 1
 fi
 
 # Block AI-authorship credits (e.g. an AI tool named as the generator) from
@@ -50,7 +74,7 @@ fi
 # rather than hard-failing.
 attribution_check="$repo_root/.raven/git-hooks/lib/check-ai-attribution-content.py"
 if [ -f "$attribution_check" ]; then
-    python3 "$attribution_check" staged || exit 1
+    with_commit_index python3 "$attribution_check" staged || exit 1
 fi
 
 # Block direct edits inside a RAVEN:BEGIN/RAVEN:END managed block (AGENTS.md
@@ -58,7 +82,7 @@ fi
 # missing (a stale/partial install) rather than hard-failing.
 block_check="$repo_root/.raven/git-hooks/lib/check-managed-block-integrity.py"
 if [ -f "$block_check" ]; then
-    python3 "$block_check" || exit 1
+    with_commit_index python3 "$block_check" || exit 1
 fi
 
 # Block a staged change that adds a blanket lint suppression -- one that names
@@ -67,7 +91,7 @@ fi
 # lib script is missing (a stale/partial install) rather than hard-failing.
 relaxation_check="$repo_root/.raven/git-hooks/lib/check-gate-relaxation.py"
 if [ -f "$relaxation_check" ]; then
-    python3 "$relaxation_check" || exit 1
+    with_commit_index python3 "$relaxation_check" || exit 1
 fi
 
 # Block a staged `raven-precedent: <slug>` marker that names no entry in the
@@ -75,7 +99,7 @@ fi
 # missing (a stale/partial install) rather than hard-failing.
 precedent_check="$repo_root/.raven/git-hooks/lib/check-precedent-links.py"
 if [ -f "$precedent_check" ]; then
-    python3 "$precedent_check" || exit 1
+    with_commit_index python3 "$precedent_check" || exit 1
 fi
 
 # Optional secret scan for staged changes; a detected leak blocks the commit.
@@ -118,7 +142,7 @@ if command -v gitleaks >/dev/null 2>&1; then
             gitleaks_subcommand=protect
         fi
     fi
-    gitleaks_output=$(gitleaks "$gitleaks_subcommand" --staged --redact 2>&1)
+    gitleaks_output=$(with_commit_index gitleaks "$gitleaks_subcommand" --staged --redact 2>&1)
     gitleaks_status=$?
     if [ "$gitleaks_status" -ne 0 ]; then
         printf '%s\n' "$gitleaks_output" >&2
