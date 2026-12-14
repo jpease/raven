@@ -952,7 +952,7 @@ def _tool_check_script(destination: Path) -> Path:
     the prober is installed -- just under the other adapter.
 
     Prefer the Claude copy when both exist; the two are byte-identical (see
-    `.claude/docs/raven-agent-compatibility.md`). Fall back to it when neither
+    `.claude/docs/raven-agent-asymmetries.md`). Fall back to it when neither
     does, so the warning names a path the reader recognizes.
     """
     candidates = [destination / name / "scripts" / _PROBER_FILENAME for name in _ADAPTER_DIRS]

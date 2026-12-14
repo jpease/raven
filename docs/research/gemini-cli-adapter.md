@@ -129,7 +129,7 @@ and [`docs/hooks/writing-hooks.md`](https://github.com/google-gemini/gemini-cli/
   continues.
 - **Can `AfterTool` replace the tool's output entirely?** Yes — closer to Claude Code's
   `updatedToolOutput` than to Codex, whose documented `continue: false` replacement reaches the model only
-  for direct calls, not under Code Mode (see `.claude/docs/raven-agent-compatibility.md`). `decision: "deny"` +
+  for direct calls, not under Code Mode (see `.claude/docs/raven-agent-asymmetries.md`). `decision: "deny"` +
   `reason` replaces the result text sent to the model; `tailToolCallRequest` replaces it with
   another tool call's result outright. This answers the acceptance-criteria question that
   motivated `raven-post-bash-truncate.py`'s status: Gemini CLI has a real
@@ -147,7 +147,7 @@ inside one Node.js example script in `writing-hooks.md` — so this was flagged 
 verification rather than trusted as documented. Live run confirms it's real: the same
 `SessionStart` hook, run with `echo $GEMINI_PROJECT_DIR`, printed the project root exactly.
 This is Gemini's equivalent of Claude Code's `$CLAUDE_PROJECT_DIR`, and unlike Codex — which
-`raven-agent-compatibility.md` documents as having no such variable at all, forcing the
+`raven-agent-asymmetries.md` documents as having no such variable at all, forcing the
 `hooks.json` launcher to parse stdin for the project root before any relative path resolves.
 Not independently verified: whether `GEMINI_PROJECT_DIR` stays correct if Gemini CLI is
 invoked with a working directory outside the project (the test above ran from inside the
