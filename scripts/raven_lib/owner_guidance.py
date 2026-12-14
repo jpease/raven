@@ -96,7 +96,7 @@ def _owner_docs(destination: Path) -> list[tuple[str, str]]:
 
 def _owner_text(text: str) -> str:
     """Blank each managed block's lines, keeping line numbers, so Raven's text is not the owner's."""
-    lines = text.splitlines()
+    lines = text.split("\n")
     while (block := find_raven_block("\n".join(lines))) is not None:
         lines[block.start : block.end + 1] = [""] * (block.end - block.start + 1)
     return "\n".join(lines)

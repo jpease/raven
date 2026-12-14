@@ -30,7 +30,7 @@ from .constants import (
     SKILLS_SOURCE_PATH,
     _any_exists,
 )
-from .hashing import sha256_bytes
+from .hashing import detect_eol, sha256_bytes
 from .models import RavenBlock, TemplateEntry
 
 BlockState = Literal["identical", "upgradeable", "modified"]
@@ -158,6 +158,34 @@ def raven_managed_block(text: str) -> str:
     return "\n".join(["", raven_block_begin_for(content), *content.splitlines(), RAVEN_BLOCK_END])
 
 
+def _lines(text: str) -> list[str]:
+    """``text`` split on LF only, without a trailing empty entry.
+
+    Never ``str.splitlines()``: it also breaks on form feed, U+2028 and other
+    separators that are ordinary characters in a user's file (#395). A CRLF
+    file keeps its CR on each line; callers that compare strip it.
+    """
+    lines = text.split("\n")
+    if lines and lines[-1] == "":
+        lines.pop()
+    return lines
+
+
+def _lines_keepends(text: str) -> list[str]:
+    """Like `_lines`, but each line keeps its own LF or CRLF terminator."""
+    return re.findall(r"[^\n]*\n|[^\n]+", text)
+
+
+def _read_text_raw(path: Path) -> str:
+    """UTF-8 text of ``path`` ("" if absent) with line endings untranslated."""
+    return path.read_bytes().decode("utf-8") if path.exists() else ""
+
+
+def _in_eol(text: str, eol: bytes) -> str:
+    """LF ``text`` re-spelled with ``eol`` line endings."""
+    return text.replace("\n", "\r\n") if eol == b"\r\n" else text
+
+
 def find_raven_block(text: str) -> RavenBlock | None:
     """Locate the first BEGIN/END managed block in ``text``, or None if there isn't one.
 
@@ -165,7 +193,7 @@ def find_raven_block(text: str) -> RavenBlock | None:
     parse error -- callers fall back to their unknown/missing-block handling
     rather than raising on a hand-edited or truncated marker.
     """
-    lines = text.splitlines()
+    lines = _lines(text)
     for start, line in enumerate(lines):
         match = RAVEN_BLOCK_BEGIN_RE.fullmatch(line.strip())
         if not match:
@@ -175,7 +203,7 @@ def find_raven_block(text: str) -> RavenBlock | None:
                 return RavenBlock(
                     start=start,
                     end=end,
-                    content="\n".join(lines[start + 1 : end]),
+                    content="\n".join(line.removesuffix("\r") for line in lines[start + 1 : end]),
                     declared_sha256=match.group(1),
                 )
         return None
@@ -277,7 +305,8 @@ def update_raven_block(entry: TemplateEntry, target: Path) -> None:
     the template -- callers must route a genuinely modified block through the
     guided-merge path instead of calling this directly.
     """
-    text = target.read_text(encoding="utf-8")
+    eol = detect_eol(target)
+    text = _read_text_raw(target)
     block = find_raven_block(text)
     source_text = normalized_block_content(entry.source.read_text(encoding="utf-8"))
     if block is None or (
@@ -285,14 +314,16 @@ def update_raven_block(entry: TemplateEntry, target: Path) -> None:
         and not block_content_matches(block.content, source_text)
     ):
         raise ValueError(f"cannot safely update modified or missing Raven block: {entry.relative}")
-    lines = text.splitlines()
-    replacement = raven_managed_block(entry.source.read_text(encoding="utf-8")).splitlines()[1:]
+    lines = text.split("\n")
+    cr = "\r" if eol == b"\r\n" else ""
+    replacement = [
+        line + cr
+        for line in raven_managed_block(entry.source.read_text(encoding="utf-8")).split("\n")[1:]
+    ]
     updated = lines[: block.start] + replacement + lines[block.end + 1 :]
-    trailing_newline = "\n" if text.endswith("\n") else ""
-    final_content = "\n".join(updated) + trailing_newline
     if target.is_symlink():
         target.unlink()
-    target.write_text(final_content, encoding="utf-8")
+    target.write_bytes("\n".join(updated).encode("utf-8"))
 
 
 def template_entry_text(entry: TemplateEntry) -> str:
@@ -335,7 +366,7 @@ def append_patch_text(relative: str, existing_text: str, raven_text: str) -> str
     # Every line gets a trailing "\n" here regardless of the destination
     # file's actual line endings -- the same LF-normalizing assumption the
     # previous hand-rolled hunk made via `"\n".join(...)`.
-    existing_lines = [line + "\n" for line in existing_text.splitlines()]
+    existing_lines = [line + "\n" for line in _lines(existing_text)]
     block = find_raven_block(existing_text)
     if block is not None:
         # Replace the existing block region (BEGIN..END inclusive) in place. Drop
@@ -585,7 +616,7 @@ def _existing_ignore_patterns(text: str) -> set[str]:
     that merely contains an entry does not count as the entry (see #43).
     """
     patterns = set()
-    for raw in text.splitlines():
+    for raw in _lines(text):
         line = raw.strip()
         if not line or line.startswith("#"):
             continue
@@ -623,8 +654,9 @@ def _write_merge_text(path: Path, text: str) -> None:
 
 
 def _append_merge_text(path: Path, text: str) -> None:
+    """Append LF ``text`` to ``path``, spelling its newlines like the file's own endings (#395)."""
     with path.open("ab") as f:
-        f.write(text.encode("utf-8", errors="surrogateescape"))
+        f.write(_in_eol(text, detect_eol(path)).encode("utf-8", errors="surrogateescape"))
 
 
 def _ensure_gitignored(destination: Path, entry: str, comment: str) -> None:
@@ -770,7 +802,7 @@ def _existing_gitattributes_patterns(text: str) -> set[str]:
     the only reason the logic happens to match.
     """
     patterns = set()
-    for raw in text.splitlines():
+    for raw in _lines(text):
         line = raw.strip()
         if not line or line.startswith("#"):
             continue
@@ -789,7 +821,7 @@ _RETIRED_GITATTRIBUTES_LINES = frozenset({"* text=auto"})
 def _drop_retired_gitattributes_lines(text: str) -> str:
     out: list[str] = []
     in_block = False
-    for raw in text.splitlines(keepends=True):
+    for raw in _lines_keepends(text):
         line = raw.strip()
         if line == _GITATTRIBUTES_BLOCK_HEADER:
             in_block = True
@@ -969,7 +1001,7 @@ def _split_ignore_copies_block(text: str) -> tuple[str, list[str]]:
     separator line Raven wrote above it. The first other line ends the block
     and is kept, so a line a user appends after it survives (#396).
     """
-    lines = text.splitlines(keepends=True)
+    lines = _lines_keepends(text)
     try:
         start = next(i for i, line in enumerate(lines) if line.strip() == _IGNORE_COPIES_HEADER)
     except StopIteration:
@@ -983,7 +1015,7 @@ def _split_ignore_copies_block(text: str) -> tuple[str, list[str]]:
     return "".join(lines[:start] + lines[end:]), block
 
 
-def _append_ignore_block(text: str, header: str, lines: list[str]) -> str:
+def _append_ignore_block(text: str, header: str, lines: list[str], eol: bytes) -> str:
     # Both newlines conditional, as in `ensure_gitattributes_lines` (#217):
     # `terminator` closes an existing final line lacking its own "\n",
     # `separator` detaches Raven's block from what precedes it, and neither
@@ -991,7 +1023,7 @@ def _append_ignore_block(text: str, header: str, lines: list[str]) -> str:
     terminator = "" if not text or text.endswith("\n") else "\n"
     separator = "\n" if text else ""
     body = "\n".join(lines)
-    return f"{text}{terminator}{separator}{header}\n{body}\n"
+    return text + _in_eol(f"{terminator}{separator}{header}\n{body}\n", eol)
 
 
 def ensure_ignore_lines(destination: Path) -> None:
@@ -1039,6 +1071,7 @@ def ensure_ignore_lines(destination: Path) -> None:
     existing = _read_merge_text(ignore_file)
     if existing is None:
         return
+    eol = detect_eol(ignore_file)
     base, current_copies = _split_ignore_copies_block(existing)
     # `.ignore` uses gitignore syntax, so `_existing_ignore_patterns` reads it
     # with the right semantics rather than by coincidence.
@@ -1049,9 +1082,9 @@ def ensure_ignore_lines(destination: Path) -> None:
         return
     text = base
     if missing:
-        text = _append_ignore_block(text, _IGNORE_TEMPLATE_HEADER, missing)
+        text = _append_ignore_block(text, _IGNORE_TEMPLATE_HEADER, missing, eol)
     if copies:
-        text = _append_ignore_block(text, _IGNORE_COPIES_HEADER, copies)
+        text = _append_ignore_block(text, _IGNORE_COPIES_HEADER, copies, eol)
     _write_merge_text(ignore_file, text)
 
 
