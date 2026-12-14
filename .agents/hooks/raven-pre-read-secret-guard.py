@@ -59,7 +59,18 @@ _SECRET_FILE_GLOBS = (
     "credentials",
     "credential.*",
     "credentials.*",
+    # SSH private keys have no extension, so `*.key` misses them. `.pub` is
+    # exempted in `matches()`.
+    "id_*",
+    ".netrc",
+    ".git-credentials",
+    ".pypirc",
 )
+
+#: Files that often hold a token but are also legitimately edited (`.npmrc`
+#: carries registry config). They follow `[edit_guard] protected_paths_decision`
+#: (`ask` by default, `warn`) instead of a hard deny.
+_TOKEN_FILE_GLOBS = (".npmrc",)
 
 #: Directory names whose contents were covered by `secret/**`-style rules.
 _SECRET_DIRS = frozenset({"secret", "secrets", "credential", "credentials"})
@@ -87,6 +98,8 @@ def matches(file_path: str) -> str | None:
     path = Path(file_path)
     name = _fold(path.name)
     for glob in _SECRET_FILE_GLOBS:
+        if glob == "id_*" and name.endswith(".pub"):
+            continue
         if fnmatch.fnmatchcase(name, glob):
             return glob
     for segment in path.parts[:-1]:
@@ -94,6 +107,12 @@ def matches(file_path: str) -> str | None:
         if folded in _SECRET_DIRS:
             return f"{folded}/**"
     return None
+
+
+def is_token_file(file_path: str) -> bool:
+    """Whether the path is a file that follows the configured decision mode, not a hard deny."""
+    name = _fold(Path(file_path).name)
+    return any(fnmatch.fnmatchcase(name, glob) for glob in _TOKEN_FILE_GLOBS)
 
 
 def _raven_config_module():
@@ -111,8 +130,8 @@ def _raven_config_module():
     return module
 
 
-def _enabled(start: Path) -> bool:
-    """Whether `[hooks] block_secret_reads` is on. Fails closed: only an explicit false disables."""
+def _config_values(start: Path) -> dict | None:
+    """The nearest `.raven/config.toml` as parsed sections; None when absent or unreadable."""
     for candidate in (start, *start.parents):
         config = candidate / ".raven" / "config.toml"
         if not config.is_file():
@@ -120,14 +139,29 @@ def _enabled(start: Path) -> bool:
         try:
             raven_config = _raven_config_module()
         except (ImportError, OSError):
-            return True
+            return None
         try:
-            values = raven_config.read_config(config) or {}
+            return raven_config.read_config(config) or {}
         except raven_config.RavenConfigError:
-            return True
-        value = values.get("hooks", {}).get("block_secret_reads")
-        return not (isinstance(value, str) and raven_config.parse_bool(value) is False)
-    return True
+            return None
+    return None
+
+
+def _enabled(start: Path) -> bool:
+    """Whether `[hooks] block_secret_reads` is on. Fails closed: only an explicit false disables."""
+    values = _config_values(start)
+    if values is None:
+        return True
+    value = values.get("hooks", {}).get("block_secret_reads")
+    return not (isinstance(value, str) and _raven_config_module().parse_bool(value) is False)
+
+
+def _decision(start: Path) -> str:
+    """`[edit_guard] protected_paths_decision`: `ask` (default) or `warn`."""
+    values = _config_values(start)
+    raw = (values or {}).get("edit_guard", {}).get("protected_paths_decision", "")
+    decision = raw.strip().strip("\"'").lower() if isinstance(raw, str) else ""
+    return decision if decision in {"ask", "warn"} else "ask"
 
 
 def _deny(reason: str) -> int:
@@ -142,6 +176,22 @@ def _deny(reason: str) -> int:
             }
         )
     )
+    return 0
+
+
+def _token_file(file_path: str, decision: str) -> int:
+    reason = (
+        f"{file_path} often holds a registry auth token. Raven asks before reading it into the "
+        "transcript; if the user has not approved this, stop and ask rather than reading it "
+        "through another tool or command."
+    )
+    output = {"hookEventName": "PreToolUse"}
+    if decision == "warn":
+        output["additionalContext"] = reason
+    else:
+        output["permissionDecision"] = "ask"
+        output["permissionDecisionReason"] = reason
+    print(json.dumps({"hookSpecificOutput": output}))
     return 0
 
 
@@ -163,13 +213,17 @@ def main() -> int:
         return 0
 
     rule = matches(file_path)
-    if rule is None:
+    token_file = rule is None and is_token_file(file_path)
+    if rule is None and not token_file:
         return 0
 
     cwd = payload.get("cwd")
     start = Path(cwd) if isinstance(cwd, str) and cwd else Path.cwd()
     if not _enabled(start):
         return 0
+
+    if token_file:
+        return _token_file(file_path, _decision(start))
 
     return _deny(
         f"{file_path} matches the secret-file rule `{rule}`. Raven blocks reading credential "

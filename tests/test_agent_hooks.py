@@ -1187,6 +1187,19 @@ def _run_edit_guard(hook: Path, payload: str) -> subprocess.CompletedProcess:
 
 
 class CredentialsPathGuardTests(unittest.TestCase):
+    def test_claude_denies_ssh_keys_and_credential_dotfiles_but_not_public_keys(self):
+        for path in ("id_rsa", "home/.ssh/id_ed25519", ".netrc", ".git-credentials", ".pypirc"):
+            with self.subTest(path=path):
+                result = _run_edit_guard(EDIT_GUARD_CLAUDE, _claude_edit_payload(path))
+                self.assertEqual(result.returncode, 2, result.stderr)
+        result = _run_edit_guard(EDIT_GUARD_CLAUDE, _claude_edit_payload("id_rsa.pub"))
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_claude_npmrc_edit_is_an_ask_not_a_deny(self):
+        result = _run_edit_guard(EDIT_GUARD_CLAUDE, _claude_edit_payload("pkg/.npmrc"))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('"permissionDecision": "ask"', result.stdout)
+
     def test_claude_denies_blocked_paths(self):
         for path in CREDENTIALS_TRAVERSAL_BLOCKED_PATHS:
             with self.subTest(path=path):

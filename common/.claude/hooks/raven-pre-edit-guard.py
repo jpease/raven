@@ -214,6 +214,11 @@ BLOCKED = [
     # `credentials` substring also blocked `docs/credentials-design.md`,
     # `tests/test_credentials_helper.py`, and `src/credentialsProvider.ts`.
     r"(^|/)credentials?(\.|/|$)",
+    # SSH private keys (`id_rsa`, `id_ed25519`, ...), not the `.pub` halves.
+    r"(^|/)id_(?!.*\.pub$)[^/]*$",
+    r"(^|/)\.netrc$",
+    r"(^|/)\.git-credentials$",
+    r"(^|/)\.pypirc$",
 ]
 CAUTION = [
     r"(^|/)migrations/",
@@ -282,6 +287,9 @@ def main() -> int:
         )
 
     patterns, decision = read_protected_paths()
+    # `.npmrc` holds tokens but is also edited for registry config, so it
+    # follows the configured decision rather than the hard deny above.
+    patterns = [*patterns, ".npmrc"]
     if patterns:
         matches: list[tuple[str, str]] = []
         for path in paths:
