@@ -75,7 +75,7 @@ from .git_hooks import (
     install_git_hooks,
     wire_hook_manager,
 )
-from .manifest import load_manifest, update_manifest
+from .manifest import load_manifest, refuse_unusable_manifest, update_manifest
 from .models import ApplyPlan, Classification, RavenConfig, TemplateEntry
 from .optional_mcp import OptionalMcpDecision, decide_optional_mcp, unknown_names
 from .orphans import classify_orphans, shipped_relatives
@@ -452,6 +452,9 @@ def _run(
     result rather than re-reading it, which could fail on a config that
     became malformed in between.
     """
+    rc = refuse_unusable_manifest(destination)
+    if rc is not None:
+        return rc
     if platform_override is not None:
         # The effective config reflects the requested platform's skill gating
         # for both dry-run previews and the live plan; the durable write happens
@@ -1074,6 +1077,9 @@ def cmd_accept(args: argparse.Namespace) -> int:
     template_name = _config_template_or_report(destination, config)
     if template_name is None:
         return 2
+    rc = refuse_unusable_manifest(destination)
+    if rc is not None:
+        return rc
     # A symlinked `.raven`/`.raven/merge` would make artifact cleanup delete
     # files wherever it points; refuse before reading or deleting anything (#393).
     merge_probe = (MERGE_DIR / "x").as_posix()
