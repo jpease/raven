@@ -189,7 +189,7 @@ class GatesTests(unittest.TestCase):
         self.assertIn("-showdestinations", text)
         self.assertIn("$DESTINATION", text)
         check_line = next(line for line in text.splitlines() if line.startswith("check:"))
-        self.assertEqual(check_line.strip(), "check: check-fast build")
+        self.assertEqual(check_line.strip(), "check: _verify-begin check-fast build")
 
     def test_unknown_template_returns_none(self):
         self.assertIsNone(gate_spec_for("cobol"))

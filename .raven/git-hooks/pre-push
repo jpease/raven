@@ -111,16 +111,19 @@ fi
 # with-verified-cache.sh skips the run entirely when HEAD already passed
 # `just check` against a clean tree -- recorded either by this hook, or by
 # the `check` recipe itself when it is run manually, so a manual run earns
-# the same credit. A new commit, amend, or any uncommitted change alters HEAD
-# or dirties the tree and invalidates that cache, same as before. When a
-# pushed ref is not HEAD (refs_match_head=0, see above), the cache cannot
-# vouch for what is actually being pushed, so --force skips the cached read
-# and the gate always runs; the write on success still happens, crediting
-# HEAD for a later push of HEAD itself. That still only checks the working
-# tree, not the pushed ref's actual content, so it does not fully verify e.g.
-# a cross-worktree push of a different branch -- closing that would require
-# checking out the pushed ref, which this hook intentionally does not do. A
-# second, unrelated gap the working-tree design cannot close either:
+# the same credit. Either way the stamp names only a commit that was HEAD,
+# with a clean tree, at both the start and the end of the run, so a commit
+# made while `just check` runs is not credited. A new commit, amend, or any
+# uncommitted change alters HEAD or dirties the tree and invalidates that
+# cache, same as before. When a pushed ref is not HEAD (refs_match_head=0,
+# see above), the cache cannot vouch for what is actually being pushed, so
+# --force skips the cached read and the gate always runs; the write on
+# success still happens, crediting HEAD for a later push of HEAD itself.
+# That still only checks the working tree, not the pushed ref's actual
+# content, so it does not fully verify e.g. a cross-worktree push of a
+# different branch -- closing that would require checking out the pushed
+# ref, which this hook intentionally does not do. A second, unrelated gap
+# the working-tree design cannot close either:
 # committing broken code and then fixing it locally without committing lets
 # `just check` pass against the fixed tree while HEAD (the broken commit) is
 # what actually gets pushed. The cache lives in the (per-worktree) git dir,
