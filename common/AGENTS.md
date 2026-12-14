@@ -12,7 +12,7 @@
   - `authority-map`: deciding which doc to trust.
   - `coding-principles`: structuring or reviewing code.
   - `namespace`: adding or placing a Raven-owned file.
-  - `agent-compatibility`: editing client adapter files.
+  - `agent-compatibility`, `agent-asymmetries`: editing client adapter files.
   - `lsp-mcp`, `semgrep`: tool setup.
   - `tool-assessment`: choosing retrieval tools.
   - `antipatterns`: working where a repeat failure is recorded.

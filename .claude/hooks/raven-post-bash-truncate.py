@@ -20,7 +20,7 @@ to shrink, so it is not wired there. Codex documents a replacement through ``{"c
 (https://developers.openai.com/codex/hooks), but under its default Code Mode the
 model's shell call is nested in a script that receives the original output, so
 this file has no ``.codex/hooks/`` counterpart (recorded in
-``.claude/docs/raven-agent-compatibility.md``). A command already routed
+``.claude/docs/raven-agent-asymmetries.md``). A command already routed
 through RTK is left alone -- it is compressed once, on purpose.
 
 Configured by ``[bash_output] max_lines`` in ``.raven/config.toml``; ``0``

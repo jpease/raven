@@ -64,7 +64,7 @@ This repository is Raven itself: the reusable template library and installer for
 - This repository records `[mcp] optional = []` in `.raven/config.toml` and wires no code-index MCP server. Dogfooding the shipped guidance means `rg` and LSP first.
 - A maintainer who wants GitNexus or CodeGraph adds the server in `.claude/settings.local.json` or user-level MCP config. Keep `.gitnexusrc` at `{"skipContextFiles": true}` so `gitnexus analyze` does not write a MUST-style block into this file.
 
-<!-- RAVEN:BEGIN sha256=b8d1d15f6424c9b647fe3640c40419f460657068c345fd52cf768c7411797a8e -->
+<!-- RAVEN:BEGIN sha256=8e3a0290f4932163415732d91187f44718fd394db4755debdcfbff4d8171ce53 -->
 # AGENTS.md
 
 ## Canonical Context
@@ -79,7 +79,7 @@ This repository is Raven itself: the reusable template library and installer for
   - `authority-map`: deciding which doc to trust.
   - `coding-principles`: structuring or reviewing code.
   - `namespace`: adding or placing a Raven-owned file.
-  - `agent-compatibility`: editing client adapter files.
+  - `agent-compatibility`, `agent-asymmetries`: editing client adapter files.
   - `lsp-mcp`, `semgrep`: tool setup.
   - `tool-assessment`: choosing retrieval tools.
   - `antipatterns`: working where a repeat failure is recorded.

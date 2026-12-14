@@ -49,7 +49,7 @@ Unlike `.gitattributes`, the `.ignore` merge is not gated on a component: the fi
 - Use nested `AGENTS.md` when the guidance applies only to a directory.
 - If project guidance conflicts with template guidance, prefer the more specific project guidance for its scope.
 - When reapplying the template, manually merge only files that the apply script reports as changed existing files.
-- Use `.claude/docs/raven-agent-compatibility.md` to distinguish canonical Raven content from Claude, Codex, and Antigravity adapter files.
+- Use `.claude/docs/raven-agent-compatibility.md` to distinguish canonical Raven content from Claude, Codex, and Antigravity adapter files, and `.claude/docs/raven-agent-asymmetries.md` to check whether an adapter file is unified, schema-translated, or deliberately missing from a harness.
 
 ## AGENTS.md Authoring Rules
 
