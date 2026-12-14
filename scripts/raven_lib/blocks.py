@@ -13,6 +13,7 @@ from __future__ import annotations
 import difflib
 import os
 import re
+import sys
 from contextlib import suppress
 from pathlib import Path
 from typing import Literal
@@ -592,6 +593,40 @@ def _existing_ignore_patterns(text: str) -> set[str]:
     return patterns
 
 
+_WIDE_BOMS = (b"\xff\xfe", b"\xfe\xff", b"\xef\xbb\xbf\x00")
+
+
+def _read_merge_text(path: Path) -> str | None:
+    """Read a merge-only file so any user bytes round-trip, or None to skip it.
+
+    Decodes with ``surrogateescape`` (write back the same way via
+    `_write_merge_text`/`_append_merge_text`) so a Latin-1 byte survives
+    untouched. A UTF-16/32 file (BOM or NUL bytes) cannot be appended to as
+    ASCII without corrupting it: warn and return None (#397). A missing file
+    reads as "".
+    """
+    if not path.exists():
+        return ""
+    data = path.read_bytes()
+    if data.startswith(_WIDE_BOMS) or b"\x00" in data:
+        print(
+            f"warning: {path.name} is not ASCII-compatible text (UTF-16/32?); "
+            "left untouched. Convert it to UTF-8 so Raven can manage its entries.",
+            file=sys.stderr,
+        )
+        return None
+    return data.decode("utf-8", errors="surrogateescape")
+
+
+def _write_merge_text(path: Path, text: str) -> None:
+    path.write_bytes(text.encode("utf-8", errors="surrogateescape"))
+
+
+def _append_merge_text(path: Path, text: str) -> None:
+    with path.open("ab") as f:
+        f.write(text.encode("utf-8", errors="surrogateescape"))
+
+
 def _ensure_gitignored(destination: Path, entry: str, comment: str) -> None:
     """Idempotently append ``entry`` to the destination's .gitignore, under ``comment``.
 
@@ -603,13 +638,14 @@ def _ensure_gitignored(destination: Path, entry: str, comment: str) -> None:
     reimplementing it.
     """
     gitignore = destination / ".gitignore"
-    existing = gitignore.read_text(encoding="utf-8") if gitignore.exists() else ""
+    existing = _read_merge_text(gitignore)
+    if existing is None:
+        return
     if entry in _existing_ignore_patterns(existing):
         return
     prefix = "" if not existing or existing.endswith("\n") else "\n"
     block = f"{prefix}\n# {comment}\n{entry}\n"
-    with gitignore.open("a", encoding="utf-8") as f:
-        f.write(block)
+    _append_merge_text(gitignore, block)
 
 
 def _ensure_merge_dir_gitignored(destination: Path) -> None:
@@ -676,7 +712,9 @@ def ensure_skill_mirrors_gitignored(destination: Path, skills: list[str]) -> Non
     entries are skipped, so the block only ever names what is new.
     """
     gitignore = destination / ".gitignore"
-    existing_text = gitignore.read_text(encoding="utf-8") if gitignore.exists() else ""
+    existing_text = _read_merge_text(gitignore)
+    if existing_text is None:
+        return
     existing = _existing_ignore_patterns(existing_text)
     missing = [
         entry for skill in skills if (entry := f"{SKILLS_COMPAT_PATH}/{skill}/") not in existing
@@ -689,8 +727,7 @@ def ensure_skill_mirrors_gitignored(destination: Path, skills: list[str]) -> Non
         f"# Raven: mirrors of untracked {SKILLS_SOURCE_PATH} entries "
         f"({SKILLS_COMPAT_PATH} is what Claude Code reads)"
     )
-    with gitignore.open("a", encoding="utf-8") as f:
-        f.write(f"{prefix}\n{comment}\n{body}\n")
+    _append_merge_text(gitignore, f"{prefix}\n{comment}\n{body}\n")
 
 
 def _gitattributes_required_lines() -> list[str]:
@@ -784,10 +821,12 @@ def ensure_gitattributes_lines(destination: Path) -> None:
     if not required:
         return
     gitattributes = destination / GITATTRIBUTES_PATH
-    existing = gitattributes.read_text(encoding="utf-8") if gitattributes.exists() else ""
+    existing = _read_merge_text(gitattributes)
+    if existing is None:
+        return
     cleaned = _drop_retired_gitattributes_lines(existing)
     if cleaned != existing:
-        gitattributes.write_text(cleaned, encoding="utf-8")
+        _write_merge_text(gitattributes, cleaned)
         existing = cleaned
     existing_patterns = _existing_gitattributes_patterns(existing)
     missing = [line for line in required if line not in existing_patterns]
@@ -802,8 +841,7 @@ def ensure_gitattributes_lines(destination: Path) -> None:
     separator = "\n" if existing else ""
     body = "\n".join(missing)
     block = f"{terminator}{separator}{_GITATTRIBUTES_BLOCK_HEADER}\n{body}\n"
-    with gitattributes.open("a", encoding="utf-8") as f:
-        f.write(block)
+    _append_merge_text(gitattributes, block)
 
 
 def _ignore_required_lines() -> list[str]:
@@ -991,7 +1029,9 @@ def ensure_ignore_lines(destination: Path) -> None:
     if _is_home_directory(destination):
         return
     ignore_file = destination / IGNORE_PATH
-    existing = ignore_file.read_text(encoding="utf-8") if ignore_file.exists() else ""
+    existing = _read_merge_text(ignore_file)
+    if existing is None:
+        return
     base, current_copies = _split_ignore_copies_block(existing)
     # `.ignore` uses gitignore syntax, so `_existing_ignore_patterns` reads it
     # with the right semantics rather than by coincidence.
@@ -1005,7 +1045,7 @@ def ensure_ignore_lines(destination: Path) -> None:
         text = _append_ignore_block(text, _IGNORE_TEMPLATE_HEADER, missing)
     if copies:
         text = _append_ignore_block(text, _IGNORE_COPIES_HEADER, copies)
-    ignore_file.write_text(text, encoding="utf-8")
+    _write_merge_text(ignore_file, text)
 
 
 def _write_merge_artifact(path: Path, text: str) -> None:
