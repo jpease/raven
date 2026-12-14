@@ -288,27 +288,39 @@ def main() -> int:
 
     patterns, decision = read_protected_paths()
     # `.npmrc` holds tokens but is also edited for registry config, so it
-    # follows the configured decision rather than the hard deny above.
-    patterns = [*patterns, ".npmrc"]
-    if patterns:
-        matches: list[tuple[str, str]] = []
-        for path in paths:
-            relative = relative_to_root(_anchored(path, payload), _project_root())
-            pattern = matching_protected_pattern(relative, patterns)
-            if pattern is not None:
-                matches.append((relative, pattern))
+    # follows the configured decision rather than the hard deny above. It is a
+    # built-in rule, not a `protected_paths` entry, so it gets its own wording.
+    matches: list[tuple[str, str]] = []
+    builtin: list[str] = []
+    for path in paths:
+        relative = relative_to_root(_anchored(path, payload), _project_root())
+        pattern = matching_protected_pattern(relative, patterns)
+        if pattern is not None:
+            matches.append((relative, pattern))
+        elif matching_protected_pattern(relative, [".npmrc"]) is not None:
+            builtin.append(relative)
+    if matches or builtin:
+        parts: list[str] = []
         if matches:
             listing = "; ".join(f"{relative} matches `{pattern}`" for relative, pattern in matches)
-            message = (
+            parts.append(
                 f"{listing} in .raven/config.toml [edit_guard] "
                 "protected_paths. Pause and ask before editing it unless the user "
                 "already approved this change."
             )
-            if decision == "ask" and _adapter_directory_name() in {".agents", ".claude"}:
-                _ask(message)
-            else:
-                _context(message, payload)
-            return 0
+        if builtin:
+            parts.append(
+                f"{', '.join(builtin)} is a built-in Raven rule for files that often hold "
+                "registry tokens, not a protected_paths entry. Pause and ask before editing it "
+                "unless the user already approved this change. To change this decision, set "
+                "[edit_guard] protected_paths_decision in .raven/config.toml."
+            )
+        message = " ".join(parts)
+        if decision == "ask" and _adapter_directory_name() in {".agents", ".claude"}:
+            _ask(message)
+        else:
+            _context(message, payload)
+        return 0
 
     cautioned = [
         path
