@@ -193,6 +193,37 @@ class ManifestTests(RavenTestCase):
 
         self.assertEqual(manifest_path.read_bytes(), before)
 
+    def _recorded_version_with_dirty_checkout(self, *, destination_is_raven_checkout: bool):
+        path = ".claude/scripts/raven-tool-check.py"
+        raven.copy_paths(self.template, self.destination, [path])
+        repo_root = self.destination.resolve() if destination_is_raven_checkout else REPO_ROOT
+        with (
+            mock.patch("raven_lib.manifest.git_ref", return_value="abc123def456-dirty"),
+            mock.patch("raven_lib.manifest.REPO_ROOT", repo_root),
+        ):
+            raven.update_manifest(
+                self.destination,
+                "python",
+                self.template,
+                self.excludes,
+                raven.load_config(self.destination),
+                [path],
+            )
+        return raven.load_manifest(self.destination)["ravenVersion"]
+
+    def test_raven_own_manifest_never_records_a_dirty_version(self):
+        # #450: self-check on an uncommitted worktree must not land `<sha>-dirty`
+        # in Raven's own tracked manifest.
+        version = self._recorded_version_with_dirty_checkout(destination_is_raven_checkout=True)
+
+        self.assertEqual(version, "abc123def456")
+
+    def test_downstream_manifest_keeps_the_dirty_marker(self):
+        # #243: an install from a modified checkout stays distinguishable.
+        version = self._recorded_version_with_dirty_checkout(destination_is_raven_checkout=False)
+
+        self.assertEqual(version, "abc123def456-dirty")
+
     def test_changed_update_manifest_refreshes_updated_at(self):
         path = ".claude/scripts/raven-tool-check.py"
         raven.copy_paths(self.template, self.destination, [path])
