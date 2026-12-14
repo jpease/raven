@@ -732,6 +732,13 @@ class DoctorManifestTests(RavenTestCase):
         self._write_manifest("{bad")
         self.assertEqual(self._manifest_finding().severity, Severity.ERROR)
 
+    def test_non_utf8_manifest_is_error_without_traceback(self):
+        (self.destination / ".raven").mkdir(parents=True, exist_ok=True)
+        (self.destination / ".raven" / "manifest.json").write_bytes(
+            b'{"schema": 1, "files": {}}\xff'
+        )
+        self.assertEqual(self._manifest_finding().severity, Severity.ERROR)
+
     def test_non_object_root_is_error(self):
         self._write_manifest("[]")
         self.assertEqual(self._manifest_finding().severity, Severity.ERROR)

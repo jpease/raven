@@ -62,7 +62,7 @@ def validate_manifest(destination: Path) -> ManifestStatus:
         )
     try:
         raw = path.read_text(encoding="utf-8")
-    except OSError as exc:
+    except (OSError, UnicodeDecodeError) as exc:
         return ManifestStatus("unreadable", dict(empty), f"could not read {MANIFEST_PATH}: {exc}")
     try:
         manifest = json.loads(raw)
