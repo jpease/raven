@@ -414,10 +414,10 @@ class DoctorDriftTests(RavenTestCase):
         self.assertFalse(any(f.severity == Severity.ERROR for f in findings.values()))
 
     def _add_orphan_record(self, *, installed_sha256, source_sha256):
-        # docs/dropped.md is not shipped anywhere in the python template, so
+        # .claude/docs/raven-dropped.md is not shipped anywhere in the python template, so
         # classify_orphans always treats it as an orphan once it is manifest-tracked.
         manifest = raven.load_manifest(self.destination)
-        manifest["files"]["docs/dropped.md"] = {
+        manifest["files"][".claude/docs/raven-dropped.md"] = {
             "kind": "file",
             "installedSha256": installed_sha256,
             "sourceSha256": source_sha256,
@@ -428,7 +428,7 @@ class DoctorDriftTests(RavenTestCase):
         # An orphan whose on-disk content still matches its recorded,
         # non-customized baseline is safe to remove automatically.
         _install(self)
-        orphan_file = self.destination / "docs" / "dropped.md"
+        orphan_file = self.destination / ".claude" / "docs" / "raven-dropped.md"
         orphan_file.parent.mkdir(parents=True, exist_ok=True)
         orphan_file.write_text("dropped content\n", encoding="utf-8")
         sha = raven.file_sha256(orphan_file)
@@ -436,7 +436,7 @@ class DoctorDriftTests(RavenTestCase):
         findings = {f.id: f for f in drift_findings(self.destination)}
         self.assertIn("doctor.orphan.removable", findings)
         self.assertEqual(findings["doctor.orphan.removable"].severity, Severity.WARN)
-        self.assertIn("docs/dropped.md", findings["doctor.orphan.removable"].detail)
+        self.assertIn(".claude/docs/raven-dropped.md", findings["doctor.orphan.removable"].detail)
         self.assertNotIn("doctor.orphan.modified", findings)
 
     def test_removable_orphan_suppresses_no_drift_ok(self) -> None:
@@ -444,7 +444,7 @@ class DoctorDriftTests(RavenTestCase):
         # `raven upgrade` clean up); it must not be masked by a "no drift
         # detected" OK finding just because everything else is pristine.
         _install(self)
-        orphan_file = self.destination / "docs" / "dropped.md"
+        orphan_file = self.destination / ".claude" / "docs" / "raven-dropped.md"
         orphan_file.parent.mkdir(parents=True, exist_ok=True)
         orphan_file.write_text("dropped content\n", encoding="utf-8")
         sha = raven.file_sha256(orphan_file)
@@ -465,14 +465,14 @@ class DoctorDriftTests(RavenTestCase):
         # An orphan whose on-disk content diverges from its recorded baseline
         # must be reported for manual review, never auto-removed.
         _install(self)
-        orphan_file = self.destination / "docs" / "dropped.md"
+        orphan_file = self.destination / ".claude" / "docs" / "raven-dropped.md"
         orphan_file.parent.mkdir(parents=True, exist_ok=True)
         orphan_file.write_text("dropped content\n", encoding="utf-8")
         self._add_orphan_record(installed_sha256="a" * 64, source_sha256="a" * 64)
         findings = {f.id: f for f in drift_findings(self.destination)}
         self.assertIn("doctor.orphan.modified", findings)
         self.assertEqual(findings["doctor.orphan.modified"].severity, Severity.WARN)
-        self.assertIn("docs/dropped.md", findings["doctor.orphan.modified"].detail)
+        self.assertIn(".claude/docs/raven-dropped.md", findings["doctor.orphan.modified"].detail)
         self.assertNotIn("doctor.orphan.removable", findings)
 
     def test_skill_twins_collapse_to_one_reported_path(self):
@@ -512,9 +512,9 @@ class DoctorDriftTests(RavenTestCase):
         self.assertIn("#274", finding.detail)
 
     def test_ordinary_orphan_keeps_the_no_longer_ships_wording(self):
-        finding = self._orphan_finding("docs/dropped.md")
+        finding = self._orphan_finding(".claude/docs/raven-dropped.md")
         self.assertIn("the template no longer ships", finding.title)
-        self.assertEqual(finding.detail, "docs/dropped.md")
+        self.assertEqual(finding.detail, ".claude/docs/raven-dropped.md")
 
 
 class DoctorDeactivatedTests(RavenTestCase):

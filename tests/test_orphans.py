@@ -74,13 +74,13 @@ class ClassifyOrphansTests(unittest.TestCase):
         template, dest = self._setup()
         from raven_lib.hashing import file_sha256
 
-        target = dest / "docs" / "dropped.md"
+        target = dest / ".claude" / "docs" / "raven-dropped.md"
         _write(target, "content\n")
         sha = file_sha256(target)
         manifest = {
             "schema": 1,
             "files": {
-                "docs/dropped.md": {
+                ".claude/docs/raven-dropped.md": {
                     "kind": "file",
                     "installedSha256": sha,
                     "sourceSha256": sha,
@@ -88,17 +88,17 @@ class ClassifyOrphansTests(unittest.TestCase):
             },
         }
         result = classify_orphans(template, dest, manifest)
-        self.assertEqual(result.will_remove, ["docs/dropped.md"])
+        self.assertEqual(result.will_remove, [".claude/docs/raven-dropped.md"])
         self.assertEqual(result.orphan_modified, [])
 
     def test_locally_modified_orphan_is_reported_not_removed(self) -> None:
         template, dest = self._setup()
-        target = dest / "docs" / "dropped.md"
+        target = dest / ".claude" / "docs" / "raven-dropped.md"
         _write(target, "user edited this\n")
         manifest = {
             "schema": 1,
             "files": {
-                "docs/dropped.md": {
+                ".claude/docs/raven-dropped.md": {
                     "kind": "file",
                     "installedSha256": "a" * 64,  # baseline the user diverged from
                     "sourceSha256": "a" * 64,
@@ -106,20 +106,20 @@ class ClassifyOrphansTests(unittest.TestCase):
             },
         }
         result = classify_orphans(template, dest, manifest)
-        self.assertEqual(result.orphan_modified, ["docs/dropped.md"])
+        self.assertEqual(result.orphan_modified, [".claude/docs/raven-dropped.md"])
         self.assertEqual(result.will_remove, [])
 
     def test_customized_baseline_is_reported_not_removed(self) -> None:
         template, dest = self._setup()
         from raven_lib.hashing import file_sha256
 
-        target = dest / "docs" / "dropped.md"
+        target = dest / ".claude" / "docs" / "raven-dropped.md"
         _write(target, "accepted merge\n")
         sha = file_sha256(target)
         manifest = {
             "schema": 1,
             "files": {
-                "docs/dropped.md": {
+                ".claude/docs/raven-dropped.md": {
                     "kind": "file",
                     "installedSha256": sha,
                     "sourceSha256": "b" * 64,  # installed != source: a customization
@@ -127,7 +127,7 @@ class ClassifyOrphansTests(unittest.TestCase):
             },
         }
         result = classify_orphans(template, dest, manifest)
-        self.assertEqual(result.orphan_modified, ["docs/dropped.md"])
+        self.assertEqual(result.orphan_modified, [".claude/docs/raven-dropped.md"])
         self.assertEqual(result.will_remove, [])
 
     def test_missing_on_disk_is_already_gone(self) -> None:
@@ -135,7 +135,7 @@ class ClassifyOrphansTests(unittest.TestCase):
         manifest = {
             "schema": 1,
             "files": {
-                "docs/dropped.md": {
+                ".claude/docs/raven-dropped.md": {
                     "kind": "file",
                     "installedSha256": "a" * 64,
                     "sourceSha256": "a" * 64,
@@ -143,7 +143,7 @@ class ClassifyOrphansTests(unittest.TestCase):
             },
         }
         result = classify_orphans(template, dest, manifest)
-        self.assertEqual(result.already_gone, ["docs/dropped.md"])
+        self.assertEqual(result.already_gone, [".claude/docs/raven-dropped.md"])
         self.assertEqual(result.will_remove, [])
 
     def test_platform_gated_file_is_never_in_the_orphan_set(self) -> None:
@@ -317,15 +317,15 @@ class ClassifyOrphansTests(unittest.TestCase):
         template, dest = self._setup()
         from raven_lib.hashing import file_sha256
 
-        target = dest / "docs" / "dropped.md"
+        target = dest / ".claude" / "docs" / "raven-dropped.md"
         _write(target, "content\n")
         sha = file_sha256(target)
         manifest = {
             "schema": 1,
-            "files": {"docs/dropped.md": {"kind": "file", "installedSha256": sha}},
+            "files": {".claude/docs/raven-dropped.md": {"kind": "file", "installedSha256": sha}},
         }
         result = classify_orphans(template, dest, manifest)
-        self.assertEqual(result.orphan_modified, ["docs/dropped.md"])
+        self.assertEqual(result.orphan_modified, [".claude/docs/raven-dropped.md"])
         self.assertEqual(result.will_remove, [])
 
     def test_absolute_key_is_ignored_not_classified(self) -> None:

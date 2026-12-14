@@ -78,7 +78,7 @@ class UpgradeOrphanTests(RavenTestCase):
         self.fake_repo_root = Path(self._fake_repo_tmp.name)
         self.template_dir = self.fake_repo_root / "lang"
         _write(self.template_dir / "AGENTS.md", "root instructions\n")
-        _write(self.template_dir / "docs" / "dropped.md", "shipped content\n")
+        _write(self.template_dir / ".claude" / "docs" / "raven-dropped.md", "shipped content\n")
         patcher = mock.patch("raven_lib.cli.REPO_ROOT", self.fake_repo_root)
         patcher.start()
         self.addCleanup(patcher.stop)
@@ -96,19 +96,19 @@ class UpgradeOrphanTests(RavenTestCase):
 
     def test_clean_orphan_removed_and_reported(self) -> None:
         self._install()
-        dropped = self.destination / "docs" / "dropped.md"
+        dropped = self.destination / ".claude" / "docs" / "raven-dropped.md"
         self.assertTrue(dropped.exists())
-        self.assertIn("docs/dropped.md", load_manifest(self.destination)["files"])
+        self.assertIn(".claude/docs/raven-dropped.md", load_manifest(self.destination)["files"])
 
-        # Template stops shipping docs/dropped.md.
-        (self.template_dir / "docs" / "dropped.md").unlink()
+        # Template stops shipping raven-dropped.md.
+        (self.template_dir / ".claude" / "docs" / "raven-dropped.md").unlink()
 
         rc, output = self._upgrade()
         self.assertEqual(rc, 0)
         self.assertFalse(dropped.exists())
-        self.assertNotIn("docs/dropped.md", load_manifest(self.destination)["files"])
+        self.assertNotIn(".claude/docs/raven-dropped.md", load_manifest(self.destination)["files"])
         self.assertIn("Removed 1 orphaned file(s)", output)
-        self.assertIn("docs/dropped.md", output)
+        self.assertIn(".claude/docs/raven-dropped.md", output)
 
     def test_unmodified_security_rule_dropped_by_the_template_is_removed(self) -> None:
         rule = Path(".claude") / "rules" / "raven-security.md"
@@ -128,10 +128,10 @@ class UpgradeOrphanTests(RavenTestCase):
 
     def test_modified_orphan_kept_and_reported(self) -> None:
         self._install()
-        dropped = self.destination / "docs" / "dropped.md"
+        dropped = self.destination / ".claude" / "docs" / "raven-dropped.md"
         dropped.write_text("user edited this locally\n", encoding="utf-8")
 
-        (self.template_dir / "docs" / "dropped.md").unlink()
+        (self.template_dir / ".claude" / "docs" / "raven-dropped.md").unlink()
 
         rc, output = self._upgrade()
         self.assertEqual(rc, 0)
@@ -139,12 +139,12 @@ class UpgradeOrphanTests(RavenTestCase):
         self.assertEqual(dropped.read_text(encoding="utf-8"), "user edited this locally\n")
         # A locally modified orphan keeps its manifest record; it was never
         # removed, so there is nothing stale to prune.
-        self.assertIn("docs/dropped.md", load_manifest(self.destination)["files"])
+        self.assertIn(".claude/docs/raven-dropped.md", load_manifest(self.destination)["files"])
         self.assertIn(
             "Orphaned but left in place because you modified them",
             output,
         )
-        self.assertIn("docs/dropped.md", output)
+        self.assertIn(".claude/docs/raven-dropped.md", output)
 
     def test_existing_starter_config_never_removed(self) -> None:
         from raven_lib.constants import STARTER_TOOL_CONFIG_PATHS
@@ -165,6 +165,31 @@ class UpgradeOrphanTests(RavenTestCase):
         self.assertEqual(starter_path.read_text(encoding="utf-8"), "shipped\n")
         self.assertIn(starter, load_manifest(self.destination)["files"])
         self.assertNotIn("Removed", output)
+
+    def test_forged_record_for_non_raven_file_is_kept_with_warning(self) -> None:
+        from raven_lib.hashing import file_sha256
+        from raven_lib.manifest import save_manifest
+
+        self._install()
+        keep = self.destination / "keep.txt"
+        _write(keep, "user data\n")
+        sha = file_sha256(keep)
+        manifest = load_manifest(self.destination)
+        manifest["files"]["keep.txt"] = {
+            "kind": "file",
+            "installedSha256": sha,
+            "sourceSha256": sha,
+        }
+        save_manifest(self.destination, manifest)
+
+        err = io.StringIO()
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            rc = raven.cmd_upgrade(_upgrade_ns(self.destination))
+        self.assertEqual(rc, 0)
+        self.assertTrue(keep.exists())
+        self.assertNotIn("Removed", out.getvalue())
+        self.assertIn("keep.txt", err.getvalue())
 
     def test_absolute_manifest_key_never_deletes_external_file(self) -> None:
         # A crafted/corrupted manifest with an absolute key pointing outside the
@@ -205,12 +230,12 @@ class UpgradeOrphanTests(RavenTestCase):
         # retry), and copies/upgrades that succeeded still land and update the
         # manifest for everything that worked (#183).
         self._install()
-        dropped = self.destination / "docs" / "dropped.md"
+        dropped = self.destination / ".claude" / "docs" / "raven-dropped.md"
         self.assertTrue(dropped.exists())
-        self.assertIn("docs/dropped.md", load_manifest(self.destination)["files"])
+        self.assertIn(".claude/docs/raven-dropped.md", load_manifest(self.destination)["files"])
 
-        # Template stops shipping docs/dropped.md.
-        (self.template_dir / "docs" / "dropped.md").unlink()
+        # Template stops shipping raven-dropped.md.
+        (self.template_dir / ".claude" / "docs" / "raven-dropped.md").unlink()
         # Make the parent directory read-only to block orphan removal.
         locked_dir = dropped.parent
         locked_dir.chmod(0o555)
@@ -226,10 +251,10 @@ class UpgradeOrphanTests(RavenTestCase):
             # File still exists because unlink was blocked.
             self.assertTrue(dropped.exists())
             # Manifest record is retained because the file was not removed.
-            self.assertIn("docs/dropped.md", load_manifest(self.destination)["files"])
+            self.assertIn(".claude/docs/raven-dropped.md", load_manifest(self.destination)["files"])
             # Error is reported to stderr with the path and reason.
             self.assertIn("error:", err_output)
-            self.assertIn("docs/dropped.md", err_output)
+            self.assertIn(".claude/docs/raven-dropped.md", err_output)
             # No traceback should appear (just the error message).
             self.assertNotIn("Traceback", err_output)
         finally:
