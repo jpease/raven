@@ -24,7 +24,10 @@ The last two only appear when there is something to report in them.
 Raven overwrites two things and nothing else: paths you named explicitly on
 the command line, and managed files whose current content still matches the
 hash in `.raven/manifest.json` from the last install. Project-owned content
-survives by default.
+survives by default. If `.raven/manifest.json` is present but unreadable
+(malformed JSON or not UTF-8), `install`, `upgrade` (including `--dry-run`) and
+`accept` exit 2 and change nothing; restore the file from version control, or
+delete it to rebuild the baseline, then re-run.
 
 ### Removing files the template dropped
 

@@ -277,6 +277,42 @@ class ManifestTests(RavenTestCase):
         self.assertEqual(manifest, {"schema": 1, "files": {}})
         self.assertIn("warning", err.getvalue())
 
+    def _assert_write_commands_refuse(self, content: bytes):
+        raven.cmd_install(install_ns(self.destination))
+        manifest_path = self.destination / ".raven" / "manifest.json"
+        manifest_path.write_bytes(content)
+        before = {p: p.read_bytes() for p in self.destination.rglob("*") if p.is_file()}
+        accept_ns = argparse.Namespace(
+            destination=str(self.destination),
+            paths=[],
+            dry_run=False,
+            include_readme=False,
+        )
+        calls = {
+            "install": lambda: raven.cmd_install(install_ns(self.destination)),
+            "upgrade": lambda: raven.cmd_upgrade(upgrade_ns(self.destination)),
+            "upgrade --dry-run": lambda: raven.cmd_upgrade(
+                upgrade_ns(self.destination, dry_run=True)
+            ),
+            "accept": lambda: raven.cmd_accept(accept_ns),
+        }
+        for name, call in calls.items():
+            with self.subTest(command=name):
+                err = io.StringIO()
+                with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+                    rc = call()
+                self.assertEqual(rc, 2)
+                self.assertIn(".raven/manifest.json", err.getvalue())
+                self.assertNotIn("treating Raven manifest as empty", err.getvalue())
+                after = {p: p.read_bytes() for p in self.destination.rglob("*") if p.is_file()}
+                self.assertEqual(after, before)
+
+    def test_write_commands_refuse_an_invalid_json_manifest(self):
+        self._assert_write_commands_refuse(b"{not valid json")
+
+    def test_write_commands_refuse_a_non_utf8_manifest(self):
+        self._assert_write_commands_refuse(b'{"schema": 1, "files": {}}\xff')
+
     def test_update_manifest_can_adopt_identical_existing_file(self):
         path = ".claude/scripts/raven-tool-check.py"
         raven.copy_paths(self.template, self.destination, [path])

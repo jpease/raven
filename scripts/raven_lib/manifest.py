@@ -105,6 +105,27 @@ def load_manifest(destination: Path) -> dict:
     return status.manifest
 
 
+def refuse_unusable_manifest(destination: Path) -> int | None:
+    """Exit code 2 (after printing why) when a write command cannot trust the manifest.
+
+    Without baseline hashes a write cannot tell user-modified Raven files from
+    stock ones, so install/upgrade/accept refuse a present-but-corrupt manifest
+    instead of treating it as empty (#451). A missing manifest is a normal
+    empty baseline. Read-only callers keep ``load_manifest``'s warning.
+    """
+    status = validate_manifest(destination)
+    if status.usable:
+        return None
+    print(
+        f"error: {status.detail}. Refusing to continue; nothing was changed. "
+        f"Restore {MANIFEST_PATH} from version control or a backup, or delete it "
+        "to rebuild the baseline (every existing Raven file will then need review), "
+        "and re-run.",
+        file=sys.stderr,
+    )
+    return 2
+
+
 def git_ref() -> str:
     """Short HEAD sha of this Raven checkout, or ``"unknown"`` outside a git repo.
 
