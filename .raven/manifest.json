@@ -101,9 +101,9 @@
       "sourceSha256": "d6bf831d39e18eb77a7f340869928adc7552caf95e4f361335ec712571b07de8"
     },
     ".agents/scripts/raven-session.py": {
-      "installedSha256": "c4774c62f2edeae6cb3e4420b1c8ed2ec64ecdf7b11359dfb0df6e140f527a0b",
+      "installedSha256": "0c8ba3f88f77ca7800fe8cbd7daf86408c2db0ff8e9b2119d86c42b96be52dc6",
       "kind": "file",
-      "sourceSha256": "c4774c62f2edeae6cb3e4420b1c8ed2ec64ecdf7b11359dfb0df6e140f527a0b"
+      "sourceSha256": "0c8ba3f88f77ca7800fe8cbd7daf86408c2db0ff8e9b2119d86c42b96be52dc6"
     },
     ".agents/scripts/raven-skeleton.py": {
       "installedSha256": "52bcad3658b1909875ccce975af8220266be42ca99da4eac974d8ada781f5f54",
@@ -446,9 +446,9 @@
       "sourceSha256": "d6bf831d39e18eb77a7f340869928adc7552caf95e4f361335ec712571b07de8"
     },
     ".claude/scripts/raven-session.py": {
-      "installedSha256": "c4774c62f2edeae6cb3e4420b1c8ed2ec64ecdf7b11359dfb0df6e140f527a0b",
+      "installedSha256": "0c8ba3f88f77ca7800fe8cbd7daf86408c2db0ff8e9b2119d86c42b96be52dc6",
       "kind": "file",
-      "sourceSha256": "c4774c62f2edeae6cb3e4420b1c8ed2ec64ecdf7b11359dfb0df6e140f527a0b"
+      "sourceSha256": "0c8ba3f88f77ca7800fe8cbd7daf86408c2db0ff8e9b2119d86c42b96be52dc6"
     },
     ".claude/scripts/raven-skeleton.py": {
       "installedSha256": "52bcad3658b1909875ccce975af8220266be42ca99da4eac974d8ada781f5f54",
@@ -711,9 +711,9 @@
       "sourceSha256": "d6bf831d39e18eb77a7f340869928adc7552caf95e4f361335ec712571b07de8"
     },
     ".codex/scripts/raven-session.py": {
-      "installedSha256": "c4774c62f2edeae6cb3e4420b1c8ed2ec64ecdf7b11359dfb0df6e140f527a0b",
+      "installedSha256": "0c8ba3f88f77ca7800fe8cbd7daf86408c2db0ff8e9b2119d86c42b96be52dc6",
       "kind": "file",
-      "sourceSha256": "c4774c62f2edeae6cb3e4420b1c8ed2ec64ecdf7b11359dfb0df6e140f527a0b"
+      "sourceSha256": "0c8ba3f88f77ca7800fe8cbd7daf86408c2db0ff8e9b2119d86c42b96be52dc6"
     },
     ".codex/scripts/raven-skeleton.py": {
       "installedSha256": "52bcad3658b1909875ccce975af8220266be42ca99da4eac974d8ada781f5f54",
@@ -801,8 +801,8 @@
     "pyright",
     "pytest"
   ],
-  "ravenVersion": "ef7177c3eaf9-dirty",
+  "ravenVersion": "02951d7bf47f-dirty",
   "schema": 1,
   "template": "python",
-  "updatedAt": "2026-12-14T18:34:41.714937+00:00"
+  "updatedAt": "2026-12-14T18:48:04.171620+00:00"
 }
