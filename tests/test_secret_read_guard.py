@@ -3,14 +3,13 @@
 from __future__ import annotations
 
 import json
-import os
-import re
 import subprocess
 import sys
 
 from helpers import REPO_ROOT, RavenTestCase, load_script_module
 
 HOOK = REPO_ROOT / "common" / ".claude" / "hooks" / "raven-pre-read-secret-guard.py"
+AGY_HOOK = REPO_ROOT / "common" / ".agents" / "hooks" / "raven-agy-hook.py"
 
 
 def _module():
@@ -60,22 +59,14 @@ class MatchTests(RavenTestCase):
 
 
 class TargetPathTests(RavenTestCase):
-    def test_target_path_reads_uri_path_host_or_file_keys(self):
+    def test_target_path_reads_file_path_or_path(self):
         target = _module()._target_path
-
-        def mcp(uri):
-            return {"tool_name": "read_mcp_resource", "tool_input": {"uri": uri}}
-
-        self.assertEqual(target(mcp("file:///repo/.env")), "/repo/.env")
-        self.assertEqual(target(mcp("file:///r/%2Eenv?raw=1")), "/r/.env")
-        self.assertEqual(target(mcp("repo://x/secrets/a.json")), "/secrets/a.json")
-        self.assertEqual(target(mcp("config://.env")), ".env")
-        self.assertIsNone(target(mcp("")))
-        self.assertIsNone(target({"tool_name": "read_mcp_resource", "tool_input": {"uri": 3}}))
-        self.assertIsNone(target({"tool_name": "read_mcp_resource", "tool_input": {}}))
-        self.assertEqual(target({"tool_name": "read_file", "tool_input": {"path": "a"}}), "a")
+        self.assertEqual(target({"tool_name": "Read", "tool_input": {"file_path": "a"}}), "a")
+        self.assertEqual(target({"tool_name": "Read", "tool_input": {"path": "b"}}), "b")
+        self.assertIsNone(target({"tool_name": "Read", "tool_input": "x"}))
 
 
+# raven-hygiene: allow -- tests for the retired Gemini CLI adapter
 class EndToEndTests(RavenTestCase):
     def _run(self, file_path: str, cwd: str | None = None) -> str:
         payload = {
@@ -89,78 +80,46 @@ class EndToEndTests(RavenTestCase):
             input=json.dumps(payload),
             capture_output=True,
             text=True,
-            env={k: v for k, v in os.environ.items() if k != "GEMINI_PROJECT_DIR"},
             check=False,
         )
         self.assertEqual(result.returncode, 0, result.stderr)
         return result.stdout
 
-    def _run_gemini(
-        self, file_path: str, key: str = "file_path", tool_name: str = "read_file"
-    ) -> str:
-        return self._run_gemini_input({key: file_path}, tool_name)
-
-    def _run_gemini_input(self, tool_input: dict, tool_name: str) -> str:
+    def _run_agy(self, file_path: str) -> dict:
+        """The guard as `.agents/hooks.json` runs it: through the agy translator."""
         payload = {
-            "hook_event_name": "BeforeTool",
-            "tool_name": tool_name,
-            "tool_input": tool_input,
+            "hookEventName": "PreToolUse",
             "cwd": str(self.destination),
+            "toolCall": {"name": "read_file", "args": {"Path": file_path}},
         }
         result = subprocess.run(
-            [sys.executable, str(HOOK)],
+            [sys.executable, str(AGY_HOOK), ".agents/hooks/raven-pre-read-secret-guard.py"],
             input=json.dumps(payload),
             capture_output=True,
             text=True,
             check=False,
         )
         self.assertEqual(result.returncode, 0, result.stderr)
-        return result.stdout
+        return json.loads(result.stdout)
 
     def _write_config(self, text: str) -> None:
         (self.destination / ".raven").mkdir(exist_ok=True)
         (self.destination / ".raven" / "config.toml").write_text(text, encoding="utf-8")
 
-    def test_gemini_file_path_and_path_are_denied_in_gemini_shape(self):
-        for path, key in (
-            (".env", "file_path"),
-            ("secrets/api.key", "file_path"),
-            (".env", "path"),
-        ):
-            with self.subTest(path=path, key=key):
-                output = json.loads(self._run_gemini(path, key))
+    def test_agy_read_file_of_a_secret_is_denied_with_the_rule_named(self):
+        for path in (".env", "secrets/api.key"):
+            with self.subTest(path=path):
+                output = self._run_agy(path)
                 self.assertEqual(output["decision"], "deny")
-                self.assertNotIn("hookSpecificOutput", output)
                 self.assertIn("`", output["reason"])
-                self.assertIn(path.split("/")[0] if "/" in path else path, output["reason"])
 
-    def test_gemini_mcp_resource_uris_are_checked_by_path(self):
-        for uri in (
-            "file:///r/.env",
-            "file:///r/%2Eenv",
-            "file:///r/.env?raw=1",
-            "config://.env",
-            "repo://x/secrets/a.json",
-        ):
-            with self.subTest(uri=uri):
-                output = json.loads(self._run_gemini(uri, "uri", "read_mcp_resource"))
-                self.assertEqual(output["decision"], "deny")
-                self.assertIn(uri, output["reason"])
-        for tool_input in ({"uri": "postgres://db/schema"}, {}, {"uri": ""}, {"uri": 5}):
-            with self.subTest(tool_input=tool_input):
-                self.assertEqual(self._run_gemini_input(tool_input, "read_mcp_resource"), "")
-
-    def test_gemini_mcp_prefixed_read_file_is_denied(self):
-        output = json.loads(self._run_gemini("secrets/x", "path", "mcp_fs_read_file"))
-        self.assertEqual(output["decision"], "deny")
-
-    def test_gemini_ordinary_read_is_silent(self):
-        self.assertEqual(self._run_gemini("src/app.py"), "")
+    def test_agy_ordinary_read_is_silent(self):
+        self.assertEqual(self._run_agy("src/app.py"), {})
 
     def test_deny_reasons_do_not_teach_a_bypass(self):
         claude = json.loads(self._run(".env"))["hookSpecificOutput"]["permissionDecisionReason"]
-        gemini = json.loads(self._run_gemini(".env"))["reason"]
-        for reason in (claude, gemini):
+        agy = self._run_agy(".env")["reason"]
+        for reason in (claude, agy):
             self.assertNotIn("does not tool-Read", reason)
             self.assertIn("tell the user", reason)
             self.assertIn("do not read it through another tool or command", reason)
@@ -242,16 +201,10 @@ class SettingsParityTests(RavenTestCase):
             commands,
         )
 
-    def test_the_hook_is_wired_on_gemini_read_tools(self):
-        settings = json.loads(
-            (REPO_ROOT / "common" / ".gemini" / "settings.json").read_text(encoding="utf-8")
+    def test_the_hook_is_wired_on_agy_read_file(self):
+        wiring = json.loads(
+            (REPO_ROOT / "common" / ".agents" / "hooks.json").read_text(encoding="utf-8")
         )
-        matchers = [
-            group["matcher"]
-            for group in settings["hooks"]["BeforeTool"]
-            if any("raven-pre-read-secret-guard.py" in h["command"] for h in group["hooks"])
-        ]
-        self.assertEqual(len(matchers), 1)
-        for name in ("read_file", "read_mcp_resource", "mcp_fs_read_file"):
-            self.assertTrue(re.search(matchers[0], name), name)
-        self.assertFalse(re.search(matchers[0], "run_shell_command"))
+        groups = wiring["raven-pre-read-secret-guard"]["PreToolUse"]
+        self.assertEqual([g["matcher"] for g in groups], ["read_file"])
+        self.assertIn("raven-pre-read-secret-guard.py", groups[0]["hooks"][0]["command"])

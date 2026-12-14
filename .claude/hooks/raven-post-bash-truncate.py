@@ -9,17 +9,14 @@ output to a file, and names that file in the replacement so nothing is lost:
 the agent can search it with ``rg`` or read a range with ``sed -n`` instead
 of carrying all of it in context.
 
-Claude Code and Gemini CLI. Claude's PostToolUse hook can replace a result
+Claude Code only. Claude's PostToolUse hook can replace a result
 through ``hookSpecificOutput.updatedToolOutput``; the Bash ``tool_response`` is
 ``{stdout, stderr, ...}`` and each stream gets its own ``max_lines`` budget and
 its own spill file (``-stderr.log`` suffix for stderr), so a failing build with
 empty stdout and a huge stderr is still cut. The replacement keeps the
 original dict shape, because Claude ignores a value that does not match the
-tool's output shape. Gemini's AfterTool ``tool_response`` is
-``{llmContent, returnDisplay, error}`` with the streams merged into one
-string; the hook replaces it with ``decision: "deny"`` plus the shrunk text
-as ``reason`` (https://github.com/google-gemini/gemini-cli/blob/main/docs/hooks/reference.md).
-Codex documents a replacement through ``{"continue": false, "reason": ...}``
+tool's output shape. Antigravity's PostToolUse input carries no tool result
+to shrink, so it is not wired there. Codex documents a replacement through ``{"continue": false, "reason": ...}``
 (https://developers.openai.com/codex/hooks), but under its default Code Mode the
 model's shell call is nested in a script that receives the original output, so
 this file has no ``.codex/hooks/`` counterpart (recorded in
@@ -36,7 +33,6 @@ from __future__ import annotations
 import hashlib
 import importlib.util
 import json
-import os
 import sys
 import tempfile
 from importlib.machinery import SourceFileLoader
@@ -53,16 +49,6 @@ def _load_payload() -> dict | None:
     except (ValueError, OSError):
         return None
     return payload if isinstance(payload, dict) else None
-
-
-def _is_gemini_hook(payload: dict) -> bool:
-    if "GEMINI_PROJECT_DIR" in os.environ:
-        return True
-    event = payload.get("hook_event_name")
-    if event in ("BeforeTool", "AfterTool"):
-        return True
-    tool = payload.get("tool_name")
-    return tool in ("run_shell_command", "read_file", "write_file", "replace")
 
 
 def _raven_config_module():
@@ -187,15 +173,6 @@ def main() -> int:
         return 0
     raw_session = payload.get("session_id")
     session_id = raw_session if isinstance(raw_session, str) else ""
-
-    if _is_gemini_hook(payload):
-        content = response.get("llmContent")
-        if not isinstance(content, str):
-            return 0
-        replacement = _shrink(content, max_lines, session_id, "")
-        if replacement is not None:
-            print(json.dumps({"decision": "deny", "reason": replacement}))
-        return 0
 
     updated = dict(response)
     changed = False

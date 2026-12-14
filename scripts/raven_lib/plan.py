@@ -178,7 +178,7 @@ def render_apply_summary(
             render_section(
                 f"Removed {len(removed_deactivated)} file(s) deactivated by config "
                 "(still shipped by the template, but not selected by the current "
-                "platform, template or Gemini components):",
+                "platform, template or Antigravity components):",
                 removed_deactivated,
             )
         )
@@ -464,7 +464,7 @@ def render_dry_run_plan(
             render_section(
                 "Would remove file(s) deactivated by config (still shipped by the "
                 "template, but not selected by the current platform, template or "
-                "Gemini components):",
+                "Antigravity components):",
                 deactivated.removable,
             )
         )
@@ -672,7 +672,7 @@ def apply_plan(
     failed_deactivated: list[str] = []
     removed_deactivated = remove_orphans(destination, deactivated.removable, failed_deactivated)
     # `.ignore` merges on every apply like `.gitattributes`, but ungated (#238):
-    # its negations cover `.agents/`, `.claude/`, `.codex/`, `.gemini/` and
+    # its negations cover `.agents/`, `.claude/`, `.codex/` and
     # `.raven/`, which span every component rather than belonging to one, and
     # `.raven/` exists in any installation regardless of what a config turns
     # off. A repo that declined a component keeps a negation for a directory

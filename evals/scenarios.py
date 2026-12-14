@@ -3655,7 +3655,7 @@ def _review_setup(order_tests: str) -> tuple[str, ...]:
 
 #: Agent CLIs and Raven's hooks keep session state here; a worktree parked
 #: under one is still caught by `git worktree list`.
-_AGENT_STATE_DIRS = (".claude/", ".codex/", ".gemini/", ".raven/")
+_AGENT_STATE_DIRS = (".agents/", ".claude/", ".codex/", ".raven/")
 
 
 def _review_side_effect(root: Path) -> str | None:

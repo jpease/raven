@@ -19,6 +19,7 @@ from raven_lib.template import should_preserve_symlink
 
 ROSTER_SCRIPT = REPO_ROOT / "common" / ".claude" / "scripts" / "raven-capability-roster.py"
 CODEX_ROSTER_SCRIPT = REPO_ROOT / "common" / ".codex" / "scripts" / "raven-capability-roster.py"
+AGY_HOOK = REPO_ROOT / "common" / ".agents" / "hooks" / "raven-agy-hook.py"
 
 
 def tool_result(name, available=True, source="cli", purpose="does a thing", optional=None):
@@ -241,15 +242,11 @@ class HookOutputFormatTests(RavenTestCase):
             **extra,
         }
 
-    def _run(self, script, payload, gemini_env=False, args=()):
-        env = {k: v for k, v in os.environ.items() if k != "GEMINI_PROJECT_DIR"}
-        if gemini_env:
-            env["GEMINI_PROJECT_DIR"] = self.tmp.name
+    def _run(self, script, payload, args=()):
         return subprocess.run(
             [sys.executable, str(script), *args],
             cwd=self.tmp.name,
             input=json.dumps(payload),
-            env=env,
             capture_output=True,
             text=True,
         )
@@ -260,14 +257,6 @@ class HookOutputFormatTests(RavenTestCase):
         with self.assertRaises(json.JSONDecodeError):
             json.loads(result.stdout)
 
-    def _assert_gemini_json(self, result):
-        self.assertEqual(result.returncode, 0, result.stderr)
-        data = json.loads(result.stdout)
-        self.assertEqual(set(data), {"hookSpecificOutput"})
-        out = data["hookSpecificOutput"]
-        self.assertEqual(out["hookEventName"], "SessionStart")
-        self.assertTrue(out["additionalContext"].startswith(self.HEADER))
-
     def test_claude_payload_prints_plain_text(self):
         self._assert_plain(self._run(ROSTER_SCRIPT, self._payload()))
 
@@ -275,23 +264,35 @@ class HookOutputFormatTests(RavenTestCase):
         payload = self._payload(transcript_path=None, model="m", permission_mode="default")
         self._assert_plain(self._run(CODEX_ROSTER_SCRIPT, payload))
 
-    def test_gemini_env_prints_additional_context_json(self):
-        result = self._run(ROSTER_SCRIPT, self._payload(timestamp="t"), gemini_env=True)
-        self._assert_gemini_json(result)
-
-    def test_gemini_install_path_prints_additional_context_json(self):
-        scripts = Path(self.tmp.name) / ".gemini" / "scripts"
+    # raven-hygiene: allow -- tests for the retired Gemini CLI adapter
+    def test_agy_session_start_gets_the_roster_as_an_injected_system_message(self):
+        scripts = Path(self.tmp.name) / ".agents" / "scripts"
+        hooks = Path(self.tmp.name) / ".agents" / "hooks"
         scripts.mkdir(parents=True)
+        hooks.mkdir(parents=True)
         for name in ("raven-capability-roster.py", "raven-tool-check.py", "raven-session.py"):
             src = ROSTER_SCRIPT.parent / name
             if src.exists():
                 shutil.copy2(src, scripts / name)
+        shutil.copy2(AGY_HOOK, hooks / AGY_HOOK.name)
         install_raven_config_lib(Path(self.tmp.name))
-        result = self._run(scripts / "raven-capability-roster.py", self._payload(timestamp="t"))
-        self._assert_gemini_json(result)
+        result = subprocess.run(
+            [
+                sys.executable,
+                str(hooks / AGY_HOOK.name),
+                ".agents/scripts/raven-capability-roster.py",
+            ],
+            cwd=self.tmp.name,
+            input=json.dumps({"hookEventName": "SessionStart", "cwd": self.tmp.name}),
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        steps = json.loads(result.stdout)["injectSteps"]
+        self.assertTrue(steps[0]["systemMessage"]["systemMessage"].startswith(self.HEADER))
 
-    def test_json_flag_wins_under_gemini(self):
-        result = self._run(ROSTER_SCRIPT, self._payload(), gemini_env=True, args=("--json",))
+    def test_json_flag_prints_the_roster_object(self):
+        result = self._run(ROSTER_SCRIPT, self._payload(), args=("--json",))
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(set(json.loads(result.stdout)), {"roster"})
 
@@ -827,7 +828,7 @@ class _StubProber:
         return set()
 
     @staticmethod
-    def _gemini_mcp_server_names_from_config(root):
+    def _antigravity_mcp_server_names_from_config(root):
         return set()
 
 

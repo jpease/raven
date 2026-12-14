@@ -1,5 +1,4 @@
 import json
-import os
 import shutil
 import subprocess
 import sys
@@ -8,6 +7,7 @@ from pathlib import Path
 
 from helpers import REPO_ROOT, RavenTestCase, load_script_module
 
+AGY_HOOK = REPO_ROOT / "common" / ".agents" / "hooks" / "raven-agy-hook.py"
 GUARD_SCRIPT = REPO_ROOT / "common" / ".claude" / "hooks" / "raven-skeleton-read-guard.py"
 
 
@@ -163,12 +163,14 @@ class ParseGateConfigTests(RavenTestCase):
 
 
 class _InstalledHookTestCase(RavenTestCase):
-    def _install(self, *, gemini: bool = False) -> Path:
+    def _install(self, *, agy: bool = False) -> Path:
         """Copy the hook into an install layout under ``self.destination``."""
-        for adapter in (".claude", ".gemini") if gemini else (".claude",):
+        for adapter in (".claude", ".agents") if agy else (".claude",):
             hooks = self.destination / adapter / "hooks"
             hooks.mkdir(parents=True, exist_ok=True)
             shutil.copy(GUARD_SCRIPT, hooks / GUARD_SCRIPT.name)
+        if agy:
+            shutil.copy(AGY_HOOK, self.destination / ".agents" / "hooks" / AGY_HOOK.name)
         lib = self.destination / ".raven" / "git-hooks" / "lib"
         lib.mkdir(parents=True, exist_ok=True)
         shutil.copy(RAVEN_CONFIG, lib / RAVEN_CONFIG.name)
@@ -242,18 +244,18 @@ class GuardHookEndToEndTests(_InstalledHookTestCase):
     install root, independent of the process cwd.
     """
 
-    def _run_hook(self, payload, *, cwd=None, gemini=False) -> subprocess.CompletedProcess:
-        hook = self._install(gemini=gemini)
-        if gemini:
-            hook = self.destination / ".gemini" / "hooks" / GUARD_SCRIPT.name
-        env = {k: v for k, v in os.environ.items() if k != "GEMINI_PROJECT_DIR"}
+    def _run_hook(self, payload, *, cwd=None, agy=False) -> subprocess.CompletedProcess:
+        hook = self._install(agy=agy)
+        command = [sys.executable, str(hook)]
+        if agy:
+            translator = self.destination / ".agents" / "hooks" / AGY_HOOK.name
+            command = [sys.executable, str(translator), f".agents/hooks/{GUARD_SCRIPT.name}"]
         return subprocess.run(
-            [sys.executable, str(hook)],
+            command,
             input=payload if isinstance(payload, str) else json.dumps(payload),
             capture_output=True,
             text=True,
             cwd=cwd or self.destination,
-            env=env,
             check=False,
         )
 
@@ -282,16 +284,9 @@ class GuardHookEndToEndTests(_InstalledHookTestCase):
         self.assertIn("offset/limit", reason)
 
     @unittest.skipUnless(HAVE_SKELETON_BACKEND, "no skeleton backend (ast-grep/rg) on PATH")
-    def test_denies_large_unbounded_read_for_gemini_payload(self):
+    def test_denies_large_unbounded_read_for_agy_payload(self):
         path = self._setup_project(gate_enabled=True, lines=2000)
-        payload = json.dumps(
-            {
-                "hook_event_name": "BeforeTool",
-                "tool_name": "read_file",
-                "tool_input": {"file_path": str(path)},
-            }
-        )
-        result = self._run_hook(payload)
+        result = self._run_hook(self._agy_payload(str(path)), agy=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         data = json.loads(result.stdout)
         self.assertEqual(data["decision"], "deny")
@@ -310,16 +305,16 @@ class GuardHookEndToEndTests(_InstalledHookTestCase):
         self.assertEqual(decision["permissionDecision"], "deny")
 
     @unittest.skipUnless(HAVE_SKELETON_BACKEND, "no skeleton backend (ast-grep/rg) on PATH")
-    def test_resolves_relative_gemini_path_against_payload_cwd(self):
+    def test_resolves_relative_agy_path_against_payload_cwd(self):
         self._setup_project(gate_enabled=True, lines=600)
         sub = self.destination / "sub"
         sub.mkdir()
-        result = self._run_hook(self._gemini_payload("big.py"), cwd=sub, gemini=True)
+        result = self._run_hook(self._agy_payload("big.py"), cwd=sub, agy=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(json.loads(result.stdout)["decision"], "deny")
 
     @unittest.skipUnless(HAVE_SKELETON_BACKEND, "no skeleton backend (ast-grep/rg) on PATH")
-    def test_relative_gemini_path_prefers_payload_cwd_over_install_root(self):
+    def test_relative_agy_path_prefers_payload_cwd_over_install_root(self):
         # Root holds a small big.py; only the payload cwd's copy is large, so
         # resolving against the install root would fail open.
         self._setup_project(gate_enabled=True, lines=10)
@@ -328,57 +323,49 @@ class GuardHookEndToEndTests(_InstalledHookTestCase):
         (workspace / "big.py").write_text(
             "".join(f"x{i} = {i}\n" for i in range(600)), encoding="utf-8"
         )
-        payload = self._gemini_payload("big.py")
+        payload = self._agy_payload("big.py")
         payload["cwd"] = str(workspace)
-        result = self._run_hook(payload, gemini=True)
+        result = self._run_hook(payload, agy=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(json.loads(result.stdout)["decision"], "deny")
 
     @unittest.skipUnless(HAVE_SKELETON_BACKEND, "no skeleton backend (ast-grep/rg) on PATH")
-    def test_relative_gemini_path_without_payload_cwd_resolves_against_install_root(self):
+    def test_relative_agy_path_without_payload_cwd_resolves_against_install_root(self):
         # The process cwd holds a small big.py; only the install root's copy is
         # large, so resolving against the process cwd would fail open.
         self._setup_project(gate_enabled=True, lines=600)
         sub = self.destination / "sub"
         sub.mkdir()
         (sub / "big.py").write_text("x = 1\n", encoding="utf-8")
-        payload = self._gemini_payload("big.py")
+        payload = self._agy_payload("big.py")
         del payload["cwd"]
-        result = self._run_hook(payload, cwd=sub, gemini=True)
+        result = self._run_hook(payload, cwd=sub, agy=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(json.loads(result.stdout)["decision"], "deny")
 
     @unittest.skipUnless(HAVE_SKELETON_BACKEND, "no skeleton backend (ast-grep/rg) on PATH")
-    def test_gemini_deny_names_gemini_helper_and_line_params(self):
+    def test_agy_deny_names_agy_helper_and_line_params(self):
         path = self._setup_project(gate_enabled=True, lines=600)
-        result = self._run_hook(self._gemini_payload(str(path)), gemini=True)
+        result = self._run_hook(self._agy_payload(str(path)), agy=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         reason = json.loads(result.stdout)["reason"]
-        for expected in (".gemini/scripts/raven-skeleton.py", "start_line", "end_line"):
+        for expected in (".agents/scripts/raven-skeleton.py", "StartLine", "EndLine"):
             self.assertIn(expected, reason)
         for unexpected in (".claude/", "offset"):
             self.assertNotIn(unexpected, reason)
 
-    def _gemini_payload(self, file_path: str) -> dict:
+    def _agy_payload(self, file_path: str, **args) -> dict:
         return {
-            "hook_event_name": "BeforeTool",
-            "tool_name": "read_file",
+            "hookEventName": "PreToolUse",
             "cwd": str(self.destination),
-            "tool_input": {"file_path": file_path},
+            "toolCall": {"name": "read_file", "args": {"Path": file_path, **args}},
         }
 
-    def test_allows_bounded_read_for_gemini_payload(self):
+    def test_allows_bounded_read_for_agy_payload(self):
         path = self._setup_project(gate_enabled=True, lines=2000)
-        payload = json.dumps(
-            {
-                "hook_event_name": "BeforeTool",
-                "tool_name": "read_file",
-                "tool_input": {"file_path": str(path), "start_line": 1, "end_line": 50},
-            }
-        )
-        result = self._run_hook(payload)
+        result = self._run_hook(self._agy_payload(str(path), StartLine=1, EndLine=50), agy=True)
         self.assertEqual(result.returncode, 0)
-        self.assertEqual(result.stdout.strip(), "")
+        self.assertEqual(json.loads(result.stdout), {})
 
     def test_allows_when_gate_disabled(self):
         path = self._setup_project(gate_enabled=False, lines=2000)

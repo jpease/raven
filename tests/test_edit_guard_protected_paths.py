@@ -166,15 +166,12 @@ class EndToEndTests(RavenTestCase):
         output = json.loads(result.stdout)["hookSpecificOutput"]
         self.assertIn("migrations/0001.py", output["additionalContext"])
 
-    def test_gemini_gets_context_and_system_message_because_it_has_no_ask(self):
-        hook = self._install(".gemini", self.PROTECTED)
-        payload = {
-            "hook_event_name": "BeforeTool",
-            "tool_name": "write_file",
-            "tool_input": {"file_path": "migrations/0001.py"},
-        }
+    def _run_agy(self, hook: Path, tool: str, args: dict) -> dict:
+        translator = REPO_ROOT / "common" / ".agents" / "hooks" / "raven-agy-hook.py"
+        shutil.copy(translator, hook.parent / translator.name)
+        payload = {"hookEventName": "PreToolUse", "toolCall": {"name": tool, "args": args}}
         result = subprocess.run(
-            [sys.executable, str(hook)],
+            [sys.executable, str(hook.parent / translator.name), f".agents/hooks/{hook.name}"],
             input=json.dumps(payload),
             capture_output=True,
             text=True,
@@ -182,29 +179,17 @@ class EndToEndTests(RavenTestCase):
             check=False,
         )
         self.assertEqual(result.returncode, 0, result.stderr)
-        data = json.loads(result.stdout)
-        self.assertIn("systemMessage", data)
-        self.assertIn("migrations/*", data["systemMessage"])
-        self.assertEqual(data["hookSpecificOutput"]["hookEventName"], "BeforeTool")
-        self.assertIn("migrations/*", data["hookSpecificOutput"]["additionalContext"])
+        return json.loads(result.stdout)
 
-    def test_gemini_denies_secret_paths(self):
-        hook = self._install(".gemini", '[edit_guard]\nprotected_paths = ["*"]\n')
-        payload = {
-            "hook_event_name": "BeforeTool",
-            "tool_name": "write_file",
-            "tool_input": {"file_path": ".env"},
-        }
-        result = subprocess.run(
-            [sys.executable, str(hook)],
-            input=json.dumps(payload),
-            capture_output=True,
-            text=True,
-            cwd=self.destination,
-            check=False,
-        )
-        self.assertEqual(result.returncode, 0, result.stderr)
-        data = json.loads(result.stdout)
+    def test_antigravity_escalates_a_protected_edit_to_a_prompt(self):
+        hook = self._install(".agents", self.PROTECTED)
+        data = self._run_agy(hook, "write_file", {"Path": "migrations/0001.py", "Content": "x"})
+        self.assertEqual(data["decision"], "ask")
+        self.assertIn("migrations/*", data["reason"])
+
+    def test_antigravity_denies_secret_paths(self):
+        hook = self._install(".agents", '[edit_guard]\nprotected_paths = ["*"]\n')
+        data = self._run_agy(hook, "edit_file", {"Path": ".env", "Target": "a", "Replacement": "b"})
         self.assertEqual(data["decision"], "deny")
         self.assertIn("Protected file path", data["reason"])
 

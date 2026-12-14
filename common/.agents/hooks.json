@@ -1,0 +1,88 @@
+{
+  "raven-capability-roster": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "sh hooks/raven-run-hook.sh .agents/hooks/raven-agy-hook.py .agents/scripts/raven-capability-roster.py"
+      }
+    ]
+  },
+  "raven-pre-bash-guard": {
+    "PreToolUse": [
+      {
+        "matcher": "run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh hooks/raven-run-hook.sh .agents/hooks/raven-agy-hook.py .agents/hooks/raven-pre-bash-guard.py"
+          }
+        ]
+      }
+    ]
+  },
+  "raven-session-checkpoint": {
+    "PreToolUse": [
+      {
+        "matcher": "run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh hooks/raven-run-hook.sh .agents/hooks/raven-agy-hook.py .agents/hooks/raven-session-checkpoint.py"
+          }
+        ]
+      }
+    ]
+  },
+  "raven-pre-edit-guard": {
+    "PreToolUse": [
+      {
+        "matcher": "edit_file|write_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh hooks/raven-run-hook.sh .agents/hooks/raven-agy-hook.py .agents/hooks/raven-pre-edit-guard.py"
+          }
+        ]
+      }
+    ]
+  },
+  "raven-pre-read-secret-guard": {
+    "PreToolUse": [
+      {
+        "matcher": "read_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh hooks/raven-run-hook.sh .agents/hooks/raven-agy-hook.py .agents/hooks/raven-pre-read-secret-guard.py"
+          }
+        ]
+      }
+    ]
+  },
+  "raven-skeleton-read-guard": {
+    "PreToolUse": [
+      {
+        "matcher": "read_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh hooks/raven-run-hook.sh .agents/hooks/raven-agy-hook.py .agents/hooks/raven-skeleton-read-guard.py"
+          }
+        ]
+      }
+    ]
+  },
+  "raven-post-edit-format": {
+    "PostToolUse": [
+      {
+        "matcher": "edit_file|write_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh hooks/raven-run-hook.sh .agents/hooks/raven-agy-hook.py .agents/hooks/raven-post-edit-format.py"
+          }
+        ]
+      }
+    ]
+  }
+}

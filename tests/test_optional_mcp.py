@@ -29,8 +29,8 @@ from raven_lib.optional_mcp import decide_optional_mcp, servers_configured_in
 from raven_lib.render import (
     load_mcp_servers,
     optional_mcp_catalog,
+    render_antigravity_mcp_config,
     render_codex_config_toml,
-    render_gemini_settings,
     render_mcp_json,
 )
 
@@ -75,7 +75,7 @@ class OptionalMcpRenderTests(RavenTestCase):
     def test_default_render_ships_no_gitnexus_in_any_renderer(self):
         self.assertNotIn("gitnexus", json.loads(render_mcp_json(self.template))["mcpServers"])
         self.assertNotIn("gitnexus", render_codex_config_toml(self.template))
-        self.assertNotIn("gitnexus", render_gemini_settings(self.template))
+        self.assertNotIn("gitnexus", render_antigravity_mcp_config(self.template))
 
     def test_opting_in_adds_the_server_after_semgrep_in_every_renderer(self):
         servers = json.loads(render_mcp_json(self.template, optional=["gitnexus"]))["mcpServers"]
@@ -87,7 +87,9 @@ class OptionalMcpRenderTests(RavenTestCase):
         )
         self.assertIn(
             "gitnexus",
-            json.loads(render_gemini_settings(self.template, optional=["gitnexus"]))["mcpServers"],
+            json.loads(render_antigravity_mcp_config(self.template, optional=["gitnexus"]))[
+                "mcpServers"
+            ],
         )
 
     def test_empty_optional_equals_the_default_render(self):
@@ -127,8 +129,9 @@ class DecideOptionalMcpTests(RavenTestCase):
         (self.destination / ".codex" / "config.toml").write_text(
             '[agents]\nx = 1\n\n[mcp_servers.gitnexus]\ncommand = "gitnexus"\n', encoding="utf-8"
         )
-        (self.destination / ".gemini").mkdir()
-        (self.destination / ".gemini" / "settings.json").write_text(
+        plugin = self.destination / ".agents" / "plugins" / "raven"
+        plugin.mkdir(parents=True)
+        (plugin / "mcp_config.json").write_text(
             json.dumps({"mcpServers": {"other": {}}}), encoding="utf-8"
         )
         self.assertEqual(servers_configured_in(self.destination), {"gitnexus", "other"})

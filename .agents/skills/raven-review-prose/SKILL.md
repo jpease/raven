@@ -7,7 +7,7 @@ description: Use when reviewing prose for inflated wording and leftover scaffold
 
 Three passes, cheapest first. Stop at any pass that resolves the piece.
 
-The mechanical steps run through one helper that ships per adapter: `.claude/scripts/raven-review-prose.py` (Claude Code), `.codex/scripts/raven-review-prose.py` (Codex), or `.gemini/scripts/raven-review-prose.py` (Gemini CLI). Commands below write it as `raven-review-prose.py`; run it with `python3 <that path>`. It exits 0 clean, 1 with findings, 2 when it could not run.
+The mechanical steps run through one helper that ships per adapter: `.claude/scripts/raven-review-prose.py` (Claude Code), `.codex/scripts/raven-review-prose.py` (Codex), or `.agents/scripts/raven-review-prose.py` (Antigravity CLI). Commands below write it as `raven-review-prose.py`; run it with `python3 <that path>`. It exits 0 clean, 1 with findings, 2 when it could not run.
 
 ## Pass 0: what is under review
 

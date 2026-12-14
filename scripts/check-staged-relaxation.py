@@ -25,6 +25,10 @@ chose. Five detectors run over the staged index:
    A data row under `tests/data/grader_cases/` (a line opening `{"name":`)
    counts as a test of `tests/test_eval_harness.py`, the file that runs
    them, so moving cases into data neither hides a removal nor reports one.
+   A test file deleted outright stays silent when at least one `scripts/`
+   module it imported, or named in a `scripts/...py` literal, at HEAD is
+   deleted outright (not renamed) in the same change, even if its other
+   imports stay.
 4. **A gate limit moved the loose way.** `LIMIT_CONSTANTS` names Raven's own
    budgets and which direction loosens each. A removed entry counts as
    loosened, except a `self-check.py` `THRESHOLDS` budget whose file the same
@@ -380,6 +384,57 @@ def _without_marked_lines(text: str) -> str:
     return "\n".join(line for line in text.splitlines() if not has_marker(line))
 
 
+_FROM_IMPORT_RE = re.compile(r"^\s*from\s+([\w.]+)\s+import\s+(\([^)]*\)|[^\n#]*)", re.MULTILINE)
+_IMPORT_RE = re.compile(r"^\s*import\s+([\w.]+)", re.MULTILINE)
+_PY_LITERAL_RE = re.compile(r"""["'](scripts/[\w./-]+\.py)["']""")
+
+
+def _script_subjects(text: str) -> set[str]:
+    """The `scripts/` files a test file imports or names by a `scripts/...py` literal."""
+    names = {m.group(1) for m in _IMPORT_RE.finditer(text)}
+    for m in _FROM_IMPORT_RE.finditer(text):
+        names.add(m.group(1))
+        imported = m.group(2).strip("() \n").split(",")
+        names.update(f"{m.group(1)}.{n.split()[0]}" for n in imported if n.strip())
+    candidates = set()
+    for name in names:
+        base = "scripts/" + name.replace(".", "/")
+        candidates.update((f"{base}.py", f"{base}/__init__.py"))
+    candidates.update(_PY_LITERAL_RE.findall(text))
+    return {path for path in candidates if head_blob(path) is not None}
+
+
+def _plain_deletions() -> frozenset[str]:
+    """Paths the staged change deletes outright; a rename (`R`) is not a deletion.
+
+    Empty when git cannot answer, which leaves every test-count finding standing.
+    """
+    result = subprocess.run(
+        ["git", "diff", "--cached", "-M", "--no-color", "--name-status", "-z"],
+        capture_output=True,
+        check=False,
+    )
+    if result.returncode != 0:
+        return frozenset()
+    fields = result.stdout.decode("utf-8", errors="replace").split("\0")
+    deleted: set[str] = set()
+    i = 0
+    while i + 1 < len(fields) and fields[i]:
+        if fields[i] == "D":
+            deleted.add(fields[i + 1])
+        # A rename or copy record carries two paths; every other status one.
+        i += 3 if fields[i][0] in "RC" else 2
+    return frozenset(deleted)
+
+
+def _retired_with_its_subject(path: str, deleted: frozenset[str]) -> bool:
+    """A test file the change deletes, along with a `scripts/` module it exercised."""
+    if path not in deleted:
+        return False
+    text = head_blob(path)
+    return text is not None and any(subject in deleted for subject in _script_subjects(text))
+
+
 def _test_findings(diff_text: str) -> list[Finding]:
     """Report an added unconditional skip, and a file that net-loses test functions.
 
@@ -430,8 +485,9 @@ def _test_findings(diff_text: str) -> list[Finding]:
         if definition:
             removed_tests.setdefault(path, []).append(definition.group(1))
 
+    deleted = _plain_deletions() if removed_tests else frozenset()
     for path in sorted(removed_tests):
-        if path in marked_files:
+        if path in marked_files or _retired_with_its_subject(path, deleted):
             continue
         lost = len(removed_tests[path]) - added_tests.get(path, 0)
         if lost <= 0:

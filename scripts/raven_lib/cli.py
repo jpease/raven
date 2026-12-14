@@ -31,7 +31,9 @@ from .config import (
     ConfigError,
     _update_config_platform,
     default_config_text,
+    has_gemini_section,
     load_config,
+    migrate_gemini_config,
     platform_excluded,
     sync_config_sections,
     template_excluded,
@@ -294,9 +296,9 @@ def _resolve_adoptions(
     """Which adoptable files this run takes over, by flag or by interactive consent.
 
     A file is only ever a candidate when it is unresolved *and* in this
-    template: ``--adopt all`` in a repo whose config turns the Gemini
-    components off adopts nothing there, because GEMINI.md and
-    `.gemini/settings.json` are not entries at all.
+    template: ``--adopt all`` in a repo whose config turns the Claude
+    settings off adopts nothing there, because `.claude/settings.json` is
+    not an entry at all.
 
     Whether "unresolved" is answered by the classification bucket or by a
     filesystem probe depends on the adoptable's kind -- see `AdoptableFile`.
@@ -872,6 +874,9 @@ def cmd_upgrade(args: argparse.Namespace) -> int:
     include_readme = args.include_readme or config.include_readme
     platform = getattr(args, "platform", None)
     sync_config = getattr(args, "sync_config", False)
+    # The retired Gemini CLI section is rewritten on every upgrade, not only
+    # under --sync-config: `config` already reads it as the Antigravity one.
+    migrate_gemini = has_gemini_section(destination)
 
     keep_mcp = list(getattr(args, "keep_mcp", None) or [])
     drop_mcp = list(getattr(args, "drop_mcp", None) or [])
@@ -893,6 +898,11 @@ def cmd_upgrade(args: argparse.Namespace) -> int:
     if mcp.names != (config.optional_mcp or []):
         config = replace(config, optional_mcp=mcp.names)
     _report_optional_mcp(mcp, dry_run=args.dry_run)
+    if migrate_gemini and args.dry_run:
+        print(
+            "Would replace [components.gemini] with [components.antigravity] in "
+            f"{CONFIG_PATH}; Gemini CLI is no longer a Raven adapter."
+        )
 
     def write_config() -> int:
         # Staged as a callback for the same reason `cmd_install` stages its
@@ -901,6 +911,22 @@ def cmd_upgrade(args: argparse.Namespace) -> int:
         # sync sees (and therefore keeps) the value this run just set.
         if platform is not None:
             _update_config_platform(destination / CONFIG_PATH, platform)
+        if migrate_gemini:
+            result = migrate_gemini_config(destination, template_name)
+            if result is not None:
+                (migrated,) = result
+                print()
+                if migrated is None:
+                    print(
+                        "Removed [components.gemini]; the existing [components.antigravity] "
+                        "section was kept as written."
+                    )
+                else:
+                    print_section(
+                        "Replaced [components.gemini] with [components.antigravity]:",
+                        [f"{k} = {str(v).lower()}" for k, v in sorted(migrated.items())]
+                        or ["no Gemini setting has an Antigravity counterpart"],
+                    )
         if mcp.write:
             update_config_optional_mcp(destination / CONFIG_PATH, mcp.names)
         if sync_config:
@@ -923,7 +949,11 @@ def cmd_upgrade(args: argparse.Namespace) -> int:
         wire_hooks=getattr(args, "wire_hooks", False),
         confirm_template_switch_requested=getattr(args, "confirm_template_switch", False),
         platform_override=platform,
-        write_config=(write_config if (platform is not None or sync_config or mcp.write) else None),
+        write_config=(
+            write_config
+            if (platform is not None or sync_config or mcp.write or migrate_gemini)
+            else None
+        ),
     )
     _register_for_fleet(destination, rc, args.dry_run)
     return rc
@@ -1402,7 +1432,7 @@ Examples:
   raven upgrade --dry-run
   raven upgrade
   raven upgrade --adopt CLAUDE.md
-  raven upgrade --adopt .gemini/settings.json --adopt .codex/config.toml
+  raven upgrade --adopt .claude/settings.json --adopt .codex/config.toml
   raven upgrade .claude/scripts/raven-tool-check.py
 
 Override paths force-copy specific template-relative files. Use them only for

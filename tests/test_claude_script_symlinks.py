@@ -112,7 +112,7 @@ class CodexScriptUnificationTests(RavenTestCase):
         # copies (or, for `raven-session-checkpoint.py`, became byte-identical
         # once it learned to compute its own adapter directory at runtime
         # instead of hardcoding one -- issue #195). `raven-skeleton-read-guard.py`
-        # is excluded because it is unified across Claude and Gemini but has no
+        # is excluded because it is unified across Claude and Antigravity but has no
         # Codex counterpart, recorded in the classification table in
         # `.claude/docs/raven-agent-compatibility.md`.
         for name in UNIFIED_ADAPTER_HOOKS:
@@ -129,13 +129,13 @@ class CodexScriptUnificationTests(RavenTestCase):
         # The classification is only useful if it is enforced in both
         # directions: unifying this would be a behavior change, not a cleanup --
         # the read guard has no Codex counterpart at all (it is shared by
-        # Claude and Gemini only, per `.claude/docs/raven-agent-compatibility.md`'s
+        # Claude and Antigravity only, per `.claude/docs/raven-agent-compatibility.md`'s
         # "Intentionally asymmetric" row -- Codex has no discrete, matchable
         # `Read` tool to gate).
         read_guard = REPO_ROOT / "common" / ".codex" / "hooks" / "raven-skeleton-read-guard.py"
         self.assertFalse(
             read_guard.exists() or read_guard.is_symlink(),
-            "the Claude/Gemini read guard must not gain a Codex counterpart",
+            "the Claude/Antigravity read guard must not gain a Codex counterpart",
         )
 
     def test_bash_truncator_has_no_codex_counterpart(self):
@@ -146,7 +146,7 @@ class CodexScriptUnificationTests(RavenTestCase):
         truncator = REPO_ROOT / "common" / ".codex" / "hooks" / "raven-post-bash-truncate.py"
         self.assertFalse(
             truncator.exists() or truncator.is_symlink(),
-            "the Claude/Gemini Bash truncator must not gain a Codex counterpart",
+            "the Claude-only Bash truncator must not gain a Codex counterpart",
         )
 
     def test_a_non_common_spelling_would_be_preserved(self):
@@ -159,40 +159,30 @@ class CodexScriptUnificationTests(RavenTestCase):
         self.assertTrue(should_preserve_symlink(link))
 
 
-class GeminiWholeDirSymlinkParityTests(RavenTestCase):
-    """Each language template links common Gemini directories as whole-directory symlinks."""
+class AntigravityWholeDirSymlinkParityTests(RavenTestCase):
+    """Each language template links common Antigravity entries as whole symlinks."""
 
-    def test_gemini_subdirs_are_whole_dir_symlinks_to_common(self):
+    def test_agents_entries_are_whole_symlinks_to_common(self):
         templates = list(_language_template_dirs())
         self.assertTrue(templates, "expected at least one language template")
-
-        gemini_subdirs = ("agents", "hooks", "policies", "scripts")
         for template in templates:
-            for subdir in gemini_subdirs:
-                link = template / ".gemini" / subdir
-                with self.subTest(template=template.name, subdir=subdir):
-                    self.assertTrue(
-                        link.is_symlink(),
-                        f"{link} should be a whole-directory symlink to "
-                        f"../../common/.gemini/{subdir}",
-                    )
+            for name in ("agents", "hooks", "hooks.json", "plugins", "scripts"):
+                link = template / ".agents" / name
+                with self.subTest(template=template.name, name=name):
+                    self.assertTrue(link.is_symlink(), f"{link} should link into common/")
                     target = os.readlink(link).replace("\\", "/")
-                    self.assertEqual(target, f"../../common/.gemini/{subdir}")
-
-            settings_link = template / ".gemini" / "settings.json"
-            with self.subTest(template=template.name, file="settings.json"):
-                self.assertTrue(settings_link.is_symlink())
-                target = os.readlink(settings_link).replace("\\", "/")
-                self.assertEqual(target, "../../common/.gemini/settings.json")
+                    self.assertEqual(target, f"../../common/.agents/{name}")
+            with self.subTest(template=template.name, retired=".gemini"):
+                self.assertFalse((template / ".gemini").exists())
 
 
-class GeminiScriptUnificationTests(RavenTestCase):
+class AntigravityScriptUnificationTests(RavenTestCase):
     """The byte-identical adapter scripts and hooks are stored once and linked."""
 
-    def test_gemini_scripts_link_to_the_claude_copies(self):
+    def test_agy_scripts_link_to_the_claude_copies(self):
         for name in UNIFIED_ADAPTER_SCRIPTS:
             with self.subTest(script=name):
-                link = REPO_ROOT / "common" / ".gemini" / "scripts" / name
+                link = REPO_ROOT / "common" / ".agents" / "scripts" / name
                 self.assertTrue(link.is_symlink(), f"{link} should be a symlink")
                 self.assertEqual(
                     os.readlink(link).replace("\\", "/"),
@@ -200,22 +190,19 @@ class GeminiScriptUnificationTests(RavenTestCase):
                 )
                 self.assertFalse(should_preserve_symlink(link))
 
-    def test_gemini_hooks_link_to_the_claude_copies(self):
-        gemini_hooks = [
+    def test_agy_hooks_link_to_the_claude_copies(self):
+        agy_hooks = [
             "raven-run-hook.sh",
             "raven-pre-bash-guard.py",
-            "raven-pre-bash-test-scope.py",
             "raven-pre-edit-guard.py",
             "raven-session-checkpoint.py",
-            "raven-post-bash-summarize.py",
-            "raven-post-bash-truncate.py",
             "raven-post-edit-format.py",
             "raven-pre-read-secret-guard.py",
             "raven-skeleton-read-guard.py",
         ]
-        for name in gemini_hooks:
+        for name in agy_hooks:
             with self.subTest(hook=name):
-                link = REPO_ROOT / "common" / ".gemini" / "hooks" / name
+                link = REPO_ROOT / "common" / ".agents" / "hooks" / name
                 self.assertTrue(link.is_symlink(), f"{link} should be a symlink")
                 self.assertEqual(
                     os.readlink(link).replace("\\", "/"),

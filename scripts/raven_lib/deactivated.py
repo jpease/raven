@@ -34,7 +34,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from .config import gemini_component_excluded, platform_excluded, template_excluded
+from .config import antigravity_component_excluded, platform_excluded, template_excluded
 from .hashing import destination_fingerprint, same_content
 from .manifest import parse_record
 from .models import DeactivatedClassification, RavenConfig
@@ -71,17 +71,17 @@ def _template_gated(relative: str, config: RavenConfig) -> bool:
     return template_excluded(relative, config)
 
 
-def _gemini_gated(relative: str, config: RavenConfig) -> bool:
-    """Whether ``relative`` is a Gemini adapter path currently disabled by config."""
-    return gemini_component_excluded(relative, config)
+def _antigravity_gated(relative: str, config: RavenConfig) -> bool:
+    """Whether ``relative`` is an Antigravity adapter path currently disabled by config."""
+    return antigravity_component_excluded(relative, config)
 
 
 def _config_gated(relative: str, config: RavenConfig) -> bool:
-    """Whether ``relative`` is currently excluded by the platform, template, or Gemini gate.
+    """Whether ``relative`` is currently excluded by the platform, template, or Antigravity gate.
 
     Deliberately narrower than ``config.config_excluded``: it covers only the
     two finite, hardcoded gated-skill dictionaries (``_platform_gated`` and
-    ``_template_gated``) plus opt-in Gemini components (``_gemini_gated``),
+    ``_template_gated``) plus opt-in Antigravity components (``_antigravity_gated``),
     never arbitrary component toggles or arbitrary ``exclude_paths`` globs.
     Those match much wider path sets, so folding them in here would let a
     much wider config change drive file removal -- an ``exclude_paths`` edit
@@ -91,7 +91,7 @@ def _config_gated(relative: str, config: RavenConfig) -> bool:
     return (
         _platform_gated(relative, config)
         or _template_gated(relative, config)
-        or _gemini_gated(relative, config)
+        or _antigravity_gated(relative, config)
     )
 
 

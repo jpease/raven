@@ -26,11 +26,16 @@ MANIFEST_PATH = Path(".raven") / "manifest.json"
 MERGE_DIR = Path(".raven") / "merge"
 ROOT_INSTRUCTION_FILES = {"AGENTS.md", "CLAUDE.md"}
 CLAUDE_PATH = "CLAUDE.md"
-GEMINI_PATH = "GEMINI.md"
 SETTINGS_JSON_PATH = ".claude/settings.json"
-GEMINI_SETTINGS_JSON_PATH = ".gemini/settings.json"
 MCP_JSON_PATH = ".mcp.json"
 CODEX_CONFIG_PATH = ".codex/config.toml"
+#: Antigravity CLI (`agy`) reads MCP servers only from its global config or
+#: from a plugin, so Raven's servers ship in a workspace plugin under
+#: `.agents/plugins/`. Its `plugin.json` is a static template file; the
+#: `mcp_config.json` beside it is rendered at install time.
+ANTIGRAVITY_PLUGIN_DIR = ".agents/plugins/raven"
+ANTIGRAVITY_PLUGIN_MANIFEST_PATH = f"{ANTIGRAVITY_PLUGIN_DIR}/plugin.json"
+ANTIGRAVITY_MCP_CONFIG_PATH = f"{ANTIGRAVITY_PLUGIN_DIR}/mcp_config.json"
 #: Where skills live, and the Claude Code compatibility copy of them. The
 #: template ships `.claude/skills` as a symlink to `.agents/skills`, but a
 #: destination never receives that link: `entries_for_destination` expands it
@@ -55,7 +60,7 @@ class AdoptableFile(NamedTuple):
     ``kind`` decides which classification state adoption resolves, and the two
     are deliberately not interchangeable:
 
-    * ``root_instructions`` (CLAUDE.md, GEMINI.md) are ordinary managed
+    * ``root_instructions`` (CLAUDE.md) are ordinary managed
       template files, so a pre-existing copy classifies as ``unknown_existing``
       and a diverged tracked one as ``needs_merge``. Adoption covers both --
       the tracked-but-diverged case is how a pre-#253 install's leftover
@@ -84,11 +89,6 @@ ADOPTABLE_FILES: tuple[AdoptableFile, ...] = (
         "Raven installs CLAUDE.md as a one-line file that imports AGENTS.md (`@AGENTS.md`).",
     ),
     AdoptableFile(
-        GEMINI_PATH,
-        "root_instructions",
-        "Raven installs GEMINI.md as a one-line file that imports AGENTS.md (`@AGENTS.md`).",
-    ),
-    AdoptableFile(
         SETTINGS_JSON_PATH,
         "config",
         "Raven owns .claude/settings.json outright; your own local overrides belong in "
@@ -98,11 +98,6 @@ ADOPTABLE_FILES: tuple[AdoptableFile, ...] = (
         CODEX_CONFIG_PATH,
         "config",
         "Raven renders .codex/config.toml from its MCP server definitions.",
-    ),
-    AdoptableFile(
-        GEMINI_SETTINGS_JSON_PATH,
-        "config",
-        "Raven renders .gemini/settings.json from its MCP server definitions and hook wiring.",
     ),
     AdoptableFile(
         MCP_JSON_PATH,
@@ -162,34 +157,32 @@ DEFAULT_CODEX_COMPONENTS = {
     "subagents": True,
     "rules": True,
 }
-DEFAULT_GEMINI_COMPONENTS = {
-    "settings": False,
+DEFAULT_ANTIGRAVITY_COMPONENTS = {
     "hooks": False,
     "scripts": False,
     "subagents": False,
-    "rules": False,
-    "root_instructions": False,
+    "mcp": False,
 }
 COMPONENT_PATHS = {
     "root_instructions": ["AGENTS.md", "CLAUDE.md"],
     "skills": [".agents/skills", ".claude/skills"],
-    "agents": [".claude/agents", ".codex/agents", ".gemini/agents"],
+    "agents": [".agents/agents", ".claude/agents", ".codex/agents"],
     "hooks": [
+        ".agents/hooks",
+        ".agents/hooks.json",
         ".claude/hooks",
         ".codex/hooks",
         ".codex/hooks.json",
-        ".gemini/hooks",
         ".gitattributes",
         ".raven/git-hooks",
     ],
-    "rules": [".claude/rules", ".codex/rules", ".gemini/policies"],
+    "rules": [".claude/rules", ".codex/rules"],
     "docs": [".claude/docs"],
-    "scripts": [".claude/scripts", ".codex/scripts", ".gemini/scripts"],
-    "mcp": [".mcp.json"],
+    "scripts": [".agents/scripts", ".claude/scripts", ".codex/scripts"],
+    "mcp": [ANTIGRAVITY_PLUGIN_DIR, ".mcp.json"],
     "settings": [
         ".claude/settings.json",
         ".codex/config.toml",
-        ".gemini/settings.json",
     ],
     "tool_configs": [
         ".credo.exs",
@@ -225,16 +218,23 @@ CODEX_COMPONENT_PATHS = {
     "subagents": [".codex/agents"],
     "rules": [".codex/rules"],
 }
-GEMINI_COMPONENT_PATHS = {
-    "settings": [".gemini/settings.json"],
-    "hooks": [".gemini/hooks"],
-    "scripts": [".gemini/scripts"],
-    "subagents": [".gemini/agents"],
-    # No `.gemini/rules`: Gemini CLI's project-scoped policy tier is a single
-    # `.gemini/policies/raven.toml`, and no template tree has ever shipped a
-    # `.gemini/rules` directory for this path to match.
-    "rules": [".gemini/policies"],
-    "root_instructions": ["GEMINI.md"],
+# Antigravity has no command-policy file and reads AGENTS.md itself, so it has
+# no `rules` or `root_instructions` switch. Its `mcp` switch covers the whole
+# Raven plugin, whose only content is the MCP server config.
+ANTIGRAVITY_COMPONENT_PATHS = {
+    "hooks": [".agents/hooks", ".agents/hooks.json"],
+    "scripts": [".agents/scripts"],
+    "subagents": [".agents/agents"],
+    "mcp": [ANTIGRAVITY_PLUGIN_DIR],
+}
+#: `[components.gemini]` key -> `[components.antigravity]` key, for the keys
+#: that have a counterpart. `raven upgrade` rewrites the retired Gemini CLI
+#: section through this map; `rules` and `root_instructions` have none.
+GEMINI_TO_ANTIGRAVITY_COMPONENTS = {
+    "hooks": "hooks",
+    "scripts": "scripts",
+    "subagents": "subagents",
+    "settings": "mcp",
 }
 #: Top-level directories that are part of Raven itself rather than an
 #: installable template. `list_language_templates` walks the repo root, so a
@@ -267,22 +267,19 @@ EXPECTED_TEMPLATE_SYMLINKS = frozenset(
         ".codex/scripts/raven-session.py",
         ".codex/scripts/raven-skeleton.py",
         ".codex/scripts/raven-tool-check.py",
-        ".gemini/hooks/raven-post-bash-summarize.py",
-        ".gemini/hooks/raven-post-bash-truncate.py",
-        ".gemini/hooks/raven-post-edit-format.py",
-        ".gemini/hooks/raven-pre-bash-guard.py",
-        ".gemini/hooks/raven-pre-bash-test-scope.py",
-        ".gemini/hooks/raven-pre-edit-guard.py",
-        ".gemini/hooks/raven-pre-read-secret-guard.py",
-        ".gemini/hooks/raven-run-hook.sh",
-        ".gemini/hooks/raven-session-checkpoint.py",
-        ".gemini/hooks/raven-skeleton-read-guard.py",
-        ".gemini/scripts/raven-capability-roster.py",
-        ".gemini/scripts/raven-debloat-history.py",
-        ".gemini/scripts/raven-review-prose.py",
-        ".gemini/scripts/raven-session.py",
-        ".gemini/scripts/raven-skeleton.py",
-        ".gemini/scripts/raven-tool-check.py",
+        ".agents/hooks/raven-post-edit-format.py",
+        ".agents/hooks/raven-pre-bash-guard.py",
+        ".agents/hooks/raven-pre-edit-guard.py",
+        ".agents/hooks/raven-pre-read-secret-guard.py",
+        ".agents/hooks/raven-run-hook.sh",
+        ".agents/hooks/raven-session-checkpoint.py",
+        ".agents/hooks/raven-skeleton-read-guard.py",
+        ".agents/scripts/raven-capability-roster.py",
+        ".agents/scripts/raven-debloat-history.py",
+        ".agents/scripts/raven-review-prose.py",
+        ".agents/scripts/raven-session.py",
+        ".agents/scripts/raven-skeleton.py",
+        ".agents/scripts/raven-tool-check.py",
     }
 )
 # The two-line remedy for a flattened checkout, shared verbatim by the CLI

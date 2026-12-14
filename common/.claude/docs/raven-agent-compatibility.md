@@ -20,7 +20,7 @@ Claude-specific files:
 - `.claude/skills`: a per-file copy of `.agents/skills`, for the same reason. The same skill therefore exists at two paths: `.agents/skills` is the one to edit, and `raven upgrade` refreshes the `.claude/skills` copy from it — editing the copy does not change `.agents/skills`.
 - `.claude/agents/raven-*.md`: Claude Code subagents.
 - `.claude/hooks/raven-*.py`: Claude Code hook scripts.
-- `.claude/rules/raven-*.md`: Claude Code rules. `raven-comments.md` and `raven-prose.md` load at launch; a language rule carries `paths:` frontmatter and loads when Claude reads or edits a matching file. Codex and Gemini do not load `.claude/rules/`; `AGENTS.md` points them at the language rule and carries the security rules itself.
+- `.claude/rules/raven-*.md`: Claude Code rules. `raven-comments.md` and `raven-prose.md` load at launch; a language rule carries `paths:` frontmatter and loads when Claude reads or edits a matching file. Codex and Antigravity do not load `.claude/rules/`; `AGENTS.md` points them at the language rule and carries the security rules itself.
 - `.claude/settings.json`: Claude Code hook wiring.
 
 ### Why no shipped skill pins `model:`
@@ -70,42 +70,41 @@ your current working directory up to the repository root," loading each subdirec
 contains a `SKILL.md` with `name` and `description` frontmatter — the exact shape Raven
 ships at `.agents/skills/raven-*/SKILL.md`. The canonical skills are therefore live for
 Codex, not inert files, and the shared `AGENTS.md` can safely instruct every harness to
-invoke `raven-*` skills — Gemini CLI reads `.agents/skills` the same direct way (see the
-Gemini CLI Adapter section below).
+invoke `raven-*` skills — Antigravity CLI reads `.agents/skills` the same direct way (see
+the Antigravity CLI Adapter section below).
 
 - Source: <https://developers.openai.com/codex/skills>
 - Last verified: 2026-07-02 (Codex CLI skills GA; feature present in the 2026-06-22
   changelog, v0.142.0). Re-verify against the source if this ages past the doc-freshness
   window in `scripts/self-check.py`.
 
-## Gemini CLI Adapter
+## Antigravity CLI Adapter
 
-Gemini-specific files:
+Antigravity CLI (`agy`) replaced Gemini CLI. Its contract is the `agy-customizations` builtin skill shipped with agy 1.5.30. agy reads `AGENTS.md` and `.agents/skills` itself, so Raven installs no `GEMINI.md` and no skills copy. Every file below is off by default under `[components.antigravity]`:
 
-- `GEMINI.md`: a plain one-line file importing `AGENTS.md` (`@AGENTS.md`), not a symlink, matching `CLAUDE.md`.
-- `.gemini/agents/raven-*.md`: Gemini CLI subagents. Each file declares a `tools:` allowlist, because Gemini CLI gives an unlisted subagent every parent tool and has no denylist field. Edit and rename tools are left out, and `run_shell_command` stays wherever the Claude Code counterpart keeps Bash. A user-added MCP server needs `agents.overrides.<agent>.tools` in user settings, per the [subagent docs](https://github.com/google-gemini/gemini-cli/blob/main/docs/core/subagents.md).
-- `.gemini/hooks/raven-*.py` and `raven-run-hook.sh`: Gemini CLI hook scripts (symlinks into `common/.claude/hooks/`).
-- `.gemini/policies/raven.toml`: Gemini CLI command approval policy. Gemini CLI currently ignores workspace-tier policy files (https://github.com/google-gemini/gemini-cli/issues/18186), so the `BeforeTool` hooks enforce and the file applies only once upstream enables the tier or a user copies it into `~/.gemini/policies/`.
-- `.gemini/scripts/raven-*.py`: Gemini CLI helper scripts (symlinks into `common/.claude/scripts/`).
-- `.gemini/settings.json`: rendered at install time from `common/.gemini/settings.json` (hook wiring) and language-template MCP definitions.
+- `.agents/hooks.json`: hook wiring; agy runs each command from `.agents/`.
+- `.agents/hooks/raven-agy-hook.py`: the only agy-specific hook code. It turns agy's payload into Claude Code's, runs the shared hook, and returns `decision`/`reason` or `injectSteps`. It never returns `allow`, which would skip agy's prompt, and it fails open.
+- `.agents/hooks/raven-*.py`, `raven-run-hook.sh` and `.agents/scripts/raven-*.py`: symlinks into `common/.claude/`.
+- `.agents/agents/raven-*.md`: subagents with a pinned `tools:` list, since agy has no denylist field. Agents that use LSP or a code index set `inheritMcp: true`.
+- `.agents/plugins/raven/`: a workspace plugin whose `mcp_config.json` is rendered at install time. agy reads `mcp_config.json` only globally or from a plugin, and namespaces the servers (`raven_semgrep`).
 
-Gemini CLI reads `.agents/skills` directly, so Raven does not install a `.gemini/skills` copy (verified against `docs/cli/skills.md`, 2026-09-17).
+Not ported: the command policy file (`raven-pre-bash-guard.py` covers the same commands), the Bash output truncator and RTK hint (agy's `PostToolUse` input carries no tool result), and every context-only warning, since agy's `PreToolUse` has no context channel: the test-scope nudge and the edit guard's `warn` tiers (lockfiles and other high-churn paths, `protected_paths_decision = "warn"`). Print mode loads the workspace layer without folder trust, so `raven doctor` has no trust check for agy.
 
 ## Adapter File Classification
 
-Every file that exists under `.claude/`, `.codex/`, and `.gemini/` falls into one of three
+Every adapter file under `.claude/`, `.codex/`, and `.agents/` falls into one of three
 categories. Check this table before "fixing" an apparent inconsistency between the
 trees — all three are deliberate.
 
 | Category | Meaning | Files |
 |---|---|---|
-| **Byte-identical (unified)** | One real file under `common/.claude/`; the `.codex/` and `.gemini/` paths are template-internal symlinks to it. Nothing to keep in sync. | `scripts/raven-capability-roster.py`, `scripts/raven-debloat-history.py`, `scripts/raven-review-prose.py`, `scripts/raven-session.py`, `scripts/raven-skeleton.py`, `scripts/raven-tool-check.py`, `hooks/raven-run-hook.sh` (Claude and Gemini), `hooks/raven-post-bash-summarize.py`, `hooks/raven-post-edit-format.py`, `hooks/raven-pre-bash-guard.py`, `hooks/raven-pre-bash-test-scope.py`, `hooks/raven-pre-edit-guard.py` (reads its adapter directory from its install path to pick `ask` on Claude and a context warning on Codex), `hooks/raven-session-checkpoint.py` (computes its own adapter directory at runtime, same pattern as `raven-tool-check.py`, instead of hardcoding one), `hooks/raven-post-bash-truncate.py` (Claude and Gemini), `hooks/raven-pre-read-secret-guard.py` (Claude and Gemini), `hooks/raven-skeleton-read-guard.py` (Claude and Gemini) |
-| **Schema-translated** | Same role, different file format required by the harness. Not comparable line-by-line. | `.claude/agents/raven-*.md` ↔ `.codex/agents/raven-*.toml` ↔ `.gemini/agents/raven-*.md`; `.claude/settings.json` ↔ `.codex/hooks.json` ↔ `.gemini/settings.json`; `.claude/skills` as a per-file copy of `.agents/skills` ↔ Codex reading `.agents/skills` directly ↔ Gemini reading `.agents/skills` directly; `CLAUDE.md` ↔ `GEMINI.md` |
-| **Intentionally asymmetric** | Exists for one harness only, because the underlying capability does not exist in the other. See Known Asymmetries below. | `hooks/raven-skeleton-read-guard.py`, `hooks/raven-pre-read-secret-guard.py` and `hooks/raven-post-bash-truncate.py` (Claude and Gemini only) and `hooks/raven-post-bash-cwd.py` (Claude only; see Known Asymmetries); `.codex/config.toml` (Codex-only) |
+| **Byte-identical (unified)** | One real file under `common/.claude/`; the `.codex/` and `.agents/` paths are template-internal symlinks to it. Nothing to keep in sync. | `scripts/raven-capability-roster.py`, `scripts/raven-debloat-history.py`, `scripts/raven-review-prose.py`, `scripts/raven-session.py`, `scripts/raven-skeleton.py`, `scripts/raven-tool-check.py`, `hooks/raven-run-hook.sh` (Claude and Antigravity), `hooks/raven-post-bash-summarize.py`, `hooks/raven-post-edit-format.py`, `hooks/raven-pre-bash-guard.py`, `hooks/raven-pre-bash-test-scope.py`, `hooks/raven-pre-edit-guard.py` (reads its adapter directory from its install path to pick `ask` on Claude and Antigravity and a context warning on Codex), `hooks/raven-session-checkpoint.py` (computes its own adapter directory at runtime, same pattern as `raven-tool-check.py`, instead of hardcoding one), `hooks/raven-post-bash-truncate.py` (Claude and Gemini), `hooks/raven-pre-read-secret-guard.py` (Claude and Gemini), `hooks/raven-skeleton-read-guard.py` (Claude and Gemini) |
+| **Schema-translated** | Same role, different file format required by the harness. Not comparable line-by-line. | `.claude/agents/raven-*.md` ↔ `.codex/agents/raven-*.toml` ↔ `.agents/agents/raven-*.md`; `.claude/settings.json` ↔ `.codex/hooks.json` ↔ `.agents/hooks.json`; `.claude/skills` as a per-file copy of `.agents/skills` ↔ Codex and Antigravity reading `.agents/skills` directly |
+| **Intentionally asymmetric** | Exists for one harness only, because the underlying capability does not exist in the other. See Known Asymmetries below. | `hooks/raven-skeleton-read-guard.py`, `hooks/raven-pre-read-secret-guard.py` (Claude and Antigravity only), `hooks/raven-post-bash-truncate.py`, `hooks/raven-post-bash-summarize.py` and `hooks/raven-pre-bash-test-scope.py` (no Antigravity wiring) and `hooks/raven-post-bash-cwd.py` (Claude only; see Known Asymmetries); `.codex/config.toml` (Codex-only) |
 
 ### How the unified files stay unified
 
-The `.codex/` and `.gemini/` entries are symlinks spelled to climb back in through `common/`, e.g.
+The `.codex/` and `.agents/` entries are symlinks spelled to climb back in through `common/`, e.g.
 `common/.codex/scripts/raven-session.py -> ../../../common/.claude/scripts/raven-session.py`.
 
 That spelling is what `should_preserve_symlink` in `scripts/raven_lib/template.py` reads: it
@@ -166,19 +165,18 @@ prints one line and exits 0. Windows has no `sh`, so each hook also carries
 
 ## Known Asymmetries
 
-Some Claude and Gemini CLI adapter files intentionally have no Codex counterpart because
+Some Claude and Antigravity adapter files intentionally have no Codex counterpart because
 the underlying agent capability does not exist in Codex, not because of an oversight.
 Recorded here so audits don't re-flag them:
 
 - **`raven-skeleton-read-guard.py`** (the rung-2 skeleton-first read gate, wired to the
   `Read` matcher in `.claude/settings.json` and the `read_file` matcher in
-  `.gemini/settings.json`) is byte-identical across `.claude/hooks/` and `.gemini/hooks/`
+  `.agents/hooks.json`) is byte-identical across `.claude/hooks/` and `.agents/hooks/`
   (symlinked, see the classification table above) but has no `.codex/hooks/` counterpart
   and no entry in `.codex/hooks.json`. Codex has no discrete, universally matchable `Read`
   tool — its `PreToolUse` hook coverage is `Bash`, `apply_patch`, and MCP calls only, so
-  there is nothing to gate the same way. Gemini CLI has a discrete, matchable `read_file`
-  tool with `BeforeTool` interception, so it gets the real gate
-  (`docs/research/gemini-cli-adapter.md` §3). See `docs/research/hook-read-interception.md`
+  there is nothing to gate the same way. Antigravity has a discrete, matchable `read_file`
+  tool with `PreToolUse` interception, so it gets the real gate. See `docs/research/hook-read-interception.md`
   for the Claude/Codex capability comparison and the
   [skeleton-first reads plan](https://github.com/jpease/raven/blob/08d18adfb76c6cf54eeb25f873df335d8393df9e/docs/superpowers/plans/2026-06-18-skeleton-first-reads.md)
   for the decision to keep Codex at advisory guidance (rung 0/1) instead of a deny gate.
@@ -189,10 +187,10 @@ Recorded here so audits don't re-flag them:
   fails loudly if it is ever erased by a well-meaning cleanup rather than a decision.
 
 - **`raven-post-bash-truncate.py`** (the Bash result truncator, wired to the `Bash` matcher
-  under `PostToolUse` in `.claude/settings.json` and the `run_shell_command` matcher under
-  `AfterTool` in `.gemini/settings.json`) has no Codex counterpart. Claude Code replaces a
-  result through `hookSpecificOutput.updatedToolOutput`; Gemini CLI through
-  `decision: "deny"` + `reason` (`docs/research/gemini-cli-adapter.md` §3). The Codex hooks
+  under `PostToolUse` in `.claude/settings.json`) has no Codex or Antigravity counterpart.
+  Claude Code replaces a result through `hookSpecificOutput.updatedToolOutput`. agy's
+  `PostToolUse` can replace a result with `overwriteResult` but is not given the result, so
+  there is nothing to shrink. The Codex hooks
   reference (<https://developers.openai.com/codex/hooks>, read 2026-11-24) says a `PostToolUse`
   hook printing `{"continue": false, "stopReason": ..., "reason": ...}` replaces the result.
 
@@ -230,12 +228,10 @@ Recorded here so audits don't re-flag them:
 
 - Keep `AGENTS.md` and `.agents/skills` canonical.
 - Keep adapter files as schema translations, not independent policy documents.
-- When a Claude, Codex, and Gemini adapter describe the same role, update all three in the same Raven change.
+- When a Claude, Codex, and Antigravity adapter describe the same role, update all three in the same Raven change.
 - Check the classification table first. A **unified** file is edited once, under
   `common/.claude/`; a **path-transformed** (schema-translated) file must be edited in
   every tree it exists in. Adding a new adapter file means classifying it — and if it is
   byte-identical across every harness that ships it, unifying it.
 - Prefer project config switches over deleting Raven files by hand.
 - If a destination project has stronger local guidance, preserve it and merge Raven guidance into the managed block or local agent adapter as appropriate.
-
-- **`.gemini/policies/raven.toml`** is inert today: Gemini CLI disables the Workspace policy tier (https://github.com/google-gemini/gemini-cli/issues/18186), so the file has no effect, while `.codex/rules/raven.rules` and `.claude/rules/raven-security.md` are live. On Gemini the `BeforeTool` hooks in `.gemini/settings.json` carry the enforcement. Do not read the schema-translated pairing as parity.

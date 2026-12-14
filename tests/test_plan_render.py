@@ -242,9 +242,9 @@ class RenderDryRunPlanTest(unittest.TestCase):
         text = render_dry_run_plan(
             apply_plan(),
             orphan_classification(),
-            adoption_notes=["GEMINI.md", ".mcp.json"],
+            adoption_notes=[".codex/config.toml", ".mcp.json"],
         )
-        self.assertIn("--adopt GEMINI.md", text)
+        self.assertIn("--adopt .codex/config.toml", text)
         self.assertIn("--adopt .mcp.json", text)
 
     def test_adopting_lists_every_backup_and_target_path(self):

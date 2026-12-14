@@ -56,7 +56,7 @@ SECTION_BUDGET_DOCS = {"AGENTS.md", "common/AGENTS.md"}
 SHIPPED_EXTRA = {"scripts/raven_lib/data/config.toml.tmpl"}
 PLAN_DIRS = ("docs/superpowers/", ".raven/plans/")
 #: Subagent definitions, mirrored per harness and loaded into a context of their own.
-SUBAGENT_DIRS = ("/.claude/agents/", "/.gemini/agents/")
+SUBAGENT_DIRS = ("/.agents/agents/", "/.claude/agents/")
 
 MSG_DOC = f"document is {{n}} words (limit {DOC_WORDS}); split or cut it"
 MSG_SKILL = f"skill is {{n}} words (limit {SKILL_WORDS}); split or cut it"

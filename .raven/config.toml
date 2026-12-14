@@ -50,13 +50,25 @@ mcp = true
 settings = true
 
 
-[components.gemini]
-root_instructions = true
-settings = true
+[components.antigravity]
+# Antigravity CLI (agy) adapter files. Every entry here is off by default,
+# unlike the Claude and Codex sets above: set the ones you want to true and
+# re-run `raven upgrade`. agy reads AGENTS.md and .agents/skills/ without
+# any of these.
+
+# Hook wiring at .agents/hooks.json and hook scripts under .agents/hooks/raven-*.
 hooks = true
+
+# agy helper scripts under .agents/scripts/raven-*.
+# Skills invoke these directly, so they stay installed even with hooks off.
 scripts = true
+
+# agy subagent definitions under .agents/agents/raven-*.md.
 subagents = true
-rules = true
+
+# A workspace plugin at .agents/plugins/raven/ carrying Raven's MCP servers,
+# since agy reads mcp_config.json only globally or from a plugin.
+mcp = true
 [exclude]
 # Additional template-relative paths to exclude from apply operations.
 # Use exact paths or glob patterns. A trailing /** excludes a directory tree.

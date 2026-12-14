@@ -29,7 +29,7 @@ This repository is Raven itself: the reusable template library and installer for
 - `just check-fast` runs `scripts/check-staged-relaxation.py`, which enforces Raven's rule against weakening a gate. It blocks a staged change that:
   - adds a `.py` suppression with no rule code or no reason (`# noqa`, `# type: ignore`, `# pyright: ignore`, file-level `ruff: noqa`, `mypy: ignore-errors`);
   - edits `pyproject.toml`, `ruff.toml`, `pyrightconfig.json`, `mypy.ini`, `setup.cfg`, `tsconfig.json`, or `Cargo.toml` so it checks less;
-  - switches a test off: an unconditional skip, or fewer test functions in a file than before;
+  - switches a test off: an unconditional skip, or fewer test functions in a file than before, unless the file is deleted along with a `scripts/` module it imports;
   - loosens one of Raven's own gate limits (`LIMIT_CONSTANTS` in the script), or drops a gate from `check-fast`.
 - Tightening passes silently. A suppression the committed file already had is grandfathered, including one that moved or was renamed with its file.
 - `raven-hygiene: allow` suppresses a finding on its line. A test-count finding has no line, so a marker on any added line of that file suppresses it.
@@ -64,7 +64,7 @@ This repository is Raven itself: the reusable template library and installer for
 - This repository records `[mcp] optional = []` in `.raven/config.toml` and wires no code-index MCP server. Dogfooding the shipped guidance means `rg` and LSP first.
 - A maintainer who wants GitNexus or CodeGraph adds the server in `.claude/settings.local.json` or user-level MCP config. Keep `.gitnexusrc` at `{"skipContextFiles": true}` so `gitnexus analyze` does not write a MUST-style block into this file.
 
-<!-- RAVEN:BEGIN sha256=57e8f187792a6016af6b6e1a7ec7d27217fcba3c300f26e1e4c1185ff7a3934b -->
+<!-- RAVEN:BEGIN sha256=b8d1d15f6424c9b647fe3640c40419f460657068c345fd52cf768c7411797a8e -->
 # AGENTS.md
 
 ## Canonical Context
@@ -111,7 +111,7 @@ Use the cheapest adequate source before reading full files.
 
 ## Delegation
 
-Delegate or ask when the scope of a task exceeds what targeted retrieval can resolve in the main context. Use the `raven-delegate-or-inline` skill for the decision criteria, delegation mechanics, and anti-habit checks. Raven ships `raven-security-reviewer`, `raven-refactor-reviewer`, `raven-code-reviewer`, `raven-test-debugger`, `raven-codebase-cartographer`, and `raven-prose-reviewer` as subagents across Claude Code, Codex, and Gemini CLI for common audits. Sub-agent returns end with `## Out Of Scope Findings`, recorded per Editing Rules.
+Delegate or ask when the scope of a task exceeds what targeted retrieval can resolve in the main context. Use the `raven-delegate-or-inline` skill for the decision criteria, delegation mechanics, and anti-habit checks. Raven ships `raven-security-reviewer`, `raven-refactor-reviewer`, `raven-code-reviewer`, `raven-test-debugger`, `raven-codebase-cartographer`, and `raven-prose-reviewer` as subagents across Claude Code, Codex, and Antigravity CLI for common audits. Sub-agent returns end with `## Out Of Scope Findings`, recorded per Editing Rules.
 
 ## Shell Command Policy
 

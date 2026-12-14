@@ -1,13 +1,15 @@
-import argparse
 import contextlib
 import io
 import json
 import tempfile
+import tomllib
 import unittest
 from pathlib import Path
+from typing import ClassVar
 from unittest import mock
 
 from helpers import (
+    REPO_ROOT,
     UNIFIED_ADAPTER_HOOKS,
     UNIFIED_ADAPTER_SCRIPTS,
     RavenTestCase,
@@ -425,9 +427,9 @@ class BuildApplyPlanTests(unittest.TestCase):
         self.assertIn(".mcp.json", plan.guided_merge_paths)
 
     def test_build_apply_plan_drops_adopted_config_from_needs_adoption(self):
-        classification = _classification(needs_adoption=[".gemini/settings.json"])
+        classification = _classification(needs_adoption=[".codex/config.toml"])
         plan = raven.build_apply_plan(
-            classification, [], existing_overrides=set(), adopt_paths=[".gemini/settings.json"]
+            classification, [], existing_overrides=set(), adopt_paths=[".codex/config.toml"]
         )
         self.assertEqual(plan.effective_classification.needs_adoption, [])
 
@@ -1043,71 +1045,120 @@ class RenderedFileAdoptionTests(RavenTestCase):
         self.assertFalse((self.destination / ".raven" / "merge" / ".mcp.json.diff").exists())
 
 
-class GeminiRootInstructionAdoptionTests(RavenTestCase):
-    """#272: GEMINI.md gets the same adoption path CLAUDE.md has."""
+class GeminiAdapterRetirementTests(RavenTestCase):
+    """`raven upgrade` retires an install's Gemini CLI adapter for the Antigravity one.
 
-    def _enable_gemini(self):
-        (self.destination / ".raven").mkdir(parents=True, exist_ok=True)
-        (self.destination / ".raven" / "config.toml").write_text(
-            'schema = 1\ntemplate = "python"\n\n[components.gemini]\nroot_instructions = true\n',
+    The config section is migrated in place, the `.gemini/` files and GEMINI.md
+    Raven installed become orphans, and only the untouched ones are removed.
+    """
+
+    _LEGACY: ClassVar[dict[str, str]] = {
+        "GEMINI.md": "@AGENTS.md\n",
+        ".gemini/hooks/raven-pre-bash-guard.py": "print('guard')\n",
+        ".gemini/agents/raven-test-debugger.md": "---\nname: raven-test-debugger\n---\n",
+    }
+    _EDITED = ".gemini/agents/raven-test-debugger.md"
+
+    def _upgrade(self) -> tuple[int, str]:
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(io.StringIO()):
+            rc = raven.cmd_upgrade(upgrade_ns(self.destination))
+        return rc, buf.getvalue()
+
+    def _old_gemini_install(self) -> None:
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(raven.cmd_install(install_ns(self.destination)), 0)
+        config = self.destination / ".raven" / "config.toml"
+        text = config.read_text(encoding="utf-8")
+        start = text.index("[components.antigravity]")
+        end = text.index("[exclude]")
+        config.write_text(
+            text[:start]
+            + "[components.gemini]\nroot_instructions = true\nsettings = true\n"
+            + "hooks = true\nscripts = false\nsubagents = true\nrules = true\n\n"
+            + text[end:],
             encoding="utf-8",
         )
+        manifest_path = self.destination / ".raven" / "manifest.json"
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        for relative, content in self._LEGACY.items():
+            target = self.destination / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(content, encoding="utf-8")
+            sha = raven.file_sha256(target)
+            manifest["files"][relative] = {
+                "kind": "file",
+                "installedSha256": sha,
+                "sourceSha256": sha,
+            }
+        manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+        (self.destination / self._EDITED).write_text("my own agent\n", encoding="utf-8")
 
-    def test_run_adopts_existing_gemini_md(self):
-        self._enable_gemini()
-        (self.destination / "AGENTS.md").write_text("# Existing AGENTS\n", encoding="utf-8")
-        (self.destination / "GEMINI.md").write_text("custom gemini guidance\n", encoding="utf-8")
-
-        with contextlib.redirect_stdout(io.StringIO()):
-            rc = raven._run(
-                self.destination,
-                raven.load_config(self.destination),
-                "python",
-                False,
-                False,
-                [],
-                adopt_requested=["GEMINI.md"],
-                prompt_adoption=False,
-            )
-
+    def test_upgrade_migrates_config_and_installs_the_antigravity_counterparts(self) -> None:
+        self._old_gemini_install()
+        rc, output = self._upgrade()
         self.assertEqual(rc, 0)
-        self.assertEqual(
-            (self.destination / "GEMINI.md.bak").read_text(encoding="utf-8"),
-            "custom gemini guidance\n",
+
+        parsed = tomllib.loads(
+            (self.destination / ".raven" / "config.toml").read_text(encoding="utf-8")
         )
+        self.assertNotIn("gemini", parsed["components"])
         self.assertEqual(
-            (self.destination / "GEMINI.md").read_text(encoding="utf-8").strip(), "@AGENTS.md"
+            parsed["components"]["antigravity"],
+            {"hooks": True, "scripts": False, "subagents": True, "mcp": True},
         )
+        self.assertIn("Replaced [components.gemini] with [components.antigravity]", output)
+        self.assertTrue((self.destination / ".agents" / "hooks.json").is_file())
+        self.assertTrue((self.destination / ".agents/agents/raven-test-debugger.md").is_file())
+        self.assertTrue((self.destination / ".agents/plugins/raven/mcp_config.json").is_file())
+        self.assertFalse((self.destination / ".agents" / "scripts").exists())
 
-    def test_adopt_all_skips_a_path_this_template_does_not_ship(self):
-        # Gemini components are off by default, so GEMINI.md is not an entry:
-        # `--adopt all` must leave the user's file alone rather than adopting
-        # a file Raven is not installing here.
-        (self.destination / "AGENTS.md").write_text("# Existing AGENTS\n", encoding="utf-8")
-        (self.destination / "GEMINI.md").write_text("custom gemini guidance\n", encoding="utf-8")
-
-        with contextlib.redirect_stdout(io.StringIO()):
-            rc = raven._run(
-                self.destination,
-                raven.load_config(self.destination),
-                "python",
-                False,
-                False,
-                [],
-                adopt_requested=["all"],
-                prompt_adoption=False,
-            )
-
+    def test_upgrade_removes_untouched_gemini_files_and_keeps_edited_ones(self) -> None:
+        self._old_gemini_install()
+        rc, output = self._upgrade()
         self.assertEqual(rc, 0)
-        self.assertFalse((self.destination / "GEMINI.md.bak").exists())
+
+        self.assertFalse((self.destination / "GEMINI.md").exists())
+        self.assertFalse((self.destination / ".gemini" / "hooks").exists())
         self.assertEqual(
-            (self.destination / "GEMINI.md").read_text(encoding="utf-8"),
-            "custom gemini guidance\n",
+            (self.destination / self._EDITED).read_text(encoding="utf-8"), "my own agent\n"
         )
+        self.assertIn("left in place because you modified them", output)
+        self.assertIn(self._EDITED, output)
+        files = raven.load_manifest(self.destination)["files"]
+        self.assertNotIn("GEMINI.md", files)
+        self.assertNotIn(".gemini/hooks/raven-pre-bash-guard.py", files)
+
+    def test_upgrade_says_an_existing_antigravity_section_was_kept(self) -> None:
+        self._old_gemini_install()
+        config = self.destination / ".raven" / "config.toml"
+        config.write_text(
+            config.read_text(encoding="utf-8") + "\n[components.antigravity]\nhooks = false\n",
+            encoding="utf-8",
+        )
+        rc, output = self._upgrade()
+        self.assertEqual(rc, 0)
+        self.assertIn("existing [components.antigravity] section was kept as written", output)
+        self.assertNotIn("no Gemini setting has an Antigravity counterpart", output)
+        parsed = tomllib.loads(config.read_text(encoding="utf-8"))
+        self.assertNotIn("gemini", parsed["components"])
+        self.assertFalse(parsed["components"]["antigravity"]["hooks"])
+
+    def test_second_upgrade_changes_nothing_more(self) -> None:
+        self._old_gemini_install()
+        self.assertEqual(self._upgrade()[0], 0)
+        config = self.destination / ".raven" / "config.toml"
+        migrated = config.read_text(encoding="utf-8")
+
+        rc, output = self._upgrade()
+        self.assertEqual(rc, 0)
+        self.assertEqual(config.read_text(encoding="utf-8"), migrated)
+        self.assertNotIn("Replaced [components.gemini]", output)
+        self.assertTrue((self.destination / self._EDITED).is_file())
 
 
-class GeminiComponentLifecycleTests(RavenTestCase):
-    """End-to-end coverage for Issue #264: opt-in [components.gemini] component set."""
+class AntigravityComponentLifecycleTests(RavenTestCase):
+    """The opt-in [components.antigravity] set installs, and turning it off removes untouched files."""
 
     def setUp(self) -> None:
         super().setUp()
@@ -1115,138 +1166,71 @@ class GeminiComponentLifecycleTests(RavenTestCase):
         self.addCleanup(self._fake_repo_tmp.cleanup)
         self.fake_repo_root = Path(self._fake_repo_tmp.name)
         self.template_dir = self.fake_repo_root / "lang"
-        (self.template_dir / "AGENTS.md").parent.mkdir(parents=True, exist_ok=True)
-        (self.template_dir / "AGENTS.md").write_text("# Agents\n", encoding="utf-8")
-        (self.template_dir / "GEMINI.md").write_text("@AGENTS.md\n", encoding="utf-8")
-        (self.template_dir / ".gemini").mkdir(parents=True, exist_ok=True)
-        (self.template_dir / ".gemini" / "settings.json").write_text(
-            '{"hooks": {}}\n', encoding="utf-8"
-        )
-        (self.template_dir / ".gemini" / "hooks").mkdir(parents=True, exist_ok=True)
-        (self.template_dir / ".gemini" / "hooks" / "test-hook.py").write_text(
-            'print("hook")\n', encoding="utf-8"
-        )
-        (self.template_dir / ".gemini" / "agents").mkdir(parents=True, exist_ok=True)
-        (self.template_dir / ".gemini" / "agents" / "test-agent.md").write_text(
-            '---\nname: test\n---\n', encoding="utf-8"
-        )
+        files = {
+            "AGENTS.md": "# Agents\n",
+            ".agents/hooks.json": "{}\n",
+            ".agents/hooks/test-hook.py": 'print("hook")\n',
+            ".agents/agents/test-agent.md": "---\nname: test\n---\n",
+        }
+        for relative, content in files.items():
+            (self.template_dir / relative).parent.mkdir(parents=True, exist_ok=True)
+            (self.template_dir / relative).write_text(content, encoding="utf-8")
         patcher = mock.patch("raven_lib.cli.REPO_ROOT", self.fake_repo_root)
         patcher.start()
         self.addCleanup(patcher.stop)
 
-    def _install(self) -> int:
-        ns = argparse.Namespace(
-            destination=str(self.destination),
-            language="lang",
-            args=None,
-            overrides=[],
-            dry_run=False,
-            include_readme=False,
-            adopt=[],
-            platform=None,
-        )
-        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
-            return raven.cmd_install(ns)
-
-    def _upgrade(self) -> tuple[int, str]:
-        ns = argparse.Namespace(
-            destination=str(self.destination),
-            overrides=[],
-            dry_run=False,
-            include_readme=False,
-            adopt=[],
-            confirm_template_switch=False,
-        )
-        buf = io.StringIO()
-        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(io.StringIO()):
-            rc = raven.cmd_upgrade(ns)
-        return rc, buf.getvalue()
-
-    def test_install_and_upgrade_without_gemini_component_excludes_gemini(self) -> None:
-        # Step 1: Fresh install without [components.gemini] (default config)
-        rc = self._install()
-        self.assertEqual(rc, 0)
-        self.assertTrue((self.destination / "AGENTS.md").exists())
-        self.assertFalse((self.destination / "GEMINI.md").exists())
-        self.assertFalse((self.destination / ".gemini").exists())
-
-        manifest = raven.load_manifest(self.destination)
-        self.assertNotIn("GEMINI.md", manifest["files"])
-        self.assertFalse(any(k.startswith(".gemini") for k in manifest["files"]))
-
-        # Step 2: Upgrade existing install with no [components.gemini]
-        rc, _ = self._upgrade()
-        self.assertEqual(rc, 0)
-        self.assertFalse((self.destination / "GEMINI.md").exists())
-        self.assertFalse((self.destination / ".gemini").exists())
-
-    def test_enable_then_disable_removes_untouched_and_keeps_edited(self) -> None:
-        # Step 1: Install with [components.gemini] enabled
+    def _write_config(self, extra: str = "") -> None:
         (self.destination / ".raven").mkdir(parents=True, exist_ok=True)
         (self.destination / ".raven" / "config.toml").write_text(
-            """schema = 1
-template = "lang"
-
-[components.gemini]
-root_instructions = true
-settings = true
-hooks = true
-scripts = true
-subagents = true
-rules = true
-""",
-            encoding="utf-8",
+            f'schema = 1\ntemplate = "lang"\n{extra}', encoding="utf-8"
         )
-        rc = self._install()
-        self.assertEqual(rc, 0)
-        self.assertTrue((self.destination / "GEMINI.md").exists())
-        self.assertTrue((self.destination / ".gemini" / "settings.json").exists())
-        self.assertTrue((self.destination / ".gemini" / "hooks" / "test-hook.py").exists())
-        self.assertTrue((self.destination / ".gemini" / "agents" / "test-agent.md").exists())
 
+    def _install(self) -> int:
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            return raven.cmd_install(install_ns(self.destination, "lang"))
+
+    def _upgrade(self) -> tuple[int, str]:
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(io.StringIO()):
+            rc = raven.cmd_upgrade(upgrade_ns(self.destination))
+        return rc, buf.getvalue()
+
+    def test_default_install_and_upgrade_leave_out_the_antigravity_files(self) -> None:
+        self.assertEqual(self._install(), 0)
+        self.assertTrue((self.destination / "AGENTS.md").exists())
+        self.assertFalse((self.destination / ".agents").exists())
         manifest = raven.load_manifest(self.destination)
-        self.assertIn("GEMINI.md", manifest["files"])
-        self.assertIn(".gemini/settings.json", manifest["files"])
-        self.assertIn(".gemini/hooks/test-hook.py", manifest["files"])
-        self.assertIn(".gemini/agents/test-agent.md", manifest["files"])
+        self.assertFalse(any(k.startswith(".agents/") for k in manifest["files"]))
 
-        # Step 2: Edit one Gemini file locally (GEMINI.md), leave others untouched
-        (self.destination / "GEMINI.md").write_text("@AGENTS.md\n# custom edit\n", encoding="utf-8")
+        rc, _ = self._upgrade()
+        self.assertEqual(rc, 0)
+        self.assertFalse((self.destination / ".agents").exists())
 
-        # Step 3: Disable [components.gemini] in config
-        (self.destination / ".raven" / "config.toml").write_text(
-            """schema = 1
-template = "lang"
-""",
-            encoding="utf-8",
-        )
+    def test_enable_then_disable_removes_untouched_and_keeps_edited(self) -> None:
+        self._write_config("\n[components.antigravity]\nhooks = true\nsubagents = true\n")
+        self.assertEqual(self._install(), 0)
+        for relative in (".agents/hooks.json", ".agents/hooks/test-hook.py"):
+            self.assertTrue((self.destination / relative).is_file(), relative)
+        edited = self.destination / ".agents" / "agents" / "test-agent.md"
+        edited.write_text("---\nname: mine\n---\n", encoding="utf-8")
 
-        # Step 4: Upgrade -- untouched files should be removed, edited file kept
+        self._write_config()
         rc, _ = self._upgrade()
         self.assertEqual(rc, 0)
 
-        # Untouched files are removed
-        self.assertFalse((self.destination / ".gemini" / "settings.json").exists())
-        self.assertFalse((self.destination / ".gemini" / "hooks" / "test-hook.py").exists())
-        self.assertFalse((self.destination / ".gemini" / "agents" / "test-agent.md").exists())
-
-        # Edited file is kept!
-        self.assertTrue((self.destination / "GEMINI.md").exists())
-        self.assertEqual(
-            (self.destination / "GEMINI.md").read_text(encoding="utf-8"),
-            "@AGENTS.md\n# custom edit\n",
-        )
-
-        # Manifest updated: removed files pruned, edited file preserved
-        manifest = raven.load_manifest(self.destination)
-        self.assertIn("GEMINI.md", manifest["files"])
-        self.assertNotIn(".gemini/settings.json", manifest["files"])
-        self.assertNotIn(".gemini/hooks/test-hook.py", manifest["files"])
-        self.assertNotIn(".gemini/agents/test-agent.md", manifest["files"])
+        self.assertFalse((self.destination / ".agents" / "hooks.json").exists())
+        self.assertFalse((self.destination / ".agents" / "hooks" / "test-hook.py").exists())
+        self.assertEqual(edited.read_text(encoding="utf-8"), "---\nname: mine\n---\n")
+        files = raven.load_manifest(self.destination)["files"]
+        self.assertIn(".agents/agents/test-agent.md", files)
+        self.assertNotIn(".agents/hooks.json", files)
 
 
-class GeminiSettingsRendererTests(RavenTestCase):
-    """Acceptance tests for Issue #265: Render .gemini/settings.json at install time."""
+class AntigravityMcpConfigRendererTests(RavenTestCase):
+    """The Raven plugin's `mcp_config.json` is rendered at install time, like `.mcp.json`."""
+
+    _CONFIG = 'schema = 1\ntemplate = "python"\n\n[components.antigravity]\nmcp = true\n'
+    _RENDERED = ".agents/plugins/raven/mcp_config.json"
 
     def setUp(self) -> None:
         super().setUp()
@@ -1255,186 +1239,90 @@ class GeminiSettingsRendererTests(RavenTestCase):
         self.fake_repo_root = Path(self._fake_repo_tmp.name)
         self.common_dir = self.fake_repo_root / "common"
         self.template_dir = self.fake_repo_root / "python"
-
-        # Common shared files
-        (self.common_dir / ".gemini").mkdir(parents=True, exist_ok=True)
-        (self.common_dir / ".gemini" / "settings.json").write_text(
-            '{\n  "hooks": {\n    "SessionStart": [\n      {"matcher": "startup", "hooks": [{"name": "init", "type": "command", "command": "python scripts/init.py"}]}\n    ]\n  }\n}\n',
-            encoding="utf-8",
-        )
         (self.common_dir / ".raven").mkdir(parents=True, exist_ok=True)
         (self.common_dir / ".raven" / "mcp.json").write_text(
-            '{\n  "mcpServers": {\n    "semgrep": {"command": "semgrep", "args": ["mcp"]},\n    "gitnexus": {"command": "gitnexus", "args": ["mcp"]}\n  }\n}\n',
+            json.dumps({"mcpServers": {"semgrep": {"command": "semgrep", "args": ["mcp"]}}}),
             encoding="utf-8",
         )
-
-        # Language template files
         (self.template_dir / ".raven").mkdir(parents=True, exist_ok=True)
         (self.template_dir / ".raven" / "mcp.json").write_text(
-            '{\n  "mcpServers": {\n    "lsp": {"command": "mcp-language-server", "args": ["--workspace", ".", "--lsp", "pyright-langserver", "--", "--stdio"]}\n  }\n}\n',
+            json.dumps({"mcpServers": {"lsp": {"command": "mcp-language-server", "args": []}}}),
             encoding="utf-8",
         )
         (self.template_dir / "AGENTS.md").write_text("# Agents\n", encoding="utf-8")
-
+        plugin = self.template_dir / ".agents" / "plugins" / "raven"
+        plugin.mkdir(parents=True)
+        (plugin / "plugin.json").write_text('{\n  "name": "raven"\n}\n', encoding="utf-8")
         patcher = mock.patch("raven_lib.cli.REPO_ROOT", self.fake_repo_root)
         patcher.start()
         self.addCleanup(patcher.stop)
 
     def _install(self) -> int:
-        ns = argparse.Namespace(
-            destination=str(self.destination),
-            language="python",
-            args=None,
-            overrides=[],
-            dry_run=False,
-            include_readme=False,
-            adopt=[],
-            platform=None,
-        )
+        (self.destination / ".raven").mkdir(parents=True, exist_ok=True)
+        (self.destination / ".raven" / "config.toml").write_text(self._CONFIG, encoding="utf-8")
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
-            return raven.cmd_install(ns)
+            return raven.cmd_install(install_ns(self.destination))
 
     def _upgrade(self, dry_run: bool = False) -> tuple[int, str]:
-        ns = argparse.Namespace(
-            destination=str(self.destination),
-            overrides=[],
-            dry_run=dry_run,
-            include_readme=False,
-            adopt=[],
-            confirm_template_switch=False,
-        )
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(io.StringIO()):
-            rc = raven.cmd_upgrade(ns)
+            rc = raven.cmd_upgrade(upgrade_ns(self.destination, dry_run=dry_run))
         return rc, buf.getvalue()
 
-    def test_render_gemini_settings_deterministic(self) -> None:
-        from raven_lib.render import render_gemini_settings
+    def test_render_is_deterministic_and_keeps_the_lsp_bridge(self) -> None:
+        from raven_lib.render import render_antigravity_mcp_config
 
-        run1 = render_gemini_settings(self.template_dir, common_root=self.common_dir)
-        run2 = render_gemini_settings(self.template_dir, common_root=self.common_dir)
-        self.assertEqual(run1, run2)
-
-        # Pinned byte-for-byte check
-        data = json.loads(run1)
-        self.assertIn("hooks", data)
-        self.assertIn("mcpServers", data)
-        self.assertEqual(set(data["mcpServers"].keys()), {"gitnexus", "semgrep", "lsp"})
-        self.assertEqual(data["mcpServers"]["lsp"]["command"], "mcp-language-server")
-        # Alphabetical key order pinned
-        self.assertEqual(list(data.keys()), ["hooks", "mcpServers"])
-        self.assertEqual(list(data["mcpServers"].keys()), ["gitnexus", "lsp", "semgrep"])
-
-    def test_install_renders_gemini_settings_and_records_manifest(self) -> None:
-        (self.destination / ".raven").mkdir(parents=True, exist_ok=True)
-        (self.destination / ".raven" / "config.toml").write_text(
-            """schema = 1
-template = "python"
-
-[components.gemini]
-settings = true
-""",
-            encoding="utf-8",
+        run1 = render_antigravity_mcp_config(self.template_dir, common_root=self.common_dir)
+        self.assertEqual(
+            render_antigravity_mcp_config(self.template_dir, common_root=self.common_dir), run1
         )
-        rc = self._install()
-        self.assertEqual(rc, 0)
+        self.assertEqual(list(json.loads(run1)["mcpServers"]), ["lsp", "semgrep"])
 
-        settings_path = self.destination / ".gemini" / "settings.json"
-        self.assertTrue(settings_path.exists())
-        self.assertFalse(settings_path.is_symlink())
+    def test_lsp_workspace_resolves_to_the_repo_root_from_the_plugin_dir(self) -> None:
+        # agy starts plugin MCP servers with the plugin directory as cwd.
+        from raven_lib.render import render_antigravity_mcp_config
 
-        data = json.loads(settings_path.read_text(encoding="utf-8"))
-        self.assertIn("hooks", data)
-        self.assertIn("mcpServers", data)
-        self.assertIn("lsp", data["mcpServers"])
+        for language in ("python", "elixir", "go"):
+            with self.subTest(language=language):
+                rendered = render_antigravity_mcp_config(REPO_ROOT / language)
+                args = json.loads(rendered)["mcpServers"]["lsp"]["args"]
+                workspace = args[args.index("--workspace") + 1]
+                plugin_dir = self.destination / ".agents" / "plugins" / "raven"
+                self.assertEqual((plugin_dir / workspace).resolve(), self.destination.resolve())
+                self.assertNotIn(".", args)
 
-        manifest = raven.load_manifest(self.destination)
-        self.assertIn(".gemini/settings.json", manifest["files"])
-        record = manifest["files"][".gemini/settings.json"]
-        self.assertEqual(record["kind"], "file")
-        self.assertEqual(record["installedSha256"], raven.file_sha256(settings_path))
-        self.assertEqual(record["sourceSha256"], raven.file_sha256(settings_path))
-
-    def test_upgrade_when_inputs_unchanged_reports_nothing_for_settings(self) -> None:
-        (self.destination / ".raven").mkdir(parents=True, exist_ok=True)
-        (self.destination / ".raven" / "config.toml").write_text(
-            """schema = 1
-template = "python"
-
-[components.gemini]
-settings = true
-""",
-            encoding="utf-8",
+    def test_install_renders_the_plugin_config_and_records_it(self) -> None:
+        self.assertEqual(self._install(), 0)
+        rendered = self.destination / self._RENDERED
+        self.assertTrue(rendered.is_file())
+        self.assertTrue((self.destination / ".agents/plugins/raven/plugin.json").is_file())
+        self.assertEqual(
+            set(json.loads(rendered.read_text(encoding="utf-8"))["mcpServers"]), {"lsp", "semgrep"}
         )
-        rc = self._install()
-        self.assertEqual(rc, 0)
+        record = raven.load_manifest(self.destination)["files"][self._RENDERED]
+        self.assertEqual(record["installedSha256"], raven.file_sha256(rendered))
 
         rc, output = self._upgrade()
         self.assertEqual(rc, 0)
         self.assertNotIn("Upgraded", output)
-        self.assertIn(".gemini/settings.json", output)
 
-        rc, dry_run_out = self._upgrade(dry_run=True)
-        self.assertEqual(rc, 0)
-        self.assertIn(".gemini/settings.json", dry_run_out)
-        self.assertIn("Already up to date; will not copy:", dry_run_out)
+    def test_mcp_component_off_installs_no_plugin(self) -> None:
+        self._CONFIG = 'schema = 1\ntemplate = "python"\n'
+        self.assertEqual(self._install(), 0)
+        self.assertFalse((self.destination / ".agents" / "plugins").exists())
 
-    def test_user_edit_to_rendered_settings_is_handled_as_managed_file(self) -> None:
-        (self.destination / ".raven").mkdir(parents=True, exist_ok=True)
-        (self.destination / ".raven" / "config.toml").write_text(
-            """schema = 1
-template = "python"
-
-[components.gemini]
-settings = true
-""",
+    def test_user_edit_to_rendered_config_gets_a_guided_merge(self) -> None:
+        self.assertEqual(self._install(), 0)
+        rendered = self.destination / self._RENDERED
+        rendered.write_text('{"mcpServers": {}}\n', encoding="utf-8")
+        (self.common_dir / ".raven" / "mcp.json").write_text(
+            json.dumps({"mcpServers": {"semgrep": {"command": "semgrep", "args": ["serve"]}}}),
             encoding="utf-8",
         )
-        rc = self._install()
-        self.assertEqual(rc, 0)
-
-        # User customizes .gemini/settings.json
-        settings_path = self.destination / ".gemini" / "settings.json"
-        custom_content = '{\n  "custom": true,\n  "mcpServers": {}\n}\n'
-        settings_path.write_text(custom_content, encoding="utf-8")
-
-        # Upgrade leaves it untouched (local_only)
-        rc, dry_run_out = self._upgrade(dry_run=True)
-        self.assertEqual(rc, 0)
-        self.assertIn("Locally customized; template unchanged, so left untouched", dry_run_out)
-        self.assertIn(".gemini/settings.json", dry_run_out)
-
-        rc, output = self._upgrade()
-        self.assertEqual(rc, 0)
-        self.assertEqual(settings_path.read_text(encoding="utf-8"), custom_content)
-
-        # Now user accepts the edit
-        ns_accept = argparse.Namespace(
-            paths=[".gemini/settings.json"],
-            dry_run=False,
-            destination=str(self.destination),
-        )
-        with contextlib.redirect_stdout(io.StringIO()):
-            rc_accept = raven.cmd_accept(ns_accept)
-        self.assertEqual(rc_accept, 0)
-        # Template input changes: update common hooks
-        (self.common_dir / ".gemini" / "settings.json").write_text(
-            '{\n  "hooks": {\n    "SessionStart": [{"matcher": "startup", "hooks": [{"name": "updated", "type": "command", "command": "python scripts/updated.py"}]}]\n  }\n}\n',
-            encoding="utf-8",
-        )
-
-        # Upgrade should detect conflict and require merge
-        rc, dry_run_out = self._upgrade(dry_run=True)
-        self.assertEqual(rc, 0)
-        self.assertIn("Manual merge required", dry_run_out)
-        self.assertIn(".gemini/settings.json", dry_run_out)
-
         rc, output = self._upgrade()
         self.assertEqual(rc, 0)
         self.assertIn("Manual merge still required", output)
-        self.assertEqual(settings_path.read_text(encoding="utf-8"), custom_content)
-        diff_path = self.destination / ".raven" / "merge" / ".gemini" / "settings.json.diff"
-        self.assertTrue(diff_path.exists())
+        self.assertEqual(rendered.read_text(encoding="utf-8"), '{"mcpServers": {}}\n')
 
 
 class McpAndCodexConfigRendererTests(RavenTestCase):
@@ -1563,25 +1451,10 @@ class McpAndCodexConfigRendererTests(RavenTestCase):
         self.assertFalse((self.destination / ".raven" / "merge").exists())
 
 
-class GeminiTemplateShipmentTests(RavenTestCase):
-    """Acceptance tests for Issue #266: Ship the Gemini adapter template files."""
+class AntigravityTemplateShipmentTests(RavenTestCase):
+    """The real templates ship the Antigravity adapter as real files, and no Gemini one."""
 
-    def _install(self) -> int:
-        ns = argparse.Namespace(
-            destination=str(self.destination),
-            language="python",
-            args=None,
-            overrides=[],
-            dry_run=False,
-            include_readme=False,
-            adopt=[],
-            platform=None,
-        )
-        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
-            return raven.cmd_install(ns)
-
-    def test_gemini_only_destination_installs_real_files(self) -> None:
-        """Gemini-only destination (Claude/Codex off) installs all Gemini files as real files."""
+    def test_antigravity_only_destination_installs_real_files(self) -> None:
         (self.destination / ".raven").mkdir(parents=True, exist_ok=True)
         (self.destination / ".raven" / "config.toml").write_text(
             """schema = 1
@@ -1601,80 +1474,77 @@ scripts = false
 subagents = false
 rules = false
 
-[components.gemini]
-root_instructions = true
-settings = true
+[components.antigravity]
 hooks = true
 scripts = true
 subagents = true
-rules = true
+mcp = true
 """,
             encoding="utf-8",
         )
-        rc = self._install()
-        self.assertEqual(rc, 0)
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(raven.cmd_install(install_ns(self.destination)), 0)
 
-        # Every Gemini file arrives as a real file (not symlink)
-        self.assertTrue((self.destination / "GEMINI.md").is_file())
-        self.assertFalse((self.destination / "GEMINI.md").is_symlink())
-
-        settings = self.destination / ".gemini" / "settings.json"
-        self.assertTrue(settings.is_file())
-        self.assertFalse(settings.is_symlink())
-
-        policy = self.destination / ".gemini" / "policies" / "raven.toml"
-        self.assertTrue(policy.is_file())
-        self.assertFalse(policy.is_symlink())
-
-        agents = [
-            "raven-code-reviewer.md",
-            "raven-codebase-cartographer.md",
-            "raven-prose-reviewer.md",
-            "raven-refactor-reviewer.md",
-            "raven-security-reviewer.md",
-            "raven-test-debugger.md",
+        agents = self.destination / ".agents"
+        expected = [
+            "hooks.json",
+            "plugins/raven/plugin.json",
+            "plugins/raven/mcp_config.json",
+            *(
+                f"agents/{name}.md"
+                for name in (
+                    "raven-code-reviewer",
+                    "raven-codebase-cartographer",
+                    "raven-prose-reviewer",
+                    "raven-refactor-reviewer",
+                    "raven-security-reviewer",
+                    "raven-test-debugger",
+                )
+            ),
+            *(
+                f"hooks/{name}"
+                for name in (
+                    "raven-agy-hook.py",
+                    "raven-run-hook.sh",
+                    "raven-pre-bash-guard.py",
+                    "raven-pre-edit-guard.py",
+                    "raven-session-checkpoint.py",
+                    "raven-post-edit-format.py",
+                    "raven-pre-read-secret-guard.py",
+                    "raven-skeleton-read-guard.py",
+                )
+            ),
+            *(
+                f"scripts/{name}.py"
+                for name in (
+                    "raven-capability-roster",
+                    "raven-debloat-history",
+                    "raven-review-prose",
+                    "raven-session",
+                    "raven-skeleton",
+                    "raven-tool-check",
+                )
+            ),
         ]
-        for name in agents:
-            p = self.destination / ".gemini" / "agents" / name
-            self.assertTrue(p.is_file(), f"{p} should be a real file")
-            self.assertFalse(p.is_symlink(), f"{p} should not be a symlink")
+        for relative in expected:
+            path = agents / relative
+            with self.subTest(path=relative):
+                self.assertTrue(path.is_file())
+                self.assertFalse(path.is_symlink())
 
-        hooks = [
-            "raven-run-hook.sh",
-            "raven-pre-bash-guard.py",
-            "raven-pre-bash-test-scope.py",
-            "raven-pre-edit-guard.py",
-            "raven-session-checkpoint.py",
-            "raven-post-bash-summarize.py",
-            "raven-post-bash-truncate.py",
-            "raven-post-edit-format.py",
-            "raven-pre-read-secret-guard.py",
-            "raven-skeleton-read-guard.py",
-        ]
-        for name in hooks:
-            p = self.destination / ".gemini" / "hooks" / name
-            self.assertTrue(p.is_file(), f"{p} should be a real file")
-            self.assertFalse(p.is_symlink(), f"{p} should not be a symlink")
+        # Every script hooks.json names was installed beside it.
+        wiring = json.loads((agents / "hooks.json").read_text(encoding="utf-8"))
+        for name, events in wiring.items():
+            for groups in events.values():
+                for group in groups:
+                    for handler in group.get("hooks", [group]):
+                        script = handler["command"].split()[-1]
+                        with self.subTest(hook=name):
+                            self.assertTrue((self.destination / script).is_file(), script)
 
-        scripts = [
-            "raven-capability-roster.py",
-            "raven-debloat-history.py",
-            "raven-review-prose.py",
-            "raven-session.py",
-            "raven-skeleton.py",
-            "raven-tool-check.py",
-        ]
-        for name in scripts:
-            p = self.destination / ".gemini" / "scripts" / name
-            self.assertTrue(p.is_file(), f"{p} should be a real file")
-            self.assertFalse(p.is_symlink(), f"{p} should not be a symlink")
-
-        # Claude and Codex adapter components do not arrive
+        self.assertFalse((self.destination / "GEMINI.md").exists())
+        self.assertFalse((self.destination / ".gemini").exists())
         self.assertFalse((self.destination / ".claude" / "hooks").exists())
-        self.assertFalse((self.destination / ".claude" / "scripts").exists())
-        self.assertFalse((self.destination / ".claude" / "settings.json").exists())
-        self.assertFalse((self.destination / ".claude" / "agents").exists())
-        self.assertFalse((self.destination / ".claude" / "rules").exists())
         self.assertFalse((self.destination / ".codex").exists())
 
 

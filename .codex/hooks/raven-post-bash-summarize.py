@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import json
-import os
 import re
 import shlex
 import shutil
@@ -154,9 +153,6 @@ def _output_line_count(payload: dict) -> int | None:
         return len(response.splitlines())
     if not isinstance(response, dict):
         return None
-    content = response.get("llmContent")
-    if isinstance(content, str):
-        return len(content.splitlines())
     streams = [response[key] for key in ("stdout", "stderr") if isinstance(response.get(key), str)]
     if not streams:
         return None
@@ -175,16 +171,6 @@ def _runner_is_quiet(command: str) -> bool:
             return not flags & {"-v", "-json"}
         return bool(flags & QUIET_FLAGS.get(runner, frozenset()))
     return False
-
-
-def _is_gemini_hook(payload: dict) -> bool:
-    if "GEMINI_PROJECT_DIR" in os.environ:
-        return True
-    event = payload.get("hook_event_name")
-    if event in ("BeforeTool", "AfterTool"):
-        return True
-    tool = payload.get("tool_name")
-    return tool in ("run_shell_command", "read_file", "write_file", "replace")
 
 
 def _needs_nudge(payload: dict, command: str) -> bool:
@@ -215,19 +201,7 @@ def main() -> int:
             f"Consider running noisy commands through RTK when exact raw output"
             f" is not required: {command}"
         )
-        if _is_gemini_hook(payload):
-            print(
-                json.dumps(
-                    {
-                        "systemMessage": hint,
-                        "hookSpecificOutput": {
-                            "hookEventName": "AfterTool",
-                            "additionalContext": hint,
-                        },
-                    }
-                )
-            )
-        elif "hook_event_name" in payload or "tool_name" in payload:
+        if "hook_event_name" in payload or "tool_name" in payload:
             print(
                 json.dumps(
                     {

@@ -75,6 +75,7 @@ class ParseMaxLinesTests(RavenTestCase):
         self.assertEqual(module.parse_max_lines("[bash_output]\nmax_lines = -5\n"), 150)
 
 
+# raven-hygiene: allow -- tests for the retired Gemini CLI adapter
 class EndToEndTests(RavenTestCase):
     """Run the hook from an installed layout with a private temp directory."""
 
@@ -133,39 +134,6 @@ class EndToEndTests(RavenTestCase):
         self.assertEqual(
             Path(path).read_text(encoding="utf-8"), self._payload(300)["tool_response"]["stdout"]
         )
-
-    def test_gemini_payload_replaces_oversized_result_with_deny_decision(self):
-        hook = self._install("[bash_output]\nmax_lines = 50\n")
-        payload = {
-            "session_id": "gemini-123",
-            "hook_event_name": "AfterTool",
-            "tool_name": "run_shell_command",
-            "tool_input": {"command": "pytest -q"},
-            "tool_response": {
-                "llmContent": "Output: "
-                + "".join(f"out {i}\n" for i in range(300))
-                + "Exit Code: 0",
-                "returnDisplay": "out",
-                "error": None,
-            },
-        }
-        result = self._run(hook, payload)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        data = json.loads(result.stdout)
-        self.assertEqual(data["decision"], "deny")
-        self.assertIn("Full output:", data["reason"])
-        self.assertEqual(len(data["reason"].splitlines()), 51)
-
-    def test_gemini_empty_output_is_left_alone(self):
-        hook = self._install("[bash_output]\nmax_lines = 50\n")
-        payload = {
-            "session_id": "g",
-            "hook_event_name": "AfterTool",
-            "tool_name": "run_shell_command",
-            "tool_input": {"command": "true"},
-            "tool_response": {"llmContent": "Output: (empty)\nExit Code: 0"},
-        }
-        self.assertEqual(self._run(hook, payload).stdout, "")
 
     def _spill_path(self, text: str) -> str:
         line = next(line for line in text.splitlines() if "Full output:" in line)

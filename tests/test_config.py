@@ -1,6 +1,7 @@
 import argparse
 import contextlib
 import io
+import tomllib
 import unittest
 
 from helpers import REPO_ROOT, RavenTestCase, raven
@@ -19,60 +20,131 @@ class BuildConfigTests(unittest.TestCase):
         self.assertEqual(config.components, raven.DEFAULT_COMPONENTS)
         # Must not alias the module-level defaults.
         self.assertIsNot(config.components, raven.DEFAULT_COMPONENTS)
-        self.assertEqual(config.gemini_components, raven.DEFAULT_GEMINI_COMPONENTS)
-        self.assertIsNot(config.gemini_components, raven.DEFAULT_GEMINI_COMPONENTS)
-        self.assertTrue(all(v is False for v in raven.DEFAULT_GEMINI_COMPONENTS.values()))
+        self.assertEqual(config.antigravity_components, raven.DEFAULT_ANTIGRAVITY_COMPONENTS)
+        self.assertIsNot(config.antigravity_components, raven.DEFAULT_ANTIGRAVITY_COMPONENTS)
+        self.assertTrue(all(v is False for v in raven.DEFAULT_ANTIGRAVITY_COMPONENTS.values()))
 
-    def test_gemini_component_overrides_merge_over_defaults(self):
+    def test_antigravity_component_overrides_merge_over_defaults(self):
         config = raven.build_config(
-            {"components": {"gemini": {"settings": True, "hooks": True}}},
+            {"components": {"antigravity": {"hooks": True, "mcp": True}}},
             exists=True,
         )
-        self.assertTrue(config.gemini_components["settings"])
-        self.assertTrue(config.gemini_components["hooks"])
-        self.assertFalse(config.gemini_components["scripts"])
-        self.assertFalse(config.gemini_components["subagents"])
-        self.assertFalse(config.gemini_components["rules"])
-        self.assertFalse(config.gemini_components["root_instructions"])
+        self.assertTrue(config.antigravity_components["hooks"])
+        self.assertTrue(config.antigravity_components["mcp"])
+        self.assertFalse(config.antigravity_components["scripts"])
+        self.assertFalse(config.antigravity_components["subagents"])
 
-    def test_gemini_component_excluded(self):
+    def test_antigravity_component_excluded(self):
         config_default = raven.build_config({}, exists=False)
-        self.assertTrue(raven.gemini_component_excluded("GEMINI.md", config_default))
-        self.assertTrue(raven.gemini_component_excluded(".gemini/settings.json", config_default))
-        self.assertFalse(raven.gemini_component_excluded("AGENTS.md", config_default))
-        self.assertFalse(raven.gemini_component_excluded(".claude/settings.json", config_default))
-
-    def test_component_disabled_respects_gemini_components(self):
-        config_default = raven.build_config({}, exists=False)
-        self.assertTrue(raven.component_disabled("GEMINI.md", config_default))
-        self.assertTrue(raven.component_disabled(".gemini/settings.json", config_default))
-        self.assertTrue(raven.component_disabled(".gemini/hooks/test.py", config_default))
-        self.assertTrue(raven.component_disabled(".gemini/scripts/test.py", config_default))
-        self.assertTrue(raven.component_disabled(".gemini/agents/test.md", config_default))
-        self.assertTrue(raven.component_disabled(".gemini/policies/test.toml", config_default))
+        for path in (
+            ".agents/hooks.json",
+            ".agents/hooks/raven-agy-hook.py",
+            ".agents/scripts/raven-skeleton.py",
+            ".agents/agents/raven-code-reviewer.md",
+            ".agents/plugins/raven/mcp_config.json",
+        ):
+            with self.subTest(path=path):
+                self.assertTrue(raven.antigravity_component_excluded(path, config_default))
+                self.assertTrue(raven.component_disabled(path, config_default))
+        for path in ("AGENTS.md", ".agents/skills/raven-plan/SKILL.md", ".claude/settings.json"):
+            with self.subTest(path=path):
+                self.assertFalse(raven.antigravity_component_excluded(path, config_default))
 
         config_enabled = raven.build_config(
             {
                 "components": {
-                    "gemini": {
-                        "root_instructions": True,
-                        "settings": True,
-                        "hooks": True,
-                        "scripts": True,
-                        "subagents": True,
-                        "rules": True,
-                    }
+                    "antigravity": dict.fromkeys(raven.DEFAULT_ANTIGRAVITY_COMPONENTS, True)
                 }
             },
             exists=True,
         )
-        self.assertFalse(raven.component_disabled("GEMINI.md", config_enabled))
-        self.assertFalse(raven.component_disabled(".gemini/settings.json", config_enabled))
-        self.assertFalse(raven.component_disabled(".gemini/hooks/test.py", config_enabled))
-        self.assertFalse(raven.component_disabled(".gemini/scripts/test.py", config_enabled))
-        self.assertFalse(raven.component_disabled(".gemini/agents/test.md", config_enabled))
-        self.assertFalse(raven.component_disabled(".gemini/policies/test.toml", config_enabled))
+        self.assertFalse(raven.component_disabled(".agents/hooks.json", config_enabled))
+        self.assertFalse(
+            raven.component_disabled(".agents/plugins/raven/plugin.json", config_enabled)
+        )
 
+    def test_unmigrated_gemini_section_is_read_as_antigravity(self):
+        # An upgrade reads the config before it rewrites it, so the same run
+        # must already install what the migrated section will say.
+        config = raven.build_config(
+            {"components": {"gemini": {"settings": True, "hooks": True, "rules": True}}},
+            exists=True,
+        )
+        self.assertEqual(
+            config.antigravity_components,
+            {"hooks": True, "scripts": False, "subagents": False, "mcp": True},
+        )
+
+    def test_antigravity_section_wins_over_a_leftover_gemini_section(self):
+        config = raven.build_config(
+            {"components": {"gemini": {"hooks": True}, "antigravity": {"hooks": False}}},
+            exists=True,
+        )
+        self.assertFalse(config.antigravity_components["hooks"])
+
+    def test_non_boolean_gemini_value_fails_closed(self):
+        with self.assertRaises(raven.ConfigError):
+            raven.build_config({"components": {"gemini": {"hooks": "yes"}}}, exists=True)
+
+
+class MigrateGeminiSectionTests(unittest.TestCase):
+    TEMPLATE = raven.default_config_text("python", False)
+
+    def _legacy(self, **values):
+        lines = "".join(f"{key} = {str(value).lower()}\n" for key, value in values.items())
+        return (
+            '[components.codex]\nhooks = true\n\n[components.gemini]\n# old comment\n'
+            f"{lines}\n[exclude]\npaths = []\n"
+        )
+
+    def test_rewrites_counterpart_keys_and_drops_the_rest(self):
+        text = self._legacy(root_instructions=True, settings=True, hooks=True, rules=True)
+        updated, migrated = raven.migrate_gemini_section(text, self.TEMPLATE)
+        self.assertEqual(migrated, {"hooks": True, "mcp": True})
+        self.assertNotIn("[components.gemini]", updated)
+        parsed = tomllib.loads(updated)
+        self.assertEqual(
+            parsed["components"]["antigravity"],
+            {"hooks": True, "scripts": False, "subagents": False, "mcp": True},
+        )
+        self.assertEqual(parsed["components"]["codex"], {"hooks": True})
+        self.assertEqual(parsed["exclude"], {"paths": []})
+
+    def test_second_run_is_a_no_op(self):
+        once, _ = raven.migrate_gemini_section(self._legacy(scripts=True), self.TEMPLATE)
+        twice, migrated = raven.migrate_gemini_section(once, self.TEMPLATE)
+        self.assertEqual(twice, once)
+        self.assertEqual(migrated, {})
+
+    def test_existing_antigravity_section_is_kept_as_written(self):
+        text = self._legacy(hooks=True) + "\n[components.antigravity]\nhooks = false\n"
+        updated, migrated = raven.migrate_gemini_section(text, self.TEMPLATE)
+        self.assertIsNone(migrated)
+        parsed = tomllib.loads(updated)
+        self.assertNotIn("gemini", parsed["components"])
+        self.assertEqual(parsed["components"]["antigravity"], {"hooks": False})
+
+    def test_a_header_with_a_trailing_comment_is_migrated(self):
+        text = self._legacy(hooks=True).replace(
+            "[components.gemini]\n", "[components.gemini]  # turned on for agy trials\n"
+        )
+        updated, migrated = raven.migrate_gemini_section(text, self.TEMPLATE)
+        self.assertEqual(migrated, {"hooks": True})
+        self.assertNotIn("[components.gemini]", updated)
+        self.assertTrue(tomllib.loads(updated)["components"]["antigravity"]["hooks"])
+
+    def test_the_users_own_comments_move_to_the_new_section(self):
+        text = self._legacy(hooks=True).replace(
+            "# old comment\n",
+            "# Gemini CLI hook scripts under .gemini/hooks/raven-*.\n# ask ops before enabling\n",
+        )
+        updated, _ = raven.migrate_gemini_section(text, self.TEMPLATE)
+        section = updated[updated.index("[components.antigravity]") : updated.index("[exclude]")]
+        self.assertIn("# ask ops before enabling", section)
+        self.assertNotIn(".gemini/hooks", updated)
+
+
+class BuildConfigComponentTests(unittest.TestCase):
     def test_component_overrides_merge_over_defaults(self):
         config = raven.build_config(
             {"components": {"hooks": False, "unknown": True}},
@@ -774,8 +846,8 @@ class PlatformDryRunTests(RavenTestCase):
 class ComponentSetCoverageTests(unittest.TestCase):
     """Every component map Raven defines must be documented by the starter config.
 
-    `[components.gemini]` was absent from config.toml.tmpl for a whole release
-    (#262) while `DEFAULT_GEMINI_COMPONENTS` already existed, so a repo
+    A per-agent section was once absent from config.toml.tmpl for a whole release
+    (#262) while its defaults already existed, so a repo
     regenerating its config still could not discover the adapter -- and nothing
     failed. Driven off the constants rather than a literal key list, so a new
     component map, or a new key in an existing one, fails here until the
@@ -787,14 +859,18 @@ class ComponentSetCoverageTests(unittest.TestCase):
         ("components", "components", raven.DEFAULT_COMPONENTS),
         ("components.claude", "claude_components", raven.DEFAULT_CLAUDE_COMPONENTS),
         ("components.codex", "codex_components", raven.DEFAULT_CODEX_COMPONENTS),
-        ("components.gemini", "gemini_components", raven.DEFAULT_GEMINI_COMPONENTS),
+        (
+            "components.antigravity",
+            "antigravity_components",
+            raven.DEFAULT_ANTIGRAVITY_COMPONENTS,
+        ),
     )
 
     @staticmethod
     def _declared_keys(text):
         """Section name -> keys it actually assigns, ignoring commented-out examples.
 
-        A plain substring search cannot tell `[components.gemini]` from the
+        A plain substring search cannot tell `[components.antigravity]` from the
         commented `# [sources.superpowers]` example, and cannot tell which
         section a `hooks = true` line belongs to -- `hooks` is a key in three
         of these maps.
