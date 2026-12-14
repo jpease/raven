@@ -23,6 +23,7 @@ from raven_lib.config import (
     build_config,
     parse_config_toml,
     replace_optional_mcp_line,
+    update_config_optional_mcp,
 )
 from raven_lib.doctor import optional_mcp_findings
 from raven_lib.optional_mcp import decide_optional_mcp, servers_configured_in
@@ -69,6 +70,33 @@ class OptionalMcpConfigTests(RavenTestCase):
         bare_header = "[mcp]\n[other]\nx = 1\n"
         inserted = replace_optional_mcp_line(bare_header, ["gitnexus"])
         self.assertTrue(inserted.startswith('[mcp]\noptional = ["gitnexus"]\n'))
+
+    def test_multiline_array_is_replaced_whole(self):
+        text = '[mcp]\noptional = [\n  "gitnexus", # note\n  "a]b",\n]\n[other]\nx = 1\n'
+        for names in ([], ["gitnexus"]):
+            replaced = replace_optional_mcp_line(text, names)
+            self.assertEqual(_config(replaced).optional_mcp, names)
+            self.assertEqual(parse_config_toml(replaced).get("other"), {"x": 1})
+
+    def test_array_continuation_line_is_not_a_header(self):
+        text = 'exclude_paths = [\n  ["x"],\n]\n[mcp]\noptional = []\n'
+        replaced = replace_optional_mcp_line(text, ["gitnexus"])
+        self.assertEqual(_config(replaced).optional_mcp, ["gitnexus"])
+
+    def test_spaced_and_quoted_header_spellings_are_the_mcp_table(self):
+        for header in ("[ mcp ]", '["mcp"]'):
+            replaced = replace_optional_mcp_line(f"{header}\noptional = []\n", ["gitnexus"])
+            self.assertEqual(_config(replaced).optional_mcp, ["gitnexus"])
+
+    def test_writer_aborts_and_leaves_file_unchanged_on_invalid_toml(self):
+        path = self.destination / "config.toml"
+        path.write_text("[mcp]\noptional = []\n", encoding="utf-8")
+        with (
+            mock.patch("raven_lib.config.replace_optional_mcp_line", return_value="oops = [\n"),
+            self.assertRaises(ConfigError),
+        ):
+            update_config_optional_mcp(path, ["gitnexus"])
+        self.assertEqual(path.read_text(encoding="utf-8"), "[mcp]\noptional = []\n")
 
 
 class OptionalMcpRenderTests(RavenTestCase):

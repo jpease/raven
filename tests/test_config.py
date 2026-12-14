@@ -5,6 +5,7 @@ import tomllib
 import unittest
 
 from helpers import REPO_ROOT, RavenTestCase, raven
+from raven_lib.config import append_missing_config_sections, missing_config_sections
 
 
 class BuildConfigTests(unittest.TestCase):
@@ -468,6 +469,27 @@ class ReplacePlatformLineTests(unittest.TestCase):
         result = raven.replace_platform_line("", "gitlab")
         self.assertIn("[issue_tracker]", result)
         self.assertIn('platform = "gitlab"', result)
+
+
+class SyncSpellingTests(unittest.TestCase):
+    def test_equivalent_header_spellings_are_not_missing(self):
+        template = "[components.codex]\nx = true\n\n[edit_guard]\ny = 1\n"
+        for dest in (
+            "[ components.codex ]\nx = true\n[ edit_guard ]\n",
+            '[components."codex"]\n["edit_guard"]\n',
+            "[components]\ncodex = { x = true }\n[edit_guard]\n",
+        ):
+            with self.subTest(dest=dest):
+                self.assertEqual(missing_config_sections(dest, template), [])
+                updated, appended = append_missing_config_sections(dest, template)
+                self.assertEqual((updated, appended), (dest, []))
+
+    def test_truly_missing_section_is_still_appended(self):
+        updated, appended = append_missing_config_sections(
+            "[ components.codex ]\n", "[components.codex]\n\n[edit_guard]\ny = 1\n"
+        )
+        self.assertEqual(appended, ["[edit_guard]"])
+        self.assertEqual(tomllib.loads(updated)["edit_guard"], {"y": 1})
 
 
 class ConfigTests(RavenTestCase):
