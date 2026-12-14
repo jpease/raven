@@ -9,7 +9,7 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-from .constants import KIND_SYMLINK, STARTER_TOOL_CONFIG_PATHS
+from .constants import KIND_SYMLINK, NON_TEMPLATE_DIRS, STARTER_TOOL_CONFIG_PATHS
 from .hashing import destination_fingerprint
 from .manifest import parse_record
 from .models import Fingerprint, ManifestRecord, OrphanClassification
@@ -37,6 +37,46 @@ def shipped_relatives(template: Path, destination: Path) -> set[str]:
     resolved = set(entries_for_destination(template, set(), None, destination))
     resolved |= set(STARTER_TOOL_CONFIG_PATHS)
     return resolved
+
+
+#: Top-level directories Raven installs namespaced (``raven-*``) files into.
+_AGENT_DIRS = {".agents", ".antigravity", ".claude", ".codex", ".gemini"}
+
+
+#: Root-level files earlier Raven versions shipped that no template carries now.
+_RETIRED_ROOT_FILES = {"GEMINI.md"}
+
+
+def is_raven_owned_path(relative: str) -> bool:
+    """Whether ``relative`` sits in the Raven namespace (``.claude/docs/raven-namespace.md``).
+
+    ``.raven/`` is wholly Raven's, as are retired root files; under an agent directory a path is Raven's
+    when any segment is ``raven-*`` or ``raven.*`` (e.g. ``raven.rules``).
+    """
+    parts = relative.split("/")
+    if parts[0] == ".raven" or relative in _RETIRED_ROOT_FILES:
+        return True
+    return parts[0] in _AGENT_DIRS and any(p.startswith(("raven-", "raven.")) for p in parts[1:])
+
+
+def ever_shippable_relatives(template: Path, destination: Path) -> set[str]:
+    """Paths any template under this template's repo root ships today.
+
+    With ``is_raven_owned_path`` this bounds what Raven could ever have
+    written, so a forged manifest record for an unrelated in-repo file is never
+    a deletion target (#405). Sibling templates are included because switching
+    templates legitimately orphans the previous template's files.
+    """
+    shippable = shipped_relatives(template, destination)
+    for sibling in template.parent.iterdir():
+        if (
+            sibling.is_dir()
+            and sibling != template
+            and not sibling.name.startswith(".")
+            and sibling.name not in NON_TEMPLATE_DIRS
+        ):
+            shippable |= shipped_relatives(sibling, destination)
+    return shippable
 
 
 def is_canonical_manifest_key(relative: object) -> bool:
@@ -137,6 +177,7 @@ def classify_orphans(template: Path, destination: Path, manifest: dict) -> Orpha
         return OrphanClassification([], [], [])
     shipped = shipped_relatives(template, destination)
     orphans = sorted(set(tracked) - shipped)
+    shippable = ever_shippable_relatives(template, destination)
 
     will_remove: list[str] = []
     orphan_modified: list[str] = []
@@ -144,6 +185,13 @@ def classify_orphans(template: Path, destination: Path, manifest: dict) -> Orpha
     for relative in orphans:
         target = _safe_relative(destination, relative)
         if target is None:
+            continue
+        if relative not in shippable and not is_raven_owned_path(relative):
+            print(
+                f"warning: manifest lists {relative!r}, which Raven never ships; "
+                "leaving it in place.",
+                file=sys.stderr,
+            )
             continue
         record = parse_record(tracked.get(relative))
         fingerprint = destination_fingerprint(target)
