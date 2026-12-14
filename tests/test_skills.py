@@ -1,5 +1,6 @@
 import contextlib
 import io
+import os
 import re
 import shutil
 import subprocess
@@ -224,6 +225,26 @@ class SkillsTests(RavenTestCase):
         files = raven.load_manifest(self.destination)["files"]
         self.assertNotIn(".claude/skills", files)
         self.assertIn(".claude/skills/raven-commit/SKILL.md", files)
+
+    def test_a_custom_skills_symlink_is_refused_and_left_intact(self):
+        shared = self.destination / "shared-skills" / "team-skill"
+        shared.mkdir(parents=True)
+        (shared / "SKILL.md").write_text("# team\n", encoding="utf-8")
+        (self.destination / ".claude").mkdir(exist_ok=True)
+        skills = self.destination / ".claude" / "skills"
+        if skills.is_symlink() or skills.exists():
+            shutil.rmtree(skills) if not skills.is_symlink() else skills.unlink()
+        skills.symlink_to("../shared-skills")
+
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            rc = raven._run(
+                self.destination, raven.load_config(self.destination), "python", False, False, []
+            )
+
+        self.assertNotEqual(rc, 0)
+        self.assertTrue(skills.is_symlink())
+        self.assertEqual(os.readlink(skills), "../shared-skills")
+        self.assertEqual(sorted(p.name for p in shared.parent.iterdir()), ["team-skill"])
 
     def test_a_project_owned_skill_is_mirrored_once(self):
         # A skill the project owns is not a template entry, so per-file

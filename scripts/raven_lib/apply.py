@@ -9,6 +9,7 @@ risking a write.
 from __future__ import annotations
 
 import os
+import posixpath
 import shutil
 import subprocess
 import sys
@@ -208,7 +209,7 @@ def classify(
     # symlink and leave Claude Code with no skills at all. Treat the copies as
     # absent while the link stands: they genuinely do not exist yet at their
     # own paths.
-    legacy_skills_link = (destination / SKILLS_COMPAT_PATH).is_symlink()
+    legacy_skills_link = is_legacy_skills_link(destination)
     compat_prefix = f"{SKILLS_COMPAT_PATH}/"
     for entry in entry_iter:
         target = destination / entry.relative
@@ -269,13 +270,12 @@ def find_path_collisions(destination: Path, relatives: Iterable[str]) -> list[st
         for depth in range(1, len(parts)):
             ancestor_rel = "/".join(parts[:depth])
             ancestor = destination / ancestor_rel
-            if ancestor_rel == SKILLS_COMPAT_PATH and ancestor.is_symlink():
+            if ancestor_rel == SKILLS_COMPAT_PATH and is_legacy_skills_link(destination):
                 # The one ancestor an apply repairs instead of refusing: a
                 # pre-#274 install left `.claude/skills` as a symlink, and
-                # `migrate_skills_compat_dir` unlinks it before any write. Safe
-                # whatever the link points at, precisely because it is removed
-                # rather than written through -- but only while that migration
-                # runs first, which `apply_plan` guarantees.
+                # `migrate_skills_compat_dir` unlinks it before any write. Only
+                # that exact legacy link: any other target is the user's own
+                # wiring and falls through to the symlink-ancestor collision.
                 continue
             # A symlink ancestor would route writes through its target (escaping
             # the destination), and any non-directory ancestor would make the
@@ -283,6 +283,17 @@ def find_path_collisions(destination: Path, relatives: Iterable[str]) -> list[st
             if _any_exists(ancestor) and (ancestor.is_symlink() or not ancestor.is_dir()):
                 collisions.add(ancestor_rel)
     return sorted(collisions)
+
+
+LEGACY_SKILLS_LINK_TARGET = "../.agents/skills"
+
+
+def is_legacy_skills_link(destination: Path) -> bool:
+    """Whether `.claude/skills` is the exact symlink a pre-#274 install left."""
+    link = destination / SKILLS_COMPAT_PATH
+    if not link.is_symlink():
+        return False
+    return posixpath.normpath(os.readlink(link)) == LEGACY_SKILLS_LINK_TARGET
 
 
 def migrate_skills_compat_dir(destination: Path) -> bool:
@@ -295,7 +306,7 @@ def migrate_skills_compat_dir(destination: Path) -> bool:
     manifest then cannot reconcile.
     """
     target = destination / SKILLS_COMPAT_PATH
-    if not target.is_symlink():
+    if not is_legacy_skills_link(destination):
         return False
     target.unlink()
     return True
