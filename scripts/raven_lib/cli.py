@@ -618,7 +618,11 @@ def _run(
         return 2
 
     if write_config is not None:
-        rc = write_config()
+        try:
+            rc = write_config()
+        except ConfigError as exc:
+            print(f"error: {exc}; the config file is unchanged.", file=sys.stderr)
+            return 2
         if rc != 0:
             return rc
 

@@ -15,7 +15,9 @@ import json
 import re
 import string
 import tomllib
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 from .constants import (
     ANTIGRAVITY_COMPONENT_PATHS,
@@ -32,8 +34,8 @@ from .constants import (
 )
 from .models import RavenConfig, SourceSpec
 
-_ISSUE_TRACKER_SECTION_RE = re.compile(r"^\s*\[([^\]]+)\]")
-_PLATFORM_LINE_RE = re.compile(r"^\s*platform\s*=")
+#: A `key = ` line start (bare, quoted or dotted key); `#` is excluded so a comment never matches.
+_KEY_LINE_RE = re.compile(r"""^\s*([\w\-."' ]+?)\s*=""")
 
 
 class ConfigError(Exception):
@@ -43,6 +45,26 @@ class ConfigError(Exception):
     fail closed (report the error and make no changes) instead of falling back
     to a default template or silently ignoring malformed input.
     """
+
+
+def write_config_text(
+    path: Path, text: str, check: Callable[[dict[str, object]], bool] | None = None
+) -> None:
+    """Write ``text`` to ``path`` only if it parses as TOML and passes ``check``.
+
+    Every config writer edits text by hand to keep the starter config's
+    comments, so none can be trusted to emit valid TOML on its own; this is
+    the one place that refuses to leave the file unreadable.
+    """
+    try:
+        parsed = tomllib.loads(text)
+    except tomllib.TOMLDecodeError as exc:
+        raise ConfigError(
+            f"refusing to edit {path.name}: result is not valid TOML ({exc})"
+        ) from exc
+    if check is not None and not check(parsed):
+        raise ConfigError(f"refusing to edit {path.name}: the edited value does not read back")
+    path.write_text(text, encoding="utf-8")
 
 
 def parse_config_toml(text: str) -> dict[str, object]:
@@ -254,6 +276,92 @@ def default_config_text(template_name: str, include_readme: bool, platform: str 
     )
 
 
+def _value_end(lines: list[str], i: int, col: int) -> int:
+    """Index of the last line of the TOML value starting at ``lines[i][col:]``.
+
+    Bracket-matches across lines while respecting strings (basic, literal and
+    their triple-quoted forms) and ``#`` comments, so an array's continuation
+    lines are never mistaken for headers or keys.
+    """
+    depth = 0
+    mode: str | None = None
+    while i < len(lines):
+        line, j = lines[i], col
+        while j < len(line):
+            c = line[j]
+            if mode is not None:
+                if c == "\\" and mode in ('"', '"""'):
+                    j += 2
+                    continue
+                if line.startswith(mode, j):
+                    j += len(mode)
+                    mode = None
+                    continue
+                j += 1
+                continue
+            if c == "#":
+                break
+            if line.startswith(('"""', "'''"), j):
+                mode = line[j : j + 3]
+                j += 3
+                continue
+            if c in "\"'":
+                mode = c
+            elif c in "[{":
+                depth += 1
+            elif c in "]}":
+                depth -= 1
+            j += 1
+        if mode in ('"', "'"):  # a single-line string cannot span lines
+            mode = None
+        if depth <= 0 and mode is None:
+            return i
+        i, col = i + 1, 0
+    return len(lines) - 1
+
+
+def _header_path(line: str) -> tuple[str, ...] | None:
+    """Dotted table path a header line declares, however it is spelled; None otherwise."""
+    if not line.lstrip().startswith("["):
+        return None
+    try:
+        node: Any = tomllib.loads(line)
+    except tomllib.TOMLDecodeError:
+        return None
+    path: list[str] = []
+    while True:
+        if isinstance(node, list) and node:
+            node = node[0]
+        if not isinstance(node, dict) or len(node) != 1:
+            return tuple(path)
+        ((key, node),) = node.items()
+        path.append(key)
+
+
+def _statements(lines: list[str]):
+    """Yield ``(first, last, header path, key)`` per top-level statement.
+
+    A header has a path and no key; a ``key = value`` statement spans every
+    line of its value and has a key and no path; blank and comment lines have
+    neither.
+    """
+    i = 0
+    while i < len(lines):
+        path = _header_path(lines[i])
+        if path is not None:
+            yield i, i, path, None
+            i += 1
+            continue
+        m = _KEY_LINE_RE.match(lines[i])
+        if m:
+            end = _value_end(lines, i, m.end())
+            yield i, end, None, m.group(1).strip().strip("\"'")
+            i = end + 1
+            continue
+        yield i, i, None, None
+        i += 1
+
+
 def _section_blocks(text: str) -> dict[str, str]:
     """Split config text into ``{section header: block text}``, preamble under ``""``.
 
@@ -266,17 +374,33 @@ def _section_blocks(text: str) -> dict[str, str]:
     """
     blocks: dict[str, list[str]] = {"": []}
     current = ""
-    for line in text.splitlines(keepends=True):
-        header = _SECTION_HEADER_RE.match(line)
-        if header:
-            current = header.group(1)
+    lines = text.splitlines(keepends=True)
+    for first, last, path, _key in _statements(lines):
+        if path is not None:
+            current = _header_text(lines[first])
             blocks.setdefault(current, [])
-        blocks[current].append(line)
+        blocks[current].extend(lines[first : last + 1])
     return {header: "".join(lines) for header, lines in blocks.items()}
 
 
 #: A table header, keyed without the trailing `# comment` TOML allows after it.
 _SECTION_HEADER_RE = re.compile(r"^\s*(\[\[?[^\[\]]+\]\]?)\s*(?:#.*)?$")
+
+
+def _header_text(line: str) -> str:
+    header = _SECTION_HEADER_RE.match(line)
+    return header.group(1) if header else line.strip()
+
+
+def _declared(parsed: dict[str, object], path: tuple[str, ...]) -> bool:
+    node: Any = parsed
+    for key in path:
+        if isinstance(node, list) and node:
+            node = node[-1]
+        if not isinstance(node, dict) or key not in node:
+            return False
+        node = node[key]
+    return True
 
 
 def missing_config_sections(text: str, template_text: str) -> list[str]:
@@ -287,8 +411,16 @@ def missing_config_sections(text: str, template_text: str) -> list[str]:
     Raven overruling that. A wholly absent section carries no such decision --
     it predates the release that added it.
     """
-    present = set(_section_blocks(text))
-    return [header for header in _section_blocks(template_text) if header and header not in present]
+    parsed = parse_config_toml(text)
+    template_lines = template_text.splitlines(keepends=True)
+    missing: list[str] = []
+    for first, _last, path, _key in _statements(template_lines):
+        if path is None or _declared(parsed, path):
+            continue
+        name = _header_text(template_lines[first])
+        if name not in missing:
+            missing.append(name)
+    return missing
 
 
 def append_missing_config_sections(text: str, template_text: str) -> tuple[str, list[str]]:
@@ -326,7 +458,7 @@ def sync_config_sections(destination: Path, template_name: str) -> list[str]:
     )
     updated, appended = append_missing_config_sections(text, template_text)
     if appended:
-        path.write_text(updated, encoding="utf-8")
+        write_config_text(path, updated)
     return appended
 
 
@@ -418,7 +550,7 @@ def migrate_gemini_config(
     updated, migrated = migrate_gemini_section(text, template_text)
     if updated == text:
         return None
-    path.write_text(updated, encoding="utf-8")
+    write_config_text(path, updated)
     return (migrated,)
 
 
@@ -544,45 +676,44 @@ def config_excluded(relative: str, config: RavenConfig) -> bool:
     return any(path_matches(relative, pattern) for pattern in config.exclude_paths)
 
 
+def _upsert_key(
+    text: str, section: str, key: str, new_line: str, new_section_prefix: str = ""
+) -> str:
+    """Set ``key`` in ``[section]`` to the single line ``new_line``, replacing its whole value.
+
+    A header with no such key gets the line right after it; no header appends a
+    new section, preceded by ``new_section_prefix``.
+    """
+    lines = text.splitlines(keepends=True)
+    in_section = False
+    header_idx: int | None = None
+    for first, last, path, found in _statements(lines):
+        if path is not None:
+            in_section = path == (section,)
+            if in_section and header_idx is None:
+                header_idx = first
+        elif in_section and found == key:
+            lines[first : last + 1] = [new_line]
+            return "".join(lines)
+    if header_idx is not None:
+        lines.insert(header_idx + 1, new_line)
+    else:
+        suffix = "" if (not text or text.endswith("\n")) else "\n"
+        lines.append(f"{suffix}\n{new_section_prefix}[{section}]\n{new_line}")
+    return "".join(lines)
+
+
 def replace_platform_line(text: str, platform: str) -> str:
     """Return config text with the active [issue_tracker] platform value upserted.
 
-    Pure: rewrites only the first uncommented ``platform =`` line inside the
+    Pure: rewrites only the active ``platform`` key inside the
     ``[issue_tracker]`` section, leaving commented examples and other sections
     untouched.  When the section exists but has no active platform key the line
     is inserted right after the section header.  When the section is absent it
     is appended at the end of the file.
     """
-    lines = text.splitlines(keepends=True)
-    new_platform = f'platform = "{platform}"\n'
+    return _upsert_key(text, "issue_tracker", "platform", f'platform = "{platform}"\n')
 
-    # Locate the [issue_tracker] header and the first active platform = line inside it.
-    in_issue_tracker = False
-    issue_tracker_header_idx: int | None = None
-    platform_line_idx: int | None = None
-
-    for i, line in enumerate(lines):
-        m = _ISSUE_TRACKER_SECTION_RE.match(line)
-        if m:
-            in_issue_tracker = m.group(1).strip() == "issue_tracker"
-            if in_issue_tracker:
-                issue_tracker_header_idx = i
-        if in_issue_tracker and _PLATFORM_LINE_RE.match(line) and not line.lstrip().startswith("#"):
-            platform_line_idx = i
-            break
-
-    new_lines = list(lines)
-    if platform_line_idx is not None:
-        new_lines[platform_line_idx] = new_platform
-    elif issue_tracker_header_idx is not None:
-        new_lines.insert(issue_tracker_header_idx + 1, new_platform)
-    else:
-        suffix = "" if (not text or text.endswith("\n")) else "\n"
-        new_lines.append(f"{suffix}\n[issue_tracker]\n{new_platform}")
-    return "".join(new_lines)
-
-
-_OPTIONAL_LINE_RE = re.compile(r"^\s*optional\s*=")
 
 #: Written above a newly created `[mcp]` section, so an install that predates the
 #: starter config's commented example still learns what the key means.
@@ -598,47 +729,42 @@ _MCP_SECTION_COMMENT = (
 def replace_optional_mcp_line(text: str, names: list[str]) -> str:
     """Return config text with ``[mcp] optional`` upserted to ``names``.
 
-    Pure, and shaped like `replace_platform_line`: rewrites only the first
-    uncommented ``optional =`` line inside a real ``[mcp]`` header, so the
-    commented example in the starter config is never mistaken for a decision.
-    A header with no active key gets the line right after it; no header at all
-    appends a new ``[mcp]`` section at the end of the file.
+    Pure, and shaped like `replace_platform_line`: replaces the whole value of
+    the first uncommented ``optional`` key inside a real ``[mcp]`` header
+    (every line of a multi-line array), so the commented example in the
+    starter config is never mistaken for a decision. A header with no active
+    key gets the line right after it; no header at all appends a new ``[mcp]``
+    section at the end of the file.
     """
-    lines = text.splitlines(keepends=True)
-    new_line = f"optional = {json.dumps(list(names))}\n"
+    return _upsert_key(
+        text,
+        "mcp",
+        "optional",
+        f"optional = {json.dumps(list(names))}\n",
+        _MCP_SECTION_COMMENT,
+    )
 
-    in_mcp = False
-    header_idx: int | None = None
-    key_idx: int | None = None
-    for i, line in enumerate(lines):
-        m = _ISSUE_TRACKER_SECTION_RE.match(line)
-        if m:
-            in_mcp = m.group(1).strip() == "mcp"
-            if in_mcp:
-                header_idx = i
-            continue
-        if in_mcp and _OPTIONAL_LINE_RE.match(line):
-            key_idx = i
-            break
 
-    new_lines = list(lines)
-    if key_idx is not None:
-        new_lines[key_idx] = new_line
-    elif header_idx is not None:
-        new_lines.insert(header_idx + 1, new_line)
-    else:
-        suffix = "" if (not text or text.endswith("\n")) else "\n"
-        new_lines.append(f"{suffix}\n{_MCP_SECTION_COMMENT}[mcp]\n{new_line}")
-    return "".join(new_lines)
+def _lookup(parsed: dict[str, object], section: str, key: str) -> object:
+    table = parsed.get(section)
+    return table.get(key) if isinstance(table, dict) else None
 
 
 def update_config_optional_mcp(config_path: Path, names: list[str]) -> None:
     """Record the user's `[mcp] optional` decision in ``config_path``."""
     text = config_path.read_text(encoding="utf-8")
-    config_path.write_text(replace_optional_mcp_line(text, names), encoding="utf-8")
+    write_config_text(
+        config_path,
+        replace_optional_mcp_line(text, names),
+        lambda parsed: _lookup(parsed, "mcp", "optional") == names,
+    )
 
 
 def _update_config_platform(config_path: Path, platform: str) -> None:
     """Replace the active platform value in [issue_tracker] section of config."""
     text = config_path.read_text(encoding="utf-8")
-    config_path.write_text(replace_platform_line(text, platform), encoding="utf-8")
+    write_config_text(
+        config_path,
+        replace_platform_line(text, platform),
+        lambda parsed: _lookup(parsed, "issue_tracker", "platform") == platform,
+    )
