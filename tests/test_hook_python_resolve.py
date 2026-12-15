@@ -101,6 +101,26 @@ class HookPythonResolveTests(unittest.TestCase):
 
         self._assert_all_hooks_run_their_checks()
 
+    def test_missing_resolve_helper_fails_every_hook_with_one_line(self):
+        (self.lib / "resolve-python.sh").unlink()
+        msg = self.repo / "MSG"
+        msg.write_text("feat: x\n")
+        plan = f"refs/heads/x {'1' * 40} refs/heads/x {_ZERO}\n"
+        runs = {
+            "pre-commit": self._run("pre-commit"),
+            "pre-push": self._run("pre-push", "origin", stdin=plan),
+            "commit-msg": self._run("commit-msg", str(msg)),
+        }
+
+        for hook, result in runs.items():
+            with self.subTest(hook=hook):
+                self.assertNotEqual(result.returncode, 0)
+                lines = result.stderr.strip().splitlines()
+                self.assertEqual(len(lines), 1, result.stderr)
+                self.assertTrue(lines[0].startswith("raven:"), result.stderr)
+                self.assertIn("resolve-python.sh", lines[0])
+                self.assertIn("raven upgrade", lines[0])
+
     def test_no_interpreter_fails_every_hook_with_one_line(self):
         self._add_python("python3", works=False)
         msg = self.repo / "MSG"

@@ -45,6 +45,12 @@ cd "$repo_root" || exit 0
 
 # Find a Python that runs (`python3` is not a given on Windows); sourcing sets
 # raven_python, and raven_run_python fails with one line when there is none.
+# A partial install without the helper cannot run any check, so refuse rather
+# than push unchecked.
+if [ ! -f "$repo_root/.raven/git-hooks/lib/resolve-python.sh" ]; then
+    echo "raven: git hook helper lib/resolve-python.sh is missing; run \`raven upgrade\`" >&2
+    exit 1
+fi
 . "$repo_root/.raven/git-hooks/lib/resolve-python.sh"
 raven_warn_old_python
 
