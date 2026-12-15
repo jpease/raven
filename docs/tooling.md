@@ -2,7 +2,7 @@
 
 Raven treats the tools below as recommended capabilities, not dependencies.
 When one is missing, agents fall back to the retrieval ladder and cheaper
-deterministic tools. Nothing here is required to use Raven.
+deterministic tools.
 
 ## Checking what is installed
 
@@ -32,8 +32,8 @@ tools over and over.
 OSV-Scanner, Vale, `jq`, `yq`, RTK, and optionally a code-intelligence index
 (CodeGraph or GitNexus).
 
-None is required. Two are worth a word because the installed `AGENTS.md` names
-them by name, which makes them look mandatory when they are not:
+Two are worth a word because the installed `AGENTS.md` names them, which makes
+them look mandatory when they are not:
 
 | Tool | What it is | Install |
 |---|---|---|
@@ -57,16 +57,15 @@ vale sync
 
 That fetches proselint, write-good, and Readability over the network. Until you
 run it the declaration does nothing, and Vale checks only the small vendored
-`Raven` style, which needs no download. Skipping this step costs you the
-cliché, corporate-speak, and hedging checks, not correctness.
+`Raven` style, which needs no download. Skipping it costs you proselint's and
+write-good's cliché and hedging checks.
 
 After syncing, open `.vale.ini` and follow the commented block to add
 `proselint` to `BasedOnStyles`. Do not add it before syncing — Vale refuses to
 run at all against a style it cannot find.
 
 Without Vale the prose skills still work. They print one line saying it is
-missing and carry on to the structural pass, which is a reading pass no linter
-performs.
+missing and carry on to the structural pass.
 
 ## Language servers over MCP
 

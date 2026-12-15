@@ -60,21 +60,54 @@ works the same way it does on `init`, above.
 
 Files that already exist are not overwritten. Depending on the file, Raven
 either leaves it alone and writes a merge artifact, or asks to adopt it — see
-[Upgrading and Merges](upgrading.md).
-
-Also installs three git hooks — `commit-msg`, `pre-commit`, `pre-push` — as
-small `sh` shims in git's effective hooks directory, each running the current
-worktree's own `.raven/git-hooks/` script, so they survive removing any linked
-worktree. From then on, every commit and
-push is gated: `pre-commit` runs `just check-fast`, `pre-push` runs `just
-check`, either blocks on failure, and `commit-msg` strips AI-agent attribution
-trailers. See [What Raven Installs](../README.md#what-raven-installs) for the
-full breakdown, including how to remove them.
+[Upgrading and Merges](upgrading.md). `--adopt <path>` gives that consent up
+front; repeat it, or pass `--adopt all`
+([Adopting a file Raven owns](upgrading.md#adopting-a-file-raven-owns)).
+`--confirm-template-switch` lets the run go ahead when `.raven/config.toml`
+names a different template from the one last applied
+([Switching templates](upgrading.md#switching-templates)).
 
 `--include-readme` installs the language template's own `README.md`, which is
 excluded by default. It also works on `upgrade` and `accept`, below; on
 `accept` it only changes which template entries are recognized as
 Raven-managed, since `accept` never copies files.
+
+### Git hooks
+
+`install` also writes three git hooks, `commit-msg`, `pre-commit` and
+`pre-push`, as small `sh` shims in git's effective hooks directory
+(`.git/hooks/` normally). Each runs the current worktree's own
+`.raven/git-hooks/` script, so they survive `git worktree remove`. To remove
+Raven's hooks, delete the three shims.
+
+- `commit-msg` strips AI-agent attribution trailers such as `Co-Authored-By`
+  from the message. It never blocks.
+- `pre-commit` runs `just check-fast` (lint and format) when `just` and a
+  justfile are present. With or without a justfile, it then blocks a commit
+  whose staged content credits an AI tool as its author, edits text inside an
+  `AGENTS.md` managed block, adds a blanket lint suppression, or names a
+  `raven-precedent:` slug the precedent log lacks. If `gitleaks` is installed,
+  it also scans the staged change for secrets.
+- `pre-push` scans the commits being pushed for AI-attribution content, then
+  runs `just check` (lint, format, typecheck and test) when a justfile is
+  present. It skips `just check` when the pushed commit is HEAD and HEAD
+  already passed `just check` on a clean tree, whether the hook or you ran it.
+  A new commit, an amend or an uncommitted edit makes it run again.
+
+Any failure blocks the commit or push. Under `[git_hooks]` in
+`.raven/config.toml`, `block_ai_attribution_content = false` turns off both
+attribution scans, `block_gate_relaxation = false` turns off the suppression
+check, and `strip_ai_attribution = false` keeps the trailers.
+
+A justfile whose `check` recipe still ends with `with-verified-cache.sh check
+true` never records a pass, so `pre-push` always reruns it; `raven doctor`
+warns and names the recipe shape to switch to.
+
+When a hook manager such as husky owns `core.hooksPath`, git never runs
+Raven's hooks, and `install` and `upgrade` say so. `--wire-hooks` appends
+`just check-fast` to `.husky/pre-commit` and `just check` to
+`.husky/pre-push`, leaving the rest of each file alone. It supports husky only,
+and Raven's other checks still do not run.
 
 ## `raven upgrade`
 
@@ -89,6 +122,26 @@ Raven only overwrites a managed file whose content still matches the hash
 recorded at install time. Anything you edited is reported and left in place.
 [Upgrading and Merges](upgrading.md) covers the rules in full, including
 removal of files the template no longer ships and switching templates.
+
+`upgrade` takes the `--platform`, `--adopt`, `--confirm-template-switch`,
+`--wire-hooks` and `--include-readme` flags `install` takes. A changed
+platform installs or removes the platform-gated issue-tracker skill to match.
+Three flags are upgrade-only:
+
+- `--sync-config` appends config sections this install predates to
+  `.raven/config.toml`, with their documented defaults. It never changes a
+  value the config already sets.
+- `--keep-mcp NAME` and `--drop-mcp NAME` answer the question about an
+  optional MCP server such as `gitnexus` without a prompt; see
+  [Optional MCP servers](upgrading.md#optional-mcp-servers).
+
+An upgrade rewrites a `[components.gemini]` table left by the retired Gemini
+CLI adapter as `[components.antigravity]`, and `--dry-run` prints the line it
+would replace. A gemini table written as dotted keys, such as
+`gemini.hooks = true` under `[components]`, is left as it is: the upgrade and
+its dry run both print a warning. Move those keys under
+`[components.antigravity]` by hand, renaming `gemini.settings` to
+`antigravity.mcp`.
 
 ### Restoring one file
 
@@ -123,12 +176,39 @@ raven accept .mcp.json  # or named paths only
 See [Upgrading and Merges](upgrading.md#finishing-a-merge-with-raven-accept)
 for what "accept" records and when the file shows up again.
 
+## When `install`, `upgrade` or `accept` refuses
+
+These commands check the destination before writing anything. When a check
+fails they print the paths involved, change nothing and exit 2, on a
+`--dry-run` too:
+
+- `.raven/manifest.json` is malformed JSON or not UTF-8. Restore it from
+  version control, or delete it to rebuild the baseline.
+- A directory Raven writes into, `.raven/merge/` among them, is a symlink or a
+  regular file. That includes a `.claude/skills` symlink to anywhere but
+  `../.agents/skills`; that one link, left by older installs, Raven replaces
+  with a real directory.
+- `.raven/config.toml`, `.raven/manifest.json`, `.gitignore`,
+  `.gitattributes` or `.ignore` is a symlink, dangling or not. Replace it with
+  a regular file.
+- `AGENTS.md` holds more than one RAVEN managed block. The error names every
+  marker line; delete the stale block by hand. `raven doctor` reports the same
+  problem as `doctor.install.duplicate_block`.
+- The Raven checkout stored its symlinks as plain files; see the symlink note
+  in the [README](../README.md#quick-start).
+
+`accept` runs only the manifest, `.raven/merge/` and checkout checks.
+
 ## `raven doctor`
 
 Read-only health check of Raven's own installation in this repository: config,
-manifest, enabled components, the `AGENTS.md` root instruction file, declared
-external sources, and the local toolchain, including whether the Python that
-Raven's hooks run under is present and 3.11 or later.
+manifest, files that drifted from it, enabled components, the `AGENTS.md` root
+instruction file and any second managed block in it, the installed git hooks,
+Codex and agy trust, optional MCP servers, declared external sources, and the
+local toolchain. The hook checks report a hook manager that owns
+`core.hooksPath`, hooks git cannot run, and a `check` recipe that still uses
+the old verified-stamp line. The toolchain checks include whether the Python
+that Raven's hooks run under is present and 3.11 or later.
 
 ```sh
 raven doctor          # human-readable report
@@ -142,13 +222,17 @@ OK findings — a missing optional tool is a warning, not a failure.
 
 Codex loads a project's `.codex/` layer — config, hooks, rules, custom agents —
 only for a project you have trusted, and skips it silently otherwise. Doctor
-reads Codex's own `$CODEX_HOME/config.toml` and reports
-`doctor.codex.untrusted` as a warning when no `[projects]` entry covers this
-repository or one of its parents, `doctor.codex.unconfigured` as info when
-Codex has no config on the machine at all, and an OK finding when the project
-is trusted. Each hook additionally needs a one-time review in Codex's `/hooks`;
-that state lives outside the config file, so doctor names it but cannot check
-it. Skipped when the repository has no `.codex/` directory.
+reads Codex's own `$CODEX_HOME/config.toml`. The nearest `[projects]` entry
+for this repository or one of its parents decides. Doctor reports
+`doctor.codex.untrusted` as a warning when that entry is not `trusted` or no
+entry covers the repository, `doctor.codex.unconfigured` as info when Codex
+has no readable config on the machine, and an OK finding when the project is
+trusted.
+
+Each hook also needs a one-time review in Codex's `/hooks`; that state lives
+outside the config file, so doctor names it but cannot check it. Doctor skips
+the whole check when the repository has no `.codex/` directory or every Codex
+component is off in `.raven/config.toml`.
 
 ### Antigravity trust
 
@@ -209,12 +293,17 @@ the only thing it can be wrong about is which directories to look in --
 a warning rather than silently dropped.
 
 `fleet` never upgrades anything. A repository that is behind reports the
-command to run and where to run it; which of them is safe to touch right now
-is not a question this command can answer. Being behind is a report, not a
-broken install, so like `doctor` it exits non-zero only on an `error` finding.
+command to run and where to run it; `fleet` cannot tell whether that
+repository is safe to upgrade now. Being behind is not an error, so like
+`doctor` it exits non-zero only on an `error` finding.
 
 A repository installed before this command existed is not in the registry
 until its next `install` or `upgrade`.
+
+If `repos.json` cannot be read, or holds a schema this checkout does not know,
+Raven leaves it untouched: `install` and `upgrade` stop recording
+repositories in it, and `fleet` lists none. Fix or delete the file to start
+recording again.
 
 ## `raven assess`
 
@@ -222,29 +311,31 @@ Grades the project against its template's quality-gate expectations: justfile
 recipe wiring, tool-config signals, the pre-commit hook, and template fit.
 Static checks only unless you pass `--run`.
 
-A declared recipe is graded separately from a gated one. Both hooks run `just
-check`, so a recipe `check` never reaches is one no commit and no push can fail
-on, and `assess.wiring.check` reports how many declared gate recipes the push
-gate actually runs. A template that keeps `test` out of `check` deliberately —
-swift does, because an Xcode UI suite is too heavy for every push — reports
-that exclusion as `info` instead of grading it as a defect.
+A declared recipe is graded separately from a gated one. `pre-commit` runs
+`just check-fast` and `pre-push` runs `just check`, which includes
+`check-fast` in every template, so a recipe `check` never reaches is one no
+commit and no push can fail on, and `assess.wiring.check` reports how many
+declared gate recipes the push gate actually runs. A template that keeps
+`test` out of `check` deliberately — swift does, because an Xcode UI suite is
+too heavy for every push — reports that exclusion as `info` instead of grading
+it as a defect.
 
-A recipe can also be unreachable in a third way: it runs the tool and throws
-the exit status away. `assess` reports a gate recipe whose body swallows failure
-— `|| true`, just's `-` line prefix, or a trailing `exit 0` — because no run can
-reveal that one, the tool prints its findings and the recipe exits 0 regardless.
-Only the template's declared gate recipes are graded, which is what keeps the
-report-only `audit` recipe, whose `exit 0` is deliberate, out of the check.
+A recipe can also run its tool and throw the exit status away. `assess`
+reports a gate recipe whose body swallows failure — `|| true`, just's `-` line
+prefix, or a trailing `exit 0` — because no run reveals it: the tool prints its
+findings and the recipe still exits 0. Only the template's declared gate
+recipes are graded, which is what keeps the report-only `audit` recipe, whose
+`exit 0` is deliberate, out of the check.
 
 A gate that `--run` executes is graded on its output as well as its exit code.
 A tool that runs, finds nothing to look at, and exits 0 reports the same green
 as one that checked every file — so `ruff` warning that it found no Python
 files, or `go test` reporting `[no test files]` for every package, is graded
 `warn` ("passed without checking anything") rather than `ok`. The warning names
-the evidence and does not change the exit code: an inert gate is wiring to fix,
-not a failing build. Only tools whose no-work output has been verified have a
-detector; `pyright` prints `0 errors, 0 warnings, 0 informations` either way, so
-a silent gate is still graded `ok`.
+the evidence and leaves the exit code alone. Only tools whose no-work output
+has been verified have a detector; `pyright` prints
+`0 errors, 0 warnings, 0 informations` either way, so a silent gate is still
+graded `ok`.
 
 `assess` also reads the instruction text the owner wrote: `AGENTS.md` and
 `CLAUDE.md` outside the managed block, `CLAUDE.local.md`, and the precedent log

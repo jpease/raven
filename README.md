@@ -12,8 +12,7 @@ overwriting what you changed. It is for anyone maintaining more than one repo
 who would rather not hand-copy the same guidance into each.
 
 **Status:** no tagged release. Installs pin to a commit sha recorded in
-`.raven/manifest.json`, and the template file set changes between commits. This
-is a fast-moving space, so treat any "best practice" here as a moving target.
+`.raven/manifest.json`, and the template file set changes between commits.
 
 ## Quick Start
 
@@ -63,13 +62,23 @@ the Codex one — run `raven init <language>` first to write
 
 ## Why Raven
 
-- **Token discipline**: a retrieval order that reaches for `rg`, LSP, and a code index before whole-file reads; noisy commands routed through RTK; and, on Claude Code, a hook that trims oversized command output to its head, its tail, and a file path. Before any work starts, the guidance adds about 5,500 tokens to a Claude Code session and 3,400 to a Codex one (mean of 5 trials each, `fixed-cost` in `docs/evaluation/fixed-cost-attribution.md` and `docs/evaluation/results-codex.md`), and `fixed-cost` fails once that grows past a set ceiling. Whether it saves more than it costs over a task is what `scripts/eval.py` exists to measure, and the answer so far is "not yet shown".
-- **Reusable agent setup**: Share guidance, skills, hooks, rules, and docs across repos.
-- **Agent adapters**: Keep `AGENTS.md` and `.agents/skills` canonical while installing thin Claude Code and Codex compatibility layers, plus an opt-in Antigravity CLI (`agy`) layer.
-- **Language-aware templates**: Start with common behavior, then layer language-specific rules.
-- **Safe updates**: Track installed files with `.raven/manifest.json` and only auto-upgrade unchanged Raven-managed files.
-- **Local control**: Configure each destination repo with a self-documented `.raven/config.toml`.
-- **Low collision surface**: Raven-owned files use the `raven-*` namespace so project-owned guidance can use natural names.
+Raven's guidance costs tokens before an agent does any work. A session that
+makes no tool calls uses about 5,500 more tokens on Claude Code, 3,700 more on
+Codex and 4,800 more on agy than the same session without Raven (mean of 5
+trials per agent). The `fixed-cost` eval scenario fails when that difference
+passes a per-agent ceiling; [Fixed-cost ceilings](docs/evaluation.md#fixed-cost-ceilings)
+lists each figure and its ceiling.
+
+The guidance tries to win those tokens back. It has agents search with `rg`,
+LSP or a code index before reading whole files and send noisy commands through
+RTK, and on Claude Code a hook cuts oversized command output down to its head,
+its tail and a path to the full text. Whether that makes a whole task cheaper
+is what `scripts/eval.py` measures, and it has not shown that yet.
+
+`AGENTS.md` and `.agents/skills/` hold the instructions every agent reads.
+Claude Code and Codex get thin adapter files on top, and the Antigravity CLI
+(`agy`) adapter is opt-in. Raven names the skills, subagents, hooks, rules and
+docs it ships `raven-*`, so your own can keep plain names.
 
 ## What Raven Installs
 
@@ -82,10 +91,10 @@ Reusable agent guidance, plus the state needed to upgrade it safely:
 - `.claude/settings.json`: managed like any other template file, upgraded in place. Ships with `includeCoAuthoredBy: false` and `attribution.sessionUrl: false`, so Claude Code never writes a `Co-Authored-By`/`Claude-Session` trailer in the first place — the `commit-msg` hook below strips one anyway if it shows up some other way. To allow attribution again, either edit those two keys directly in `.claude/settings.json` (Raven tracks the edit and flags it on the next upgrade instead of overwriting it) or override them in `.claude/settings.local.json`, your own local-overrides layer that Raven never manages.
 - `.gitattributes`: append-only. Raven adds the `eol=lf` lines its shipped hooks and scripts need and leaves everything else alone.
 - `.ignore`: append-only. Raven adds a `!` negation for each directory it installs guidance into, so `rg`, `fd` and `ast-grep` — which skip dot-directories by default — search the guidance without `--hidden`. Removing the lines only makes that guidance harder to find; it hides nothing else. Skipped when the destination is your home directory itself, where `.claude/` is Claude Code's runtime state rather than shipped guidance.
-- Git hooks: three small `sh` shims in git's effective hooks directory (`.git/hooks/` normally) — `commit-msg`, `pre-commit`, and `pre-push` that run the current worktree's own `.raven/git-hooks/` script, so they survive `git worktree remove`; `raven upgrade` replaces the symlinks older versions wrote. From then on, every commit runs `just check-fast` (lint + format) and every push runs `just check` (adds typecheck and test) if a justfile is present, blocking on failure; `commit-msg` strips AI-agent attribution trailers rather than blocking. A hook manager or an external `core.hooksPath` already owning that directory (e.g. husky) makes Raven defer to it instead — see `raven doctor` for how to wire Raven's hooks through it. To remove Raven's own hooks, delete the three shims.
+- Git hooks: `commit-msg`, `pre-commit` and `pre-push`, as small `sh` shims in git's effective hooks directory (`.git/hooks/` normally) that run the current worktree's own `.raven/git-hooks/` scripts, so they survive `git worktree remove`. With a justfile, every commit runs `just check-fast` (lint and format) and every push runs `just check` (adding typecheck and test). With or without one, both block AI-attribution text, `pre-commit` runs more of Raven's checks, and `commit-msg` strips AI-agent attribution trailers. A hook manager such as husky that owns `core.hooksPath` keeps git from running them; `--wire-hooks` adds Raven's gate to husky's. [Git hooks](docs/commands.md#git-hooks) lists every check and its off switch. To remove them, delete the three shims.
 - `.gitignore`: append-only, the same way as `.gitattributes` and `.ignore` above — entries for `.raven/merge/` and `.claude/settings.local.json`.
-- Claude Code and Codex adapter files, on by default. Codex loads a project's `.codex/` layer — config, hooks, rules, and agents — only after you trust the project, and runs each hook only after you review it once in `/hooks`. Until both are done the Codex files are installed but inert, and nothing in Codex or Raven says so.
-- Antigravity CLI (`agy`) adapter files, off by default — enable with `[components.antigravity]` in `.raven/config.toml` (every entry defaults `false`; set the ones you want `true`, such as `hooks = true`). They go where agy looks: hook wiring in `.agents/hooks.json`, subagents in `.agents/agents/`, and the MCP servers in a workspace plugin under `.agents/plugins/raven/`. agy reads `AGENTS.md` and `.agents/skills/` without any of them. Raven replaced its Gemini CLI adapter with this one; `raven upgrade` rewrites `[components.gemini]` and removes the `.gemini/` files and `GEMINI.md` it installed, keeping any you edited.
+- Claude Code and Codex adapter files, on by default. Codex loads a project's `.codex/` layer — config, hooks, rules, and agents — only after you trust the project, and runs each hook only after you review it once in `/hooks`. Until both are done the Codex files are installed but inert. `raven doctor` reports a project Codex has not trusted; it cannot see whether you reviewed the hooks.
+- Antigravity CLI (`agy`) adapter files, off by default — enable with `[components.antigravity]` in `.raven/config.toml` (every entry defaults `false`; set the ones you want `true`, such as `hooks = true`). They go where agy looks: hook wiring in `.agents/hooks.json`, subagents in `.agents/agents/`, and the MCP servers in a workspace plugin under `.agents/plugins/raven/`. agy reads `AGENTS.md` and `.agents/skills/` without any of them. Raven replaced its Gemini CLI adapter with this one; `raven upgrade` rewrites `[components.gemini]` and removes the `raven-*` and `raven.toml` files under `.gemini/` and the `GEMINI.md` it installed, keeping any you edited. It leaves `.gemini/settings.json` in place with a warning; delete it by hand.
 - Starter tool configuration files when the language template ships them and the destination path does not already exist.
 
 ## Commands
@@ -98,10 +107,11 @@ Reusable agent guidance, plus the state needed to upgrade it safely:
 | [`raven accept`](docs/commands.md#raven-accept) | Record a merge you finished by hand. |
 | [`raven doctor`](docs/commands.md#raven-doctor) | Read-only health check of the Raven install. |
 | [`raven assess`](docs/commands.md#raven-assess) | Grade the project against its template's quality gates. |
+| [`raven fleet`](docs/commands.md#raven-fleet) | List every repository Raven is installed in and which are behind. |
 
-`install`, `upgrade`, and `accept` take `--dry-run`. `doctor` and `assess` are
-read-only, and `init` writes only `.raven/config.toml`. Full reference:
-[docs/commands.md](docs/commands.md).
+`install`, `upgrade`, and `accept` take `--dry-run`. `doctor`, `assess` and
+`fleet` change nothing in the repository, and `init` writes only
+`.raven/config.toml`. Full reference: [docs/commands.md](docs/commands.md).
 
 ## When a File Already Exists
 
@@ -119,9 +129,9 @@ removal of dropped files, template switching, and line-ending handling.
 
 ## More Than One Repository
 
-Every command above runs inside one repository. `raven fleet` is the exception:
-it runs from anywhere and reports every repository Raven has been installed
-into, which template each uses, and which are behind this checkout.
+Every other command runs inside one repository. `raven fleet` runs from
+anywhere and reports every repository Raven has been installed into, which
+template each uses, and which are behind this checkout.
 
 ```sh
 raven fleet
@@ -162,7 +172,7 @@ kind = "claude-plugin"
 ```
 
 Raven neither installs nor vendors the library, and retires none of its own
-skills in response. The report exists so that call can be made on evidence.
+skills in response. Use the report to decide which skill to keep in each lane.
 Details are in [docs/commands.md](docs/commands.md#raven-doctor).
 
 ## Repository Layout
