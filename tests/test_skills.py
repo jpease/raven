@@ -630,19 +630,6 @@ class WriteTestsSkillTests(unittest.TestCase):
             "(compile/import/collection/fixture error), not just 'must fail'",
         )
 
-    def test_rationalization_check_table_has_full_row_coverage(self):
-        # Structural row count, consistent with the same check on
-        # raven-task-complete and raven-debloat: what matters is that the table
-        # keeps its full set of rows, not any one rebuttal's phrasing.
-        region = section_region(self.lowered, "## rationalization check")
-
-        self.assertGreaterEqual(
-            region.count("\n|"),
-            7,
-            "expected a header/divider row plus at least 5 rationalization rows, "
-            "including one for skipping the red run",
-        )
-
 
 class PlanSkillTests(unittest.TestCase):
     """Guards the machine-checkable completion-criteria requirement added for issue #121.
@@ -1040,11 +1027,13 @@ class TaskCompleteSkillTests(unittest.TestCase):
         #
         # Raised 75 -> 95 for the Terminal States section (#230). The skill had
         # exactly one terminal state -- verified and done -- so an agent whose
-        # work stopped converging could either keep patching or declare success,
-        # and the whole Rationalization Check below addresses only the second.
+        # work stopped converging could either keep patching or declare success.
         # The section is a three-row table plus its trip conditions, deliberately
         # the most compact form that still states a test per state; the ceiling
         # is the measured 89 plus one iteration, same standard as the raise above.
+        #
+        # The Rationalization Check table restated rules and was cut, with the
+        # row-count tests that pinned it here and in two other skills.  # raven-hygiene: allow
         self.assertLess(
             len(self.content.splitlines()),
             95,
@@ -1096,19 +1085,6 @@ class TaskCompleteSkillTests(unittest.TestCase):
             region,
             "expected an explicit 'Intent: none' escape hatch for changes with no "
             "design decision to report",
-        )
-
-    def test_rationalization_check_table_has_full_row_coverage(self):
-        # "the code explains itself" / "silence is indistinguishable" (the
-        # specific rebuttal wording) are dropped for a structural row-count
-        # check: what matters is that the table still carries its full set of
-        # rationalization rows, not the exact phrasing of any one rebuttal.
-        region = section_region(self.lowered, "## rationalization check")
-
-        self.assertGreaterEqual(
-            region.count("\n|"),
-            6,
-            "expected a header/divider row plus at least 5 rationalization rows",
         )
 
 
@@ -1344,18 +1320,6 @@ class DebloatSkillTests(unittest.TestCase):
 
         self.assertIn("revert", region)
         self.assertIn("retry", region)
-
-    def test_rationalization_check_table_has_full_row_coverage(self):
-        # "under-reach is a failure" (a specific rebuttal) is dropped for a
-        # structural row-count check, consistent with the same consolidation
-        # applied to raven-task-complete's Rationalization Check table.
-        region = section_region(self.lowered, "## rationalization check")
-
-        self.assertGreaterEqual(
-            region.count("\n|"),
-            6,
-            "expected a header/divider row plus at least 5 rationalization rows",
-        )
 
     def test_finding_nothing_is_a_legitimate_reportable_outcome(self):
         # The counterweight to a forced-choice audit: "nothing to remove" must be

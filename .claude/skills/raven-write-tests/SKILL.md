@@ -25,16 +25,6 @@ description: Use when adding, fixing, or reviewing tests.
 - Run only the new or changed tests first; broaden scope once they pass.
 - Do not delete, weaken, or over-mock tests just to make a change pass. Deletion and weakening each have an observable form: a diff ending with fewer test functions in a file than it started with, and an unconditional skip (`@pytest.mark.skip`, `@unittest.skip`, `self.skipTest`). A conditional `skipif`/`skipUnless` is different in kind — it states the environment in which the test does not apply.
 
-## Rationalization Check
-
-| Thought | Reality |
-|---|---|
-| "This is a small change, existing tests are enough" | `Skip When` already covers no-behavior-change cases. A real change needs new or updated coverage. |
-| "It obviously fails without the implementation, no need to run it" | Obvious is not observed. An unrun test can pass already, or fail from a typo'd fixture that would mask a bogus assertion once the code lands. |
-| "The test broke, I'll update it to match" | Classify the failure first. Updating a stale assertion without classifying it can mask a regression. |
-| "Coverage looks thin but the main path works" | Missing edge cases and regressions are the gap this skill exists to close. |
-| "This guard has been green for months, it must work" | Green-forever is exactly the invisible failure mode. Write the negative control before trusting it. |
-
 ## When Existing Tests Fail
 
 Classify the failure before acting:

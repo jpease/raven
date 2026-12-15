@@ -5,8 +5,6 @@ description: Use after implementing a feature or behavior change, before declari
 
 # Doc Sync
 
-Use this skill after a feature, behavior change, template change, workflow change, or user-visible tooling change lands.
-
 ## Process
 
 1. Identify the changed behavior and its audience: users, maintainers, agents, or template consumers.
@@ -32,7 +30,6 @@ Use this skill after a feature, behavior change, template change, workflow chang
 - Do not rewrite unrelated docs for style.
 - Do not document behavior that was not implemented.
 - Do not update generated files by hand when the repo provides a generator.
-- Do not restate a value a config file owns. State why the value is what it is, and point at the file that pins it.
 
 ## Config-Owned Values
 

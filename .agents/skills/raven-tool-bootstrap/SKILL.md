@@ -21,7 +21,7 @@ Goal: respond to Raven tool availability checks without repeated tool discovery.
 
 ## Reading The Roster's `Absent` And `Optional` Lines
 
-The session capability roster (`raven-capability-roster.py`) splits missing tools into two lines, and no longer explains either one inline:
+The session capability roster (`raven-capability-roster.py`) splits missing tools into two lines:
 
 - `Absent` — a tool with no fallback. Always worth raising: nothing else in the session covers the gap it names.
 - `Optional` — a name-only list of tools where something else already covers the work (another approved control, a platform default). Worth mentioning only when the current task actually needs that tool; the reasoning for why each one is optional is not in the roster output — look it up in the prober's `TOOLS` table (`raven-tool-check.py`) if the user asks why.
@@ -55,10 +55,4 @@ These are checked only when `[issue_tracker].platform` is set in `.raven/config.
 
 If `platform = "github"` and `gh` is missing, or `platform = "gitlab"` and `glab` is missing, ask the user whether to install, get instructions, remind later, or stop reminding — same flow as other missing tools.
 
-For GitHub sub-issues (used with `--parent` in `raven-session.py --init`), verify `gh` version is v2.49 or later:
-
-```bash
-gh --version
-```
-
-If older, note that `--parent` will fall back to task-list checkboxes in the parent issue body.
+Sub-issues (`gh issue create --parent`, used by `raven-github-issues`) need gh 2.94 or later; check with `gh --version`. On older gh, add task-list checkboxes to the parent issue body by hand. `raven-session.py --init --parent` only records the parent number and never calls gh.

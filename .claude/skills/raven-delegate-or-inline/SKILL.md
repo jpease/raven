@@ -35,13 +35,12 @@ Default to inline. Delegate only when the task matches at least one criterion be
 
 | Thought | Reality |
 |---|---|
-| "This feels like it needs a deep look" | A feeling isn't a criterion. Match it to a bullet above, or stay inline. |
 | "Delegating is safer / more thorough" | Splitting off a surgical edit adds a context hop, not rigor. |
 | "I always delegate audits like this" | Habit isn't the test. Re-check the task's actual shape against the bullets. |
-| "This is large, I should split it up" | Size alone isn't the test either. If it's one coupled chain of decisions rather than independent pieces, splitting adds re-derivation cost and no speed. |
-| "The subagent's tests are green, it's done" | Its tests were written against the brief you gave it. A gap in the brief is invisible to them. Verify end to end before trusting green. |
 
 ## Platform Notes
 
 - Claude Code: use the Agent tool with an appropriate subagent type, or a project-defined subagent if one matches the audit.
-- Other harnesses: fall back to asking the user to scope the task further, or use any equivalent delegation mechanism the harness provides.
+- Codex: spawn the matching `raven_*` agent from `.codex/agents/`.
+- Antigravity CLI: use the matching `raven-*` subagent from `.agents/agents/`.
+- Any other harness: use its own delegation mechanism if it has one; otherwise ask the user to scope the task further.

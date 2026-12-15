@@ -30,23 +30,18 @@ Work found mid-task that falls outside the current issue's acceptance criteria n
 
 ## Filing
 
-- File as a sub-issue so the parent's task list shows it: `gh issue create --parent <n>`, or `glab issue create --parent-id <n>`. An issue nobody sees is the failure this skill exists to prevent.
-- Where sub-issue linkage is unavailable (gh older than 2.49, or a tracker without it), add a task-list checkbox to the parent body instead.
+- File as a child of the parent so the parent shows it: `gh issue create --parent <n>`, or on GitLab `glab work-items create --type task --parent <n>`.
+- Where child linkage is unavailable (gh older than 2.94, or a tracker without it), add a task-list checkbox to the parent body instead.
 - A deferral lives in the sibling's record, not only in this unit's summary, so it survives if that unit never picks it up. `raven-project-lifecycle` wrap-up checks every recorded deferral was resolved.
 - With no tracker configured, record the item in the repository's durable planning location, such as `.raven/plans/`, and state it in the completion summary. Never chat-only.
 - Title the issue with the problem. Body carries the evidence: file, symbol, and what you observed. State in the body that the agent found it and no human has confirmed it is wanted.
-- After filing, a comment on the parent pointing at the new issue is useful. The reverse — a comment instead of an issue — is the failure mode.
 
 ## Rationalization Check
 
 | Thought | Reality |
 |---|---|
-| "I'll note it in a comment so it isn't lost" | A comment is where findings go to be lost. Comment only to point at a filed issue. |
-| "This is too small to file" | Small and real is FILE. Small and rejected is DROP with a reason. Neither is silence. |
 | "The epic already mentions this area" | An area is not an issue. Nothing schedules an area. |
 | "I'll just fix it while I'm here" | That is FOLD IN only if it is in scope. Otherwise it is silent scope expansion. |
-| "I'm not sure it's a real problem" | Then file it. Deciding is the tracker's job, not something to settle by dropping. |
-| "The user saw it in my summary" | A summary is chat. Chat is as invisible as the epic comment this skill replaces. |
 
 ## Output
 

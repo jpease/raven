@@ -5,8 +5,6 @@ description: Use before declaring a unit of work done to verify correctness, dif
 
 # Task Complete
 
-Verification ritual before declaring a unit of work finished.
-
 ## Skip When
 
 - The change is docs-only, config-only, or a one-line edit with no behavior change.
@@ -18,7 +16,8 @@ Verification ritual before declaring a unit of work finished.
 - State what was verified and what was not — never silently skip a step.
 - Do not generalize a narrow check into a broad claim. If you ran one test file, say that — not "all tests pass." Name the exact scope you verified.
 - If a verification step fails, address it before proceeding.
-- The installed pre-commit and pre-push hooks run the formatter, linter, type check, and suite. Do not run them by hand here.
+- An exit code is a claim. Pipes report the last stage, gate wrappers tally and exit zero, and empty output is no answer. Read the line that decides it; `raven-guardrails` lists the shapes.
+- The installed pre-commit hook runs `just check-fast` and the pre-push hook runs `just check`; the justfile says what each covers, and some templates' `check` runs no tests (Swift's builds instead). Do not run them by hand here.
 - State design intent that is not derivable from the diff: the constraint that forced this design, the alternative rejected, or a non-obvious behavior. If nothing forced a decision, say so explicitly rather than padding. Tag each reason with its source: `user-stated`, `repo-derived` (cite the file or doc), or `inferred`. An inferred reason is a guess until the user confirms it.
 
 ## Terminal States
@@ -32,18 +31,6 @@ A unit of work ends in one of three states. Name which one before handing off.
 | Stop | Further work needs scope the task does not have, a patch over the cause instead of a fix, or logic that can no longer be followed. | One trip condition holds: the same test failed after three consecutive fixes aimed at it; a fix needs code the task did not scope; the diff grows while the failing signal does not change. |
 
 Stop patching once the work stops converging. Leave the codebase more legible: scaffolding deleted, the narrowing test kept, what was ruled out written down.
-
-## Rationalization Check
-
-| Thought | Reality |
-|---|---|
-| "This is too simple to need verification" | `Skip When` already covers docs-only/one-line edits. Anything else runs the narrowest check. |
-| "It looks right, I'll say it's verified" | Looking right isn't verifying. Run the check or state the gap. |
-| "It exited zero, so it passed" | An exit code is a claim. Pipes report the last stage, gate wrappers tally and exit zero, and empty output is no answer. Read the line that decides it; `raven-guardrails` lists the shapes. |
-| "The code explains itself" | Then say that explicitly. Silence is indistinguishable from having no reason. |
-| "I noted the other problems in a comment" | A comment is not a disposition. Each finding gets FOLD IN, DEFER, FILE, or DROP per `raven-triage-discovery`. |
-| "One more patch will fix it" | Count them. Three consecutive fixes aimed at the same failing signal is a Stop trip condition; report the state instead of trying a fourth. |
-| "The gates are green, so nothing needs a human" | A gate checks what someone thought to encode. Name what it cannot: a judgment call, a chosen default, a step that is hard to undo. |
 
 ## Process
 

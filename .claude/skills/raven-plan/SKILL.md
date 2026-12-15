@@ -5,8 +5,6 @@ description: Use when work needs durable planning, approval checkpoints, or mult
 
 # Raven Plan
 
-Use this skill when a task needs a durable plan before implementation, especially when the work spans multiple files, issues, sessions, agents, or approval checkpoints.
-
 This complements interactive planning modes. The important output is a project-local artifact that can be reviewed, resumed, and updated outside the current chat.
 
 ## Process
@@ -22,7 +20,7 @@ This complements interactive planning modes. The important output is a project-l
 
 ## Interrogate First
 
-Question the request before writing anything down. Ask what the goal leaves undefined, which constraints are assumed rather than stated, and what result the user would call wrong. Keep asking until the user says the description is complete. When the work falls in an AGENTS.md Pause And Ask category, add a pre-mortem to that list: assume this shipped and caused an incident, and say what the incident was. No specific answer means the category was recognized as a label rather than as a failure, which is the signal to ask rather than proceed.
+Question the request before writing anything down. Ask what the goal leaves undefined, which constraints are assumed rather than stated, and what result the user would call wrong. Keep asking until the user says the description is complete. When the work falls in an AGENTS.md Pause And Ask category, add a pre-mortem to that list: assume this shipped and caused an incident, and say what the incident was. No specific answer means the category was recognized only as a label: stop and ask.
 
 Propose the first approach yourself. Reacting to an approach the user proposed inherits its blind spots, and AGENTS.md Safety Rules already governs ratifying it without challenge.
 
@@ -30,7 +28,7 @@ Write no code during this step. The Completion Criteria below make a plan termin
 
 ## Completion Criteria
 
-Each work item's completion criteria must give three things, not prose:
+Give each work item's completion criteria as three fields:
 
 - **End state**: what is observably true when the item is done.
 - **Verification command**: the literal command and its expected result — not "tests pass" (e.g. `pytest tests/test_upgrade.py` exits 0).
@@ -68,7 +66,7 @@ An alternative a reader would actively restore at the code — an obvious-lookin
 
 ## Fresh-Context Check
 
-A plan is durable when someone holding only the plan can act on it. Test that instead of assuming it.
+A plan is durable when someone holding only the plan can act on it. Test it.
 
 Hand the plan alone — no conversation history — to a zero-context reader: a fresh session, or a sub-agent briefed with nothing but the file path. Ask it to state the goal, the files it would change, and the verification command it would run.
 
