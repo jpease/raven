@@ -12,14 +12,13 @@ synthetic name through the denylist mechanism (`RAVEN_HYGIENE_DENYLIST`).
 
 from __future__ import annotations
 
-import os
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
 
-from helpers import REPO_ROOT
+from helpers import REPO_ROOT, fixture_git_env, lagging_host_file_monitor
 
 CHECKER = REPO_ROOT / "scripts" / "check-staged-hygiene.py"
 
@@ -30,17 +29,15 @@ _SYNTHETIC_NAME = "zzz-quokka-vault"
 
 class CheckStagedHygieneTests(unittest.TestCase):
     def setUp(self):
-        # Same guard as tests/test_git_hooks.py: a hook-driven test run may
-        # inherit GIT_DIR/GIT_INDEX_FILE, which would point git at the outer
-        # repo instead of the temp repo these tests create.
-        for var in [k for k in os.environ if k.startswith("GIT_")]:
-            self.addCleanup(os.environ.__setitem__, var, os.environ[var])
-            del os.environ[var]
-
+        # Every git command here, and the checker it runs, goes through
+        # fixture_git_env: an inherited GIT_DIR/GIT_INDEX_FILE would point git at
+        # the outer repo, and the developer's own git config (a core.fsmonitor
+        # that is behind skips a rewritten file on `git add`) would make the
+        # outcome depend on the machine and its load.
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.repo = Path(self.tmp.name)
-        subprocess.run(["git", "init", "-q", str(self.repo)], check=True)
+        subprocess.run(["git", "init", "-q", str(self.repo)], check=True, env=fixture_git_env())
 
     def _git(self, *args: str, check: bool = True) -> str:
         result = subprocess.run(
@@ -52,15 +49,12 @@ class CheckStagedHygieneTests(unittest.TestCase):
                 "user.email=hygiene-test@example.com",
                 "-c",
                 "user.name=Hygiene Test",
-                # A developer's global commit.gpgsign=true would spawn gpg per commit,
-                # which fails intermittently when parallel xdist workers share one agent.
-                "-c",
-                "commit.gpgsign=false",
                 *args,
             ],
             capture_output=True,
             text=True,
             check=check,
+            env=fixture_git_env(),
         )
         return result.stdout
 
@@ -78,7 +72,7 @@ class CheckStagedHygieneTests(unittest.TestCase):
         self._git("add", "--", path)
 
     def _run_checker(self, env_extra: dict[str, str] | None = None):
-        env = dict(os.environ)
+        env = fixture_git_env()
         env.pop("RAVEN_HYGIENE_DENYLIST", None)
         if env_extra:
             env.update(env_extra)
@@ -751,6 +745,18 @@ class CheckStagedHygieneTests(unittest.TestCase):
 
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(result.stderr, "")
+
+    # A host `core.fsmonitor` that is behind made `git add` skip a rewritten
+    # file, so the checker read the previously staged content (#499).
+    def test_a_host_file_monitor_that_is_behind_does_not_hide_a_restaged_file(self):
+        with lagging_host_file_monitor() as behind:
+            self._commit("docs/notes.md", "clean text\n")
+            behind.touch()
+            self._stage("docs/notes.md", f"mentions {_SYNTHETIC_NAME}\n")
+
+            result = self._run_checker(self._denylist_env(_SYNTHETIC_NAME))
+
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
 
 
 if __name__ == "__main__":

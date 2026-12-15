@@ -15,14 +15,16 @@ checker itself reads from).
 from __future__ import annotations
 
 import io
+import os
 import subprocess
 import sys
 import tempfile
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
+from unittest import mock
 
-from helpers import REPO_ROOT, load_script_module
+from helpers import REPO_ROOT, fixture_git_env, lagging_host_file_monitor, load_script_module
 
 CHECKER_PATH = REPO_ROOT / "scripts" / "check-guidance.py"
 
@@ -37,15 +39,12 @@ def _git(repo: Path, *args: str) -> str:
             "user.email=guidance-test@example.com",
             "-c",
             "user.name=Guidance Test",
-            # A developer's global commit.gpgsign=true would spawn gpg per commit,
-            # which fails intermittently when parallel xdist workers share one agent.
-            "-c",
-            "commit.gpgsign=false",
             *args,
         ],
         capture_output=True,
         text=True,
         check=True,
+        env=fixture_git_env(),
     )
     return result.stdout
 
@@ -65,7 +64,13 @@ class GuidanceRepoTestCase(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.repo = Path(self.tmp.name)
-        subprocess.run(["git", "init", "-q", str(self.repo)], check=True)
+        # The checker runs in-process and shells out to git itself, so the
+        # fixture environment (GIT_* stripped, host git config shut out) has to
+        # be the process environment while a test runs.
+        patched = mock.patch.dict(os.environ, fixture_git_env(), clear=True)
+        patched.start()
+        self.addCleanup(patched.stop)
+        subprocess.run(["git", "init", "-q", str(self.repo)], check=True, env=fixture_git_env())
         self.module = load_script_module("check_guidance_under_test", CHECKER_PATH)
 
 
@@ -103,6 +108,20 @@ class MarkdownLinkFindingsTests(GuidanceRepoTestCase):
         findings = self.module.find_markdown_link_findings(self.repo)
 
         self.assertEqual(findings, [])
+
+    def test_a_host_file_monitor_that_is_behind_does_not_hide_a_recommitted_file(self) -> None:
+        # A host `core.fsmonitor` that is behind made `git add` skip a rewritten
+        # file, so the fixed link never reached the commit (#499).
+        with lagging_host_file_monitor() as behind:
+            _commit(self.repo, "target.md", "# Target\n")
+            _commit(self.repo, "README.md", "See [target](missing.md).\n")
+            behind.touch()
+            _commit(self.repo, "README.md", "See [target](target.md).\n")
+
+            self.assertEqual(
+                _git(self.repo, "show", "HEAD:README.md"), "See [target](target.md).\n"
+            )
+            self.assertEqual(self.module.find_markdown_link_findings(self.repo), [])
 
     def test_fragment_is_stripped_and_only_the_file_part_is_checked(self) -> None:
         # Anchor resolution is out of scope (issue #164); an arbitrary,
@@ -566,6 +585,7 @@ class SubprocessInvocationTests(unittest.TestCase):
         result = subprocess.run(
             [sys.executable, str(CHECKER_PATH)],
             cwd=REPO_ROOT,
+            env=fixture_git_env(),
             capture_output=True,
             text=True,
             check=False,
