@@ -78,6 +78,22 @@ class ApplyTests(RavenTestCase):
         raven.copy_paths(self.template, self.destination, [rel])
         self.assertEqual(target.read_bytes(), (self.template / rel).read_bytes())
 
+    def test_upgrade_rewrites_a_read_only_rendered_file(self):
+        # #448: a rendered file left 0444 (e.g. by a prior install) made the
+        # upgrade's write_bytes raise PermissionError.
+        rel = ".mcp.json"
+        entries = raven.entries_for_destination(
+            self.template, self.excludes, raven.load_config(self.destination), self.destination
+        )
+        target = self.destination / rel
+        target.write_bytes(b"old\n")
+        target.chmod(0o444)
+
+        raven.copy_paths(self.template, self.destination, [rel], entries=entries)
+
+        self.assertEqual(target.read_bytes(), entries[rel].rendered_content)
+        self.assertTrue(target.stat().st_mode & 0o200, "rendered copy must be owner-writable")
+
     def test_apply_installs_the_skills_compat_dir_as_real_files(self):
         # #274: the template's `.claude/skills` symlink never reaches a
         # destination -- it expands into per-file copies, so a checkout

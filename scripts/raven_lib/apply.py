@@ -513,9 +513,11 @@ def copy_paths(
         if update_managed_blocks and block_managed_state(entry, target) == "upgradeable":
             update_raven_block(entry, target)
         elif entry.rendered_content is not None:
-            if target.is_symlink():
+            # Unlink first so a legacy 0444 rendered file (#448) can be overwritten.
+            if target.is_symlink() or target.exists():
                 target.unlink()
             target.write_bytes(apply_eol(entry.rendered_content, eol))
+            target.chmod(target.stat().st_mode | 0o200)
         elif entry.copy_as_symlink:
             if _any_exists(target):
                 target.unlink()
