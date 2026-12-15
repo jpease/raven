@@ -6,7 +6,7 @@ exists, and how to settle a conflict for good. For command syntax, see
 
 ## What an upgrade changes
 
-`raven upgrade --dry-run` sorts every template file into one of these buckets:
+`raven upgrade --dry-run` sorts every file into one of these buckets:
 
 - Will copy new Raven files
 - Will upgrade unchanged Raven-managed files
