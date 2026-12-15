@@ -109,6 +109,22 @@ Raven's hooks, and `install` and `upgrade` say so. `--wire-hooks` appends
 `.husky/pre-push`, leaving the rest of each file alone. It supports husky only,
 and Raven's other checks still do not run.
 
+### Merged files
+
+Raven appends to `.gitattributes`, `.ignore` and `.gitignore` and leaves your
+own lines alone.
+
+- `.gitattributes`: `*.sh text eol=lf`, which also covers your own shell
+  scripts, plus `text eol=lf` for each file under `.raven/git-hooks/`.
+- `.ignore`: `!.agents/`, `!.claude/`, `!.codex/` and `!.raven/`, so `rg`,
+  `fd` and `ast-grep` search the guidance without `--hidden`. It hides
+  `.raven/manifest.json`, and a block rewritten on each upgrade hides
+  per-agent copies such as `.claude/skills/raven-*`. Skipped when the
+  destination is your home directory.
+- `.gitignore`: `.claude/settings.local.json`, `__pycache__/` for the Python
+  hooks, `.raven/merge/` once a guided merge writes there, and any skill mirror
+  whose source git already ignores.
+
 ## `raven upgrade`
 
 Re-applies the current template over an existing installation.

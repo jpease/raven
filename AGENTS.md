@@ -6,7 +6,7 @@ This repository is Raven itself: the reusable template library and installer for
 
 - Use this repository as a live testbed for Raven installation and upgrade behavior.
 - After changing template files, managed guidance, or the installer (`scripts/raven.py`, `scripts/raven_lib/`), run `uv run --group dev python scripts/self-check.py` (the documented dev environment — see "Developing Raven" in `README.md`).
-- The self-check validates the installed shape, runs `upgrade --dry-run`, applies `upgrade`, then runs the unit tests.
+- The self-check runs the docs, budget and prose checks, validates the installed shape, runs `upgrade --dry-run`, applies `upgrade`, then runs ruff, pyright (if installed) and the unit tests.
 - Treat unexpected self-upgrade output as a product issue unless the changed behavior was intentional.
 
 ## Upstream Template Maintenance
