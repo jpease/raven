@@ -4,10 +4,8 @@ These language-neutral principles apply across templates. Language-specific rule
 
 ## Clarity Over Cleverness
 
-- Favor clear naming and explicit logic over clever shortcuts.
 - Prefer readable control flow, early exits, and small helpers over deeply nested conditionals.
 - Do not add abstraction unless it removes real complexity, matches local patterns, or creates a useful boundary for tests.
-- Write code that can be understood locally without forcing readers to chase unnecessary indirection.
 
 ## Maintainability
 
@@ -53,7 +51,7 @@ These language-neutral principles apply across templates. Language-specific rule
 
 - Prefer standard library and platform-native capabilities before adding dependencies.
 - Add dependencies only when they remove meaningful complexity, are maintained, and fit the project’s risk profile.
-- Ask before adding dependencies when repository instructions require approval.
+- Ask before adding a dependency (`AGENTS.md` Pause And Ask).
 
 ## Security And Privacy
 
@@ -64,10 +62,8 @@ These language-neutral principles apply across templates. Language-specific rule
 
 ## Performance
 
-- Keep hot paths simple and avoid unnecessary work.
-- Defer expensive object creation when it is not needed on the common path.
+- Measure before optimizing, and report the command, input and machine with any performance claim.
 - Use caching only when the invalidation and correctness story is clear.
-- Prefer measuring or reproducing performance issues before broad optimization.
 
 ## User-Facing Quality
 

@@ -15,7 +15,6 @@ For changes that touch security-sensitive boundaries, run the `raven-security-re
 
 ## Types And Invariants
 
-- Use the type system to encode domain rules where it improves correctness.
 - Prefer newtypes for identifiers, units, and validated values when plain primitives are ambiguous.
 - Keep constructors and parsers responsible for validation so invalid states are hard to create.
 - Give a parsed type private fields and a fallible constructor (`TryFrom`, `FromStr`, `fn new(..) -> Result<Self, E>`). With `serde`, `#[serde(try_from = "RawOrder")]` routes deserialization through it; a derived `Deserialize` on the checked type builds it unchecked.
@@ -57,7 +56,7 @@ For changes that touch security-sensitive boundaries, run the `raven-security-re
 - Follow the repository's configured Clippy and lint profile; do not replace it with a generic command when a project-specific command exists.
 - Treat `-D warnings`, denied lints, and CI lint settings as part of the quality gate when the repository enables them.
 - Fix lint causes before adding `#[allow(...)]`.
-- If a lint suppression is genuinely appropriate, use the narrowest scope and include a short reason.
+- If a lint suppression is appropriate, use the narrowest scope and include a short reason.
 - Do not add broad crate-level allows, workspace-level allows, or global lint relaxations without explicit approval.
 - Keep tests, examples, and benches lint-clean when they are included in the repository's configured Clippy targets.
 - If a Clippy failure remains, do not call the work complete; report the exact lint, why it remains, and what decision is needed.
@@ -66,7 +65,7 @@ For changes that touch security-sensitive boundaries, run the `raven-security-re
 
 - A repository with `cfg(unix)`/`cfg(windows)` code and a multi-platform CI matrix has a gap the host-only quality gate cannot see: an import or item used on one platform is dead code on another, and `-D warnings` fails that leg at build, before any test runs. A leg that dies at build confirms nothing about the tests it exists to run.
 - Cross-compile before pushing platform-gated code. `rustup target add <triple>` plus `cargo check --target <triple>` with the repository's `RUSTFLAGS` reproduces the runner's error list locally in about a minute.
-- Run three checks, since CI compiles three times: `--lib` mirrors `cargo build`, `--locked` without `--lib` adds the bins, and `--profile test --lib` mirrors `cargo test --lib`. Gating an item strands its tests, and only the test profile shows that.
+- Match each compile your CI runs: `--lib` mirrors `cargo build`, `--locked` without `--lib` adds the bins, and `--profile test --lib` mirrors `cargo test --lib`. Gating an item strands its tests, and only the test profile shows that.
 - From a non-Windows host, target `x86_64-pc-windows-gnu` (with `mingw-w64` installed), not the msvc triple. `cfg` resolution is identical for both, which is all dead-code analysis needs, and msvc dies in any C dependency before reaching your crate.
 
 ## Testing Strategy

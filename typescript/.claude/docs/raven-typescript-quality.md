@@ -38,7 +38,7 @@ Do not weaken these settings to satisfy a type error. Fix the code instead.
 
 ### No `any`
 
-- Use `unknown` for values whose type is genuinely not known. Narrow with schema validation or type guards before use.
+- Use `unknown` for values whose type is not known. Narrow with schema validation or type guards before use.
 - Avoid `as SomeType` casts in application code. If a cast is unavoidable, isolate it at a validated boundary and add a comment explaining the invariant.
 - Use `satisfies` instead of type assertions for configuration objects where you want inference to be preserved.
 - `// @ts-ignore` is forbidden. `// @ts-expect-error` is allowed only with a reason comment.
@@ -111,7 +111,7 @@ Boundaries include:
 - HTTP request bodies, query params, and route params
 - Environment variables and config files
 - Webhook payloads and external API responses
-- OIDC claims and role mappings
+- Identity-provider claims
 - Imported data from external systems
 
 Rule: parse once at the boundary, pass typed values everywhere else.
@@ -240,25 +240,22 @@ Separate server state (durable domain data) from UI state (ephemeral interaction
 - Test behavior, not implementation. Avoid over-mocking internals.
 - Domain code should have high branch coverage; it is pure and fast to test.
 - API route handlers should be tested via app injection or equivalent.
-- Error codes returned by API should match the documented error taxonomy.
 
 ### E2E Tests (Playwright)
 
-- Use `data-testid` selectors exclusively. Do not use text-based or CSS selectors.
+- Prefer role-based locators (`getByRole`); fall back to `data-testid`. Avoid CSS selectors.
 - Avoid arbitrary sleeps. Use Playwright's waiting mechanisms or application sync signals.
 - Use a deterministic test environment — disable animations, stabilize the clock.
 - Keep E2E coverage narrow and targeted; unit tests cover the bulk of correctness.
-- Emit enough replay metadata for failing generated tests to be reproduced locally.
 
 ### Invariant And Regression Tests
 
 - Add a regression test for every bug fix when the failure can be reproduced deterministically.
 - Test authorization rules, status transitions, and deduplication constraints where they are critical.
-- Cross-workspace isolation must be verified in integration and E2E suites.
 
 ## Security
 
-- Validate all input before it reaches the filesystem, shell, network, parser, or persistence layer.
+- Parse all input into a checked type before it reaches the filesystem, shell, network, parser, or persistence layer.
 - Secrets must not be logged or returned after creation.
 - All mutations require server-side authorization checks. Claims from OIDC must be validated and mapped server-side, not trusted from the client.
 - Do not use `eval`, `Function()`, or dynamic `require()` with untrusted input.
@@ -271,7 +268,7 @@ Separate server state (durable domain data) from UI state (ephemeral interaction
 - Resolve peer dependency warnings. Track accepted exceptions with a documented rationale and review date.
 - Do not copy or translate code from sources with incompatible licenses.
 - In CI, use `--frozen-lockfile` (or equivalent) to ensure reproducible installs.
-- Treat high/critical vulnerability audit findings as real risk. Accepted findings should have documented rationale.
+- Classify audit findings per the Advisory Triage section of `raven-dependency-update`. Record the rationale for any finding you accept.
 
 ## Workspace And Monorepo Hygiene
 
