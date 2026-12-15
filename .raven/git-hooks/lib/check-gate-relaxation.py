@@ -9,9 +9,9 @@ file-level blankets have no narrow form):
 
 * ``.py``: a ruff/flake8, mypy, or pyright suppression naming no rule code, and
   the two file-level blankets
-* ``.ts`` and kin: ``@ts-nocheck``, ``@ts-ignore``, an ESLint disable naming no rule
+* ``.ts`` and kin: ``@ts-nocheck``, ``@ts-ignore`` (line or block comment), an ESLint disable naming no rule
 * ``.go``: a golangci-lint directive with no linter name, or ``:all``
-* ``.rs``: an ``allow`` attribute naming a whole lint group
+* ``.rs``: an ``allow`` attribute, bare or inside ``cfg_attr``, naming a whole lint group
 * ``.rb``: a RuboCop directive disabling every cop
 * ``.swift``: a SwiftLint directive disabling every rule
 * ``.ex``: a Credo config comment naming no check
@@ -100,17 +100,19 @@ _PYTHON = _PY_FILE_BLANKETS + _PY_LINE_BLANKETS
 # --- TypeScript and JavaScript (tsc 5) --------------------------------------
 #   https://www.typescriptlang.org/docs/handbook/release-notes/typescript-3-9.html
 #   https://www.typescriptlang.org/docs/handbook/release-notes/typescript-3-7.html
-# On a line with no error, expect-error raises TS2578 and the ignore form stays
-# silent, so only the ignore form can rot unnoticed and only it is reported.
-# `@ts-nocheck` silences the whole file. tsc honors a directive only right
-# after `//` (leading whitespace allowed), so the patterns require that too.
+# expect-error raises TS2578 once unneeded; the ignore form stays silent, so
+# only it is reported.
+# `@ts-nocheck` silences the whole file, honored only right after `//`.
+# `@ts-ignore` is also honored in `/* */` and `/** */` (tsc 7.0.2, 2026-12-14);
+# `/* @ts-nocheck */` is not, so it gets no detector.
+
 # ESLint 9 (https://eslint.org/docs/latest/use/configure/rules): `eslint-disable`
 # and `eslint-disable-next-line` with no rule names silence everything; a
 # trailing `-- description` does not narrow them.
 _TYPESCRIPT = (
     (re.compile(r"//\s*@ts-nocheck\b"), "a file-level TypeScript check disable"),
     (
-        re.compile(r"//\s*@ts-ignore\b"),
+        re.compile(r"(?://|/\*+)\s*@ts-ignore\b"),
         "a TypeScript suppression that stays silent once it is no longer needed",
     ),
     (
@@ -141,11 +143,15 @@ _GO = (
 # `#[allow(clippy::ptr_arg)]` left needless_range_loop reporting, while
 # `#![allow(clippy::all)]`, `#![allow(warnings)]`, `#[allow(warnings)]` and
 # `#[allow(clippy::all)]` each silenced both. Rust has no rule-less allow, so
-# the group name is what separates blanket from narrow -- a file-scoped
-# `#![allow(one_lint)]` still names its lint and is not reported.
+# the group name separates blanket from narrow: `#![allow(one_lint)]` passes.
+
+# `cfg_attr(cond, allow(...))` expands to the same attribute; rustc 1.100.1
+# (2026-12-14) silenced warnings under it, so the wrapped form is reported too.
 _RUST = (
     (
-        re.compile(r"#!?\[\s*allow\s*\([^)]*(?<![\w:])(?:warnings|clippy::all)\b"),
+        re.compile(
+            r"#!?\[\s*(?:cfg_attr\s*\(.*?[\s,])?allow\s*\([^)]*(?<![\w:])(?:warnings|clippy::all)\b"
+        ),
         "a Rust allow attribute naming a whole lint group",
     ),
 )
