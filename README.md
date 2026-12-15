@@ -16,12 +16,7 @@ who would rather not hand-copy the same guidance into each.
 
 ## Quick Start
 
-Raven needs Python 3.11 or later for the installer and the hooks it installs.
-The system `python3` on macOS is older, so put a current Python first on
-`PATH`. With an older one, the hooks print a one-line notice and can stop
-working. The git, Claude Code and agy hooks use the first of `python3`,
-`python` or `py -3` that runs (reversed on Windows); the Codex hooks use
-`python3` or `python`.
+Raven requires Python 3.11 or later.
 
 Clone this repository, then run Raven from the repository you want it in:
 
