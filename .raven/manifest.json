@@ -741,9 +741,9 @@
       "sourceSha256": "6f9be439cb1d653e9fcb6dc70e5a0594485d865b42c3304c57f7f5197d86ec73"
     },
     ".raven/git-hooks/lib/check-gate-relaxation.py": {
-      "installedSha256": "5b9ff842ea9e7a5e2f16d53314b2eae00a5b8b3b1559a22b58cca5160b0d682e",
+      "installedSha256": "d4273386b7bd354098718dcbcfcc833c023227a55b4cd5fa7aadc87a60d2d4e3",
       "kind": "file",
-      "sourceSha256": "5b9ff842ea9e7a5e2f16d53314b2eae00a5b8b3b1559a22b58cca5160b0d682e"
+      "sourceSha256": "d4273386b7bd354098718dcbcfcc833c023227a55b4cd5fa7aadc87a60d2d4e3"
     },
     ".raven/git-hooks/lib/check-managed-block-integrity.py": {
       "installedSha256": "508902afa30443d28befbce03c80c2f1d34b029d05dbfa43c6ae740eba0fbff6",
@@ -811,8 +811,8 @@
     "pyright",
     "pytest"
   ],
-  "ravenVersion": "ad4265e250f9",
+  "ravenVersion": "a7b969ee8545",
   "schema": 1,
   "template": "python",
-  "updatedAt": "2026-12-15T00:51:56.033763+00:00"
+  "updatedAt": "2026-12-15T01:31:16.023766+00:00"
 }
