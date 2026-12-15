@@ -21,7 +21,15 @@ import unittest
 from pathlib import Path
 from typing import NamedTuple
 
-from helpers import REPO_ROOT, RavenTestCase, install_raven_config_lib, load_script_module, raven
+from helpers import (
+    REPO_ROOT,
+    RavenTestCase,
+    fixture_git_env,
+    install_raven_config_lib,
+    lagging_host_file_monitor,
+    load_script_module,
+    raven,
+)
 
 SCRIPT_PATH = REPO_ROOT / "common" / ".raven" / "git-hooks" / "lib" / "check-gate-relaxation.py"
 PRE_COMMIT_PATH = REPO_ROOT / "common" / ".raven" / "git-hooks" / "pre-commit"
@@ -162,16 +170,13 @@ class GateRelaxationHookTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.repo = Path(self.tmp.name)
-        subprocess.run(["git", "init", "-q", str(self.repo)], check=True)
-        subprocess.run(
-            ["git", "-C", str(self.repo), "config", "user.email", "t@example.com"], check=True
-        )
-        subprocess.run(["git", "-C", str(self.repo), "config", "user.name", "Test"], check=True)
-        # A developer's global commit.gpgsign=true would spawn gpg per commit,
-        # which fails intermittently when parallel xdist workers share one agent.
-        subprocess.run(
-            ["git", "-C", str(self.repo), "config", "commit.gpgsign", "false"], check=True
-        )
+        # Every git command here, and the checker it runs, goes through
+        # fixture_git_env: the developer's own git config (a core.fsmonitor
+        # that is behind skips a rewritten file on `git add`) would make the
+        # outcome depend on the machine and its load. So the identity is set here.
+        self._git("init", "-q")
+        self._git("config", "user.email", "t@example.com")
+        self._git("config", "user.name", "Test")
         # The checker resolves the repo root from its own __file__, the way
         # every other shipped hook lib does, so it has to be installed at the
         # offset a real install uses or it would scan this checkout instead.
@@ -182,6 +187,9 @@ class GateRelaxationHookTests(unittest.TestCase):
         install_raven_config_lib(self.repo)
         self._commit("README.md", "# repo\n")
 
+    def _git(self, *args: str) -> None:
+        subprocess.run(["git", "-C", str(self.repo), *args], check=True, env=fixture_git_env())
+
     def _write(self, path: str, content: str) -> None:
         target = self.repo / path
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -189,12 +197,12 @@ class GateRelaxationHookTests(unittest.TestCase):
 
     def _commit(self, path: str, content: str, message: str = "commit") -> None:
         self._write(path, content)
-        subprocess.run(["git", "-C", str(self.repo), "add", path], check=True)
-        subprocess.run(["git", "-C", str(self.repo), "commit", "-q", "-m", message], check=True)
+        self._git("add", path)
+        self._git("commit", "-q", "-m", message)
 
     def _stage(self, path: str, content: str) -> None:
         self._write(path, content)
-        subprocess.run(["git", "-C", str(self.repo), "add", path], check=True)
+        self._git("add", path)
 
     def _run(self, config_text: str | None = None) -> tuple[int, str]:
         if config_text is not None:
@@ -206,6 +214,7 @@ class GateRelaxationHookTests(unittest.TestCase):
             capture_output=True,
             text=True,
             cwd=str(self.repo),
+            env=fixture_git_env(),
         )
         return result.returncode, result.stderr
 
@@ -218,6 +227,20 @@ class GateRelaxationHookTests(unittest.TestCase):
                 rc, err = self._run()
                 self.assertEqual(rc, 1, f"{case.language}: expected a finding\n{err}")
                 self.assertIn(case.path, err)
+
+    def test_a_host_file_monitor_that_is_behind_does_not_hide_a_restaged_file(self):
+        # #492: a host core.fsmonitor that is behind made `git add` skip a
+        # rewritten file, so the checker read the previous staged content.
+        blanket = _token("# flake8: no", "qa") + "\nimport os\n"
+        scoped = _token("# flake8: no", "qa: F401") + "\nimport os\n"
+        with lagging_host_file_monitor() as behind:
+            self._stage("b.py", blanket)
+            behind.touch()
+            self._stage("b.py", scoped)
+
+            rc, err = self._run()
+
+        self.assertEqual(rc, 0, err)
 
     def test_file_level_flake8_blanket_blocks_but_a_scoped_one_passes(self):
         blanket = _token("# flake8: no", "qa") + "\nimport os\n"
@@ -284,7 +307,7 @@ class GateRelaxationHookTests(unittest.TestCase):
     def test_renaming_a_file_carrying_a_suppression_passes(self):
         case = CASES[0]
         self._commit(case.path, case.blanket)
-        subprocess.run(["git", "-C", str(self.repo), "mv", case.path, "src/renamed.py"], check=True)
+        self._git("mv", case.path, "src/renamed.py")
         rc, err = self._run()
         self.assertEqual(rc, 0, err)
 
@@ -305,7 +328,7 @@ class GateRelaxationHookTests(unittest.TestCase):
     def test_deleting_a_file_that_holds_a_suppression_passes(self):
         case = CASES[0]
         self._commit(case.path, case.blanket)
-        subprocess.run(["git", "-C", str(self.repo), "rm", "-q", case.path], check=True)
+        self._git("rm", "-q", case.path)
         rc, err = self._run()
         self.assertEqual(rc, 0, err)
 
