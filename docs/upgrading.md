@@ -6,7 +6,7 @@ exists, and how to settle a conflict for good. For command syntax, see
 
 ## What an upgrade changes
 
-`raven upgrade --dry-run` sorts every file into one of these buckets:
+`raven upgrade --dry-run` sorts every template file into one of these buckets:
 
 - Will copy new Raven files
 - Will upgrade unchanged Raven-managed files
@@ -19,15 +19,20 @@ exists, and how to settle a conflict for good. For command syntax, see
 - Needs consent to adopt as Raven-managed (existing file Raven does not yet
   own; left untouched, no merge artifact -- see `--adopt <path>`)
 
-The last two only appear when there is something to report in them.
+The last two only appear when there is something to report in them. After
+the buckets it lists the files it would remove and the ones it keeps because
+you edited them, both for files the template dropped and for files a config
+change deactivated (see [Removing files the template
+dropped](#removing-files-the-template-dropped)).
 
 Raven overwrites two things and nothing else: paths you named explicitly on
 the command line, and managed files whose current content still matches the
 hash in `.raven/manifest.json` from the last install. Project-owned content
-survives by default. If `.raven/manifest.json` is present but unreadable
-(malformed JSON or not UTF-8), `install`, `upgrade` (including `--dry-run`) and
-`accept` exit 2 and change nothing; restore the file from version control, or
-delete it to rebuild the baseline, then re-run.
+survives by default. Some destination states, such as an unreadable
+`.raven/manifest.json` or a symlinked `.gitignore`, make `install`, `upgrade`
+(including `--dry-run`) and `accept` exit 2 and change nothing; [When install,
+upgrade or accept refuses](commands.md#when-install-upgrade-or-accept-refuses)
+lists them.
 
 ### Removing files the template dropped
 
@@ -35,6 +40,12 @@ An upgrade also deletes Raven-managed files the template no longer ships, but
 only when the file still matches its recorded baseline exactly. Edit it and
 Raven reports it and leaves it alone. Starter tool configs such as
 `pyproject.toml` are never removed.
+
+Raven also removes only paths it could have shipped: anything under
+`.raven/`, a `raven-*` or `raven.*` path under `.agents/`, `.claude/`,
+`.codex/`, `.antigravity/` or `.gemini/`, a retired root file such as
+`GEMINI.md`, or a file some current Raven template ships. For a manifest entry
+naming any other path, Raven prints a warning and keeps the file.
 
 Changing `platform` in `.raven/config.toml` works the same way: skills for a
 platform you turned off are removed if untouched, reported and kept if not.
@@ -48,8 +59,18 @@ CLI (`agy`) one. On the first upgrade, Raven rewrites `[components.gemini]` as
 `[components.antigravity]`: `hooks`, `scripts` and `subagents` keep their
 values, `settings` becomes `mcp`, and `rules` and `root_instructions` are
 dropped, since agy has no command-policy file and reads `AGENTS.md` itself.
-The `.gemini/` files and `GEMINI.md` Raven installed are removed like any other
-file the template stopped shipping, and any you edited are kept and reported.
+The `raven-*` files and `raven.toml` Raven installed under `.gemini/`, and
+`GEMINI.md`, are removed like any other file the template stopped shipping;
+any you edited are kept and reported. `.gemini/settings.json` is outside
+Raven's namespace, so Raven warns about it and keeps it; delete it by hand if
+you no longer use Gemini CLI.
+
+Raven migrates the `[components.gemini]` header in any spelling TOML allows,
+such as `[ components.gemini ]` or `[components."gemini"]`. A `gemini` table
+written as dotted keys (`gemini.hooks = true` under `[components]`) is not
+rewritten: Raven leaves `.raven/config.toml` unchanged and prints a warning
+telling you to move the keys under `[components.antigravity]` by hand. A
+`--dry-run` prints the same warning.
 
 ### Switching templates
 
@@ -65,7 +86,10 @@ raven upgrade --confirm-template-switch
 `.gitattributes` is append-only, not managed as a whole file. Raven adds the
 `eol=lf` lines its shipped hooks and scripts need — so a Windows checkout of a
 `#!`-invoked file is not corrupted with CRLF — and adds only the lines that are
-missing. It never reorders or removes anything already there. This runs on
+missing. It never reorders or removes a line outside Raven's own labeled block.
+Inside that block it removes one line an earlier release shipped, the blanket
+`* text=auto`, which overrode a repository's own `-text` and `binary` rules.
+This runs on
 every install and upgrade, so a line added by a later Raven release still
 reaches a repository that installed earlier.
 
@@ -120,8 +144,6 @@ unaffected.
 
 ## When a file already exists
 
-Two different things can happen, depending on the file.
-
 ### Guided merge
 
 For a locally modified Raven-managed file, or an existing file Raven does not
@@ -134,9 +156,10 @@ track yet, Raven leaves your file alone and writes review artifacts under
 
 ### Adoption
 
-Some files Raven can take over outright instead of hand-merging, so it asks
-for consent rather than writing a merge artifact. See `AGENTS.md` and
-`CLAUDE.md` and `.claude/settings.json` below.
+Raven can take over four files outright: `CLAUDE.md`, `.claude/settings.json`,
+`.mcp.json` and `.codex/config.toml`. For those it asks for consent and writes
+no merge artifact; see [Adopting a file Raven owns](#adopting-a-file-raven-owns).
+`AGENTS.md` is never adopted, only merged.
 
 ## `AGENTS.md` and `CLAUDE.md`
 
@@ -163,8 +186,8 @@ For an existing `CLAUDE.md`:
 - If that backup already exists, Raven fails rather than overwrite it.
 
 The generated `AGENTS.md` patch wraps Raven's guidance in a marked block with
-a content hash. Apply that block and leave it alone, and later upgrades can
-update just the block and leave the rest of your `AGENTS.md` alone. Edit
+a content hash. Apply that block unedited, and later upgrades update only the
+block, not the rest of your `AGENTS.md`. Edit
 inside the block and the next upgrade reports it as needing a manual merge.
 
 ## `.claude/settings.json`
@@ -183,9 +206,8 @@ already approved personally, never take it away. Scalars (`model`, `theme`,
 `.claude/settings.json` outranks a developer's own `~/.claude/settings.json`.
 Since Raven upgrades this file in place across every install, a scalar added
 here would silently override that personal preference for everyone on the
-next upgrade. Don't add one without a deliberate, explicit reason — a personal
-preference belongs in `settings.local.json` or `~/.claude/settings.json`, not
-the template.
+next upgrade. Put a personal
+preference in `settings.local.json` or `~/.claude/settings.json`.
 
 - On a clean install Raven writes `.claude/settings.json` immediately, and
   later upgrades update it in place.
@@ -252,7 +274,7 @@ edit and `detect_changes` before every commit, which contradicts the guidance ab
 Add `{"skipContextFiles": true}` to `.gitnexusrc` so `gitnexus analyze` stops writing it,
 then delete the block.
 
-### Two things to expect when you merge or keep
+### Merging or keeping an optional server
 
 - **A guided merge can show your own additions as removals.** The diff runs from your file
   to the template, so a server or setting you added yourself (a `semble` entry in

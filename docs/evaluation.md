@@ -2,7 +2,7 @@
 
 ## What the test suite does and does not verify
 
-Raven's 1,700-odd unit tests cover two things: that the installer delivers the
+Raven's 2,800-odd unit tests cover two things: that the installer delivers the
 right files and upgrades them without clobbering local edits, and that the
 shipped guidance says what it is supposed to say. About 130 of them assert on
 the *text* of shipped Markdown: that a skill declares a section, that a
@@ -244,7 +244,7 @@ To raise a ceiling, measure first:
 Set it from the new average the same way, and update this table in the same
 commit as the guidance change.
 
-## Reading the results honestly
+## Reading the results
 
 The only number that says anything about Raven is the difference between the
 two columns. A scenario both arms pass measures nothing and should be replaced

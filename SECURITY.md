@@ -11,15 +11,17 @@ Please include:
 - Steps to reproduce
 - Any suggested mitigations
 
-You can expect an initial response within 5 business days. If the vulnerability is confirmed, a fix will be prioritized and a patched release made available before public disclosure.
+You can expect an initial response within 5 business days. Raven has no tagged releases; if the vulnerability is confirmed, the maintainer will fix it on `main` before public disclosure.
 
 ## Scope
 
 Raven is a template installer and guidance library. Security-relevant areas include:
 
-- `scripts/raven.py` — file copy, managed block upgrade, and symlink operations
-- `.claude/hooks/raven-pre-bash-guard.py` — shell command interception
-- `.claude/hooks/raven-pre-edit-guard.py` — file edit interception
+- `scripts/raven_lib/` — file copy, managed block upgrade, git hook installation, and symlink operations
+- `common/.claude/hooks/raven-pre-bash-guard.py` — shell command interception
+- `common/.claude/hooks/raven-pre-edit-guard.py` — file edit interception
+- `common/.claude/hooks/raven-pre-read-secret-guard.py` — secret file read interception
+- `common/.raven/git-hooks/` — commit and push gates installed into destination repositories
 
 ## Out of Scope
 
