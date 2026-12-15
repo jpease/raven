@@ -9,7 +9,7 @@ file-level blankets have no narrow form):
 
 * ``.py``: a ruff/flake8, mypy, or pyright suppression naming no rule code, and
   the two file-level blankets
-* ``.ts`` and kin: ``@ts-nocheck``, ``@ts-ignore`` (line or block comment), an ESLint disable naming no rule
+* ``.ts`` and kin: ``@ts-nocheck``, ``@ts-ignore`` (line or block comment, including a multi-line one), an ESLint disable naming no rule
 * ``.go``: a golangci-lint directive with no linter name, or ``:all``
 * ``.rs``: an ``allow`` attribute, bare or inside ``cfg_attr``, naming a whole lint group
 * ``.rb``: a RuboCop directive disabling every cop
@@ -104,7 +104,9 @@ _PYTHON = _PY_FILE_BLANKETS + _PY_LINE_BLANKETS
 # only it is reported.
 # `@ts-nocheck` silences the whole file, honored only right after `//`.
 # `@ts-ignore` is also honored in `/* */` and `/** */` (tsc 7.0.2, 2026-12-14);
-# `/* @ts-nocheck */` is not, so it gets no detector.
+# `/* @ts-nocheck */` is not, so it gets no detector. In a multi-line block
+# comment tsc reads only the comment's last line, so the directive counts when
+# that line begins with it (after `*` and whitespace) and closes the comment.
 
 # ESLint 9 (https://eslint.org/docs/latest/use/configure/rules): `eslint-disable`
 # and `eslint-disable-next-line` with no rule names silence everything; a
@@ -113,6 +115,10 @@ _TYPESCRIPT = (
     (re.compile(r"//\s*@ts-nocheck\b"), "a file-level TypeScript check disable"),
     (
         re.compile(r"(?://|/\*+)\s*@ts-ignore\b"),
+        "a TypeScript suppression that stays silent once it is no longer needed",
+    ),
+    (
+        re.compile(r"^[\s*/]*@ts-ignore\b.*\*/"),
         "a TypeScript suppression that stays silent once it is no longer needed",
     ),
     (

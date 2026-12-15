@@ -319,6 +319,29 @@ class GateRelaxationHookTests(unittest.TestCase):
         self._stage("b.ts", "// " + _token("@ts-", "ignore") + "\nconst n = 1;\n")
         self.assertEqual(self._run()[0], 1)
 
+    def test_multiline_block_comment_ts_ignore_is_reported_only_on_its_last_line(self):
+        # #466: tsc (7.0.2) honors the directive only when the comment's last
+        # line begins with it; a JSDoc line mentioning it mid-sentence, or a
+        # directive on an earlier line of the comment, silences nothing.
+        directive = _token("@ts-", "ignore")
+        honored = (
+            f"/*\n * {directive} */\nconst n: number = 'x';\n",
+            f"/* note\n{directive} */\nconst n: number = 'x';\n",
+        )
+        for body in honored:
+            self._stage("a.ts", body)
+            self.assertEqual(self._run()[0], 1, body)
+        silent = (
+            f"/**\n * see {directive} here */\nconst n: number = 'x';\n",
+            f"/*\n * {directive}\n */\nconst n: number = 'x';\n",
+            f"/* x {directive} */\nconst n = 1;\n",
+        )
+        for body in silent:
+            self._stage("a.ts", body)
+            self.assertEqual(self._run()[0], 0, body)
+        self._stage("a.ts", f"/*\n * {directive} */ {ALLOW_MARKER}\nconst n = 1;\n")
+        self.assertEqual(self._run()[0], 0)
+
     def test_ts_directive_named_in_prose_is_not_reported(self):
         # #127: a comment that merely *mentions* the directive, rather than
         # opening with it, is not recognized by tsc as a suppression -- so
