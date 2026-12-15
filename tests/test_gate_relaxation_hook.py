@@ -88,6 +88,42 @@ CASES = (
         _token("#[", "allow(clippy::ptr_arg)]") + "\npub fn f(v: &Vec<i32>) -> usize { v.len() }\n",
     ),
     Case(
+        "typescript-block-comment",
+        "src/block.ts",
+        "const n: number = load();\n",
+        "/* " + _token("@ts-", "ignore") + " */\nconst n: number = load();\n",
+        "/* "
+        + _token("@ts-", "expect-error load() is untyped")
+        + " */\nconst n: number = load();\n",
+    ),
+    Case(
+        "typescript-jsdoc-block-comment",
+        "src/jsdoc.ts",
+        "const n: number = load();\n",
+        "/** " + _token("@ts-", "ignore") + " */\nconst n: number = load();\n",
+        "/** "
+        + _token("@ts-", "expect-error load() is untyped")
+        + " */\nconst n: number = load();\n",
+    ),
+    Case(
+        "rust-cfg-attr-file",
+        "src/cfg_file.rs",
+        "pub fn f(v: &Vec<i32>) -> usize { v.len() }\n",
+        _token("#![cfg_attr(all(), ", "allow(warnings))]")
+        + "\npub fn f(v: &Vec<i32>) -> usize { v.len() }\n",
+        _token("#![cfg_attr(all(), ", "allow(clippy::ptr_arg))]")
+        + "\npub fn f(v: &Vec<i32>) -> usize { v.len() }\n",
+    ),
+    Case(
+        "rust-cfg-attr-item",
+        "src/cfg_item.rs",
+        "pub fn f(v: &Vec<i32>) -> usize { v.len() }\n",
+        _token("#[cfg_attr(feature = \"x\", inline, ", "allow(clippy::all))]")
+        + "\npub fn f(v: &Vec<i32>) -> usize { v.len() }\n",
+        _token("#[cfg_attr(feature = \"x\", inline, ", "allow(dead_code))]")
+        + "\npub fn f(v: &Vec<i32>) -> usize { v.len() }\n",
+    ),
+    Case(
         "ruby",
         "lib/app.rb",
         "x = compute\n",
@@ -305,6 +341,13 @@ class GateRelaxationHookTests(unittest.TestCase):
         # The real directive, anchored right after `//`, still reports.
         self._stage("c.ts", "// " + _token("@ts-", "nocheck") + "\nconst n: number = 1;\n")
         self.assertEqual(self._run()[0], 1)
+
+    def test_ts_nocheck_in_a_block_comment_is_not_reported(self):
+        # tsc 7.0.2 (checked 2026-12-14) ignores `@ts-nocheck` in a block
+        # comment and still reports the file's errors, so it is not blanket.
+        self._stage("a.ts", "/* " + _token("@ts-", "nocheck") + " */\nconst n: number = 1;\n")
+        rc, err = self._run()
+        self.assertEqual(rc, 0, err)
 
     def test_bare_rubocop_disable_is_not_reported(self):
         # Verified against rubocop 1.89: a disable naming no cop suppresses
