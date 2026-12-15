@@ -7,11 +7,10 @@ description: Use before reading a large or unfamiliar source file. Get a symbol 
 
 Goal: spend context on the parts of a file that matter. For a large or unfamiliar
 source file, get a structural skeleton first, then read only the ranges you need.
-This implements the skeleton-first guidance in `AGENTS.md` Retrieval Discipline.
 
 ## Skip When
 
-- The file is small, or the whole structure genuinely matters.
+- The file is small, or the whole structure matters.
 - The exact symbol and line range were already provided.
 - You already need a specific known range — just read it directly.
 
@@ -33,7 +32,7 @@ This implements the skeleton-first guidance in `AGENTS.md` Retrieval Discipline.
 2. Pick the declarations you care about and read only their line ranges, e.g.
    `Read(file, offset=5, limit=3)` for `5-7`.
 
-3. Read the full file only if the skeleton shows you genuinely need most of it.
+3. Read the full file only if the skeleton shows you need most of it.
 
 ## When No Skeleton Is Available
 
@@ -53,7 +52,7 @@ declaration). Treat the ranges as hints and read a little generously around them
 The helper tries a backend ladder and notes which tier produced the skeleton:
 
 1. **ast-grep** (exact): Python, TypeScript/TSX, JavaScript, Go, Rust, Swift, Lua,
-   and Elixir (via a structural rule). Needs an installed `ast-grep` binary.
+   Ruby, and Elixir (via a structural rule). Needs an installed `ast-grep` binary.
 2. **`rg`** (approximate): a degraded declaration scan used when ast-grep is
    unavailable or finds nothing; see Approximate Ranges above.
 

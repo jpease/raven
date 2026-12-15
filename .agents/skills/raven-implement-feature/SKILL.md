@@ -10,7 +10,7 @@ description: Use when adding a new feature or behavior to an existing codebase.
 - The task is a one-line edit, docs-only edit, config-only change, or direct bug fix.
 - The user already identified the exact file and no new behavior or integration point is needed.
 
-AGENTS.md Retrieval Discipline and Verification State already govern batching, verifying a semantic hit before acting on it, and reporting what went unverified. This skill adds only what is specific to feature work.
+AGENTS.md Retrieval Discipline and Verification State already govern batching, verifying a semantic hit before acting on it, and reporting what went unverified.
 
 ## Required Constraints
 

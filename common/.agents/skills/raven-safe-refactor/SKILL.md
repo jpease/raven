@@ -27,18 +27,15 @@ description: Use for renames, shared abstraction changes, API changes, moved cod
 
 | Thought | Reality |
 |---|---|
-| "This symbol is only used in one obvious place" | Confirm with LSP references or `rg` — don't assume from memory. |
 | "It's a small rename, nothing will break" | Small renames break silently in strings, configs, and docs. Verify with `rg` after. |
 | "I already have blast-radius context from earlier" | Re-check if the target, scope, or codebase changed since. |
 | "No tests cover this path, so it's probably safe" | Missing coverage raises risk — note the gap, don't treat silence as a pass. |
-| "I'll add the interface member first, then fix the implementers" | That leaves the tree uncompilable for the whole sweep. Every test run in between reports the same error whatever else you broke. |
-| "A call graph found no callers, so nothing depends on this" | A call graph only sees CALLS/IMPORTS/EXTENDS edges. A constant duplicated across a boundary that can't import back has no edge to find — grep for duplicate-language markers and `rg` the literal value too. |
 
 ## Process
 
 1. Identify public surface area.
 2. Use LSP references before editing. If similar implementations may exist elsewhere, use `ast-grep` for the pattern's shape or `rg` for its distinctive literals to find them too.
-3. Use LSP references and `rg` for dependency and blast-radius analysis; a configured code-intelligence index, if any, is an optional aid. For a shared constant or list, a call graph only walks CALLS/IMPORTS/EXTENDS edges — also grep near it for duplicate-language markers (`mirrors`, `duplicates`, `pinned against`, `guarded against drift`) and `rg` its literal value, since an import-free textual duplicate has no edge to walk.
+3. Use LSP references and `rg` for dependency and blast-radius analysis; a configured code-intelligence index, if any, is an optional aid. For a shared constant or list, run the duplicate check in Required Constraints.
 4. Take a rollback point before the first broad edit — commit the green state, or stash it when the change is not ready to be a commit. Backing out of a direction that fails then costs one command rather than a hand reconstruction.
 5. Use ast-grep or Semgrep for mechanical syntax-aware rewrites. Run `ast-grep run -p '<pattern>' -r '<fix>'` without `-U` first — it prints the diff and writes nothing — read that diff, then re-run with `-U` to apply. Reaching for `-U` on the first attempt rewrites every matching file in the tree unreviewed, the kind of destructive command AGENTS.md Safety Rules require approval for. Leave `-i` to a human at a terminal: it opens a full-screen TUI that stalls a non-interactive agent session.
 6. Use `rg` to verify no textual leftovers.

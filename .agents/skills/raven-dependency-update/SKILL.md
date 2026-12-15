@@ -5,8 +5,6 @@ description: Use when reviewing or applying dependency changes, version bumps, l
 
 # Dependency Update
 
-Use this skill when a task changes package manifests, lockfiles, dependency versions, tool versions, vendored code, or supply-chain controls.
-
 ## Process
 
 1. Identify every manifest, lockfile, tool config, and generated dependency artifact touched by the change.

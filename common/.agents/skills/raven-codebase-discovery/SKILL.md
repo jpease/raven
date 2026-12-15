@@ -12,7 +12,7 @@ Goal: find the smallest sufficient context.
 - The relevant file, symbol, or exact edit location was already provided.
 - The task is a small local edit that does not require architecture or ownership discovery.
 
-AGENTS.md Retrieval Discipline already governs tool order, batching, skeleton-first reading, and verifying a semantic hit before acting on it. This skill adds only what is specific to discovery.
+AGENTS.md Retrieval Discipline already governs tool order, batching, skeleton-first reading, and verifying a semantic hit before acting on it.
 
 ## Required Constraints
 
@@ -23,7 +23,7 @@ AGENTS.md Retrieval Discipline already governs tool order, batching, skeleton-fi
 
 1. Restate the behavior being located.
 2. If exact terms are known, use `rg`.
-3. If location is unknown, use a configured code-intelligence index, if any, for a single targeted natural-language lookup. With no index configured, see Broad Exploration below.
+3. If location is unknown and `rg` misses, try a configured code-intelligence index once with a targeted natural-language lookup. With no index configured, see Broad Exploration below.
 4. For promising symbols, use LSP definition and references.
 5. For conceptual/flow questions ("how does X work?"), use a configured code-intelligence index, if any. For change impact, use LSP references, else `rg`.
 6. Read only the smallest relevant ranges.
@@ -45,5 +45,5 @@ Report what you were trying to locate, what was tried, the best candidate paths,
 
 For architecture or "how does X work" questions that would need multiple queries to answer — not a single symbol lookup:
 
-- If a code-intelligence index is configured (e.g. GitNexus or CodeGraph), it MAY be tried after `rg` and LSP — it can return execution flows and process-grouped results in a single call. Results are richer if the index was built with `--embeddings`.
+- If a code-intelligence index is configured (e.g. GitNexus or CodeGraph), try it once `rg` misses — it can return execution flows and process-grouped results in a single call. Results are richer if the index was built with `--embeddings`.
 - With no index configured, widen `rg` instead: search for the domain nouns and error strings the feature would use, not just the identifier you first guessed. If two such passes miss, hand off to the `raven-codebase-cartographer` subagent rather than continuing to guess terms.

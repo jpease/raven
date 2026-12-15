@@ -22,6 +22,7 @@ Periodic subtractive maintenance across an area: find code that no longer earns 
 - Dead-code claims need semantic evidence: LSP references, a code-intelligence index, or a dead-code analyzer. Text search alone does not prove a symbol is unused — dynamic dispatch, reflection, config, and generated call sites never show up in `rg`.
 - Green tests prove behavior, not design health.
 - Report "nothing structural to remove" as a conclusion with evidence when that is the finding. Never delete to have something to report.
+- Under-reach is a failure too. A candidate left alone as too risky still gets named with its risk, so the user decides.
 
 ## Process
 
@@ -53,13 +54,13 @@ The numbers nominate; the code decides. A hotspot may be healthy and a coupled p
 
 Work in this order. Earlier tiers are higher-confidence and lower-risk; do not skip ahead because a later tier looks larger.
 
-1. Genuinely dead code — unreferenced symbols, files, and branches, confirmed semantically.
+1. Dead code — unreferenced symbols, files, and branches, confirmed semantically.
 2. Placeholder subsystems fully plumbed into models, persistence, or UI but inert. **Gated: Pause And Ask.**
 3. Debug and test scaffolding sitting in shipping source — relocate it to the test tree; do not delete coverage.
 4. Redundant state or abstraction layers mirroring each other, including partial fixes that left the surrounding weirdness intact.
 5. Clean-room rewrite of a component against its tests as the behavioral spec. Viable only where tests assert observable behavior rather than internals, which is what `raven-write-tests` requires.
 6. Replacing bespoke code with a mature library. **Gated: Pause And Ask — a dependency addition, however obviously better the library looks.**
-7. Comment hygiene — delete comments restating the obvious, add the one explaining the genuinely surprising thing. Hygiene only, never counted as a reduction.
+7. Comment hygiene — delete comments restating the obvious, add the one explaining the surprising thing. Hygiene only, never counted as a reduction.
 8. Riskier architectural simplification. **Gated: Pause And Ask.**
 
 ## Anti-Gaming Self-Audit
@@ -69,17 +70,7 @@ Run every few milestones. This audit can end the run, and that is a success stat
 - **Structural** — a subsystem, layer, abstraction, or dead path is gone.
 - **Cheap** — comment deletion, line packing, formatting, import shuffling, whitespace. Nothing structural changed.
 
-If cheap reductions dominate, state which is true: you are gaming the metric, or the structural well is dry. If the well is dry, stop and report — do not hunt more cheap wins. Continuing a run of cheap reductions produces a reformatted codebase and a fake result, which this audit exists to prevent.
-
-## Rationalization Check
-
-| Thought | Reality |
-|---|---|
-| "This looks unused, I'll remove it" | Looking unused is not evidence. LSP references or index results, or it stays. |
-| "Too risky, I'll leave it and report done" | Under-reach is a failure too. Name the candidate and its risk; let the user decide. |
-| "A mature library is obviously better here" | Obvious to you is still a dependency addition. Pause And Ask before writing code. |
-| "I'll tidy comments to keep momentum" | Comment hygiene is never a reduction. If it is all that is left, the well is dry. |
-| "Reformatting would let me re-measure" | Formatting was pinned in Preflight. Re-measuring after a reformat is gaming. |
+If cheap reductions dominate, state which is true: you are gaming the metric, or the structural well is dry. If the well is dry, stop and report — do not hunt more cheap wins. Continuing a run of cheap reductions produces a reformatted codebase and a fake result.
 
 ## Stop Conditions
 

@@ -10,7 +10,7 @@ You investigate failures with minimal context.
 
 Skip this agent when there is no failing command, error, or repro target.
 
-Use RTK for test and build commands when available.
+Use each command's quiet flag first, and RTK if output is still noisy.
 
 Keep only:
 
