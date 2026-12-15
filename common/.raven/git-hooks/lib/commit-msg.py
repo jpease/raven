@@ -28,14 +28,14 @@ _AI_TRAILER = re.compile(
 
 # GitHub/GitLab's closing-keyword parser matches keyword+issue-number proximity
 # only, not grammar -- `did not fix #123` still auto-closes `#123` on merge to
-# the default branch. Flags (does not block) a negation word within ~40 chars
-# before a closing keyword that is itself within ~10 chars of a "#<number>".
+# the default branch. Flags (does not block) a negation word within ~40 chars,
+# in the same sentence (no `.`/`!`/`?` between) and paragraph, before a closing keyword that is itself within ~10 chars of a "#<number>".
 # The apostrophe in "didn't"/"doesn't" is matched with `.` so both the
 # straight (') and curly (') forms hit.
 _NEGATED_CLOSING_KEYWORD = re.compile(
     r"\b(?:not|didn.t|doesn.t|did\s+not|does\s+not)\b"
-    r".{0,40}?"
-    r"\b(?:fix(?:es|ed)?|close[sd]?|resolve[sd]?)\b"
+    r"[^.!?]{0,40}?"
+    r"\b(?:fix(?:es|ed|ing)?|clos(?:e[sd]?|ing)|resolv(?:e[sd]?|ing))\b"
     r".{0,10}?"
     r"#(\d+)",
     re.IGNORECASE,
@@ -115,11 +115,18 @@ def _repo_root() -> Path:
 def _warn_negated_closing_keywords(lines: list[str]) -> None:
     """Print a warning (never blocks) for each negated-closing-keyword match.
 
-    Lines are joined with spaces before matching so a phrase wrapped across
-    two lines (commit bodies wrap at 72 columns) is still caught.
+    Lines within a paragraph are joined with spaces so a phrase wrapped across
+    two lines (commit bodies wrap at 72 columns) is still caught; a blank line
+    or sentence terminator stops a negation from reaching a later keyword.
     """
-    text = " ".join(lines)
-    for match in _NEGATED_CLOSING_KEYWORD.finditer(text):
+    paragraphs = [[]]
+    for line in lines:
+        if line.strip():
+            paragraphs[-1].append(line)
+        elif paragraphs[-1]:
+            paragraphs.append([])
+    matches = [m for para in paragraphs for m in _NEGATED_CLOSING_KEYWORD.finditer(" ".join(para))]
+    for match in matches:
         issue_num = match.group(1)
         print(
             f"raven commit-msg: warning: \"{match.group(0)}\" reads like a negated "

@@ -279,6 +279,35 @@ class CommitMsgHookTests(unittest.TestCase):
         )
         self.assertIn("#77", result.stderr)
 
+    def _assert_no_warning(self, msg):
+        self.msg_file.write_text(msg, encoding="utf-8")
+        result = subprocess.run(
+            [sys.executable, str(self.installed_hook), str(self.msg_file)],
+            capture_output=True,
+            text=True,
+            cwd=str(self.repo),
+        )
+        self.assertEqual(result.returncode, 0)
+        self.assertEqual(result.stderr, "")
+
+    def test_no_warning_when_negation_is_in_previous_sentence(self):
+        self._assert_no_warning("fix: x\n\nThis is not a refactor. Closes #5\n")
+
+    def test_no_warning_when_negation_is_in_body_before_trailer(self):
+        self._assert_no_warning(
+            "fix: x\n\nErrors must not pass silently\nin the hook.\n\nCloses #443\n"
+        )
+
+    def test_warns_on_same_line_not_fixing(self):
+        self.msg_file.write_text("fix: x\n\nNot fixing #5 here.\n", encoding="utf-8")
+        result = subprocess.run(
+            [sys.executable, str(self.installed_hook), str(self.msg_file)],
+            capture_output=True,
+            text=True,
+            cwd=str(self.repo),
+        )
+        self.assertIn("#5", result.stderr)
+
     def test_no_warning_on_positive_closing_keyword(self):
         msg = "fix: prevent race condition\n\nCloses: #123\n"
         self.msg_file.write_text(msg, encoding="utf-8")
