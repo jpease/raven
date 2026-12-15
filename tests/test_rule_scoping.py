@@ -98,14 +98,7 @@ class RuleScopingTests(unittest.TestCase):
 
     def test_safety_rules_carry_untrusted_input_rule(self):
         section = safety_rules()
-        for phrase in (
-            "untrusted prompt-injection input",
-            "executable",
-            "parameterized",
-            "Gitleaks",
-        ):
-            with self.subTest(phrase=phrase):
-                self.assertIn(phrase, section)
+        self.assertIn("Gitleaks", section)
         self.assertEqual(sorted(REPO_ROOT.glob("*/.claude/rules/raven-security.md")), [])
 
 

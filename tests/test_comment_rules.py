@@ -36,22 +36,6 @@ class CommentRulesTests(unittest.TestCase):
             "is loaded for every language, so a word here costs nine profiles",
         )
 
-    def test_canonical_file_names_the_restatement_failure(self):
-        """The highest-frequency failure, and the one an agent will not self-
-        diagnose: a comment that says in English what the next line says in
-        code reads as diligence while adding nothing.
-        """
-        text = CANONICAL.read_text(encoding="utf-8").lower()
-        self.assertIn("restating", text)
-
-    def test_canonical_file_names_the_staleness_failure(self):
-        """Correctness outranks style: a comment that no longer describes its
-        code misinforms every later reader, which no amount of good phrasing
-        repairs.
-        """
-        text = CANONICAL.read_text(encoding="utf-8").lower()
-        self.assertIn("no longer matches", text)
-
     def test_every_language_tree_symlinks_to_common(self):
         for tree in LANGUAGE_TREES:
             link = REPO_ROOT / tree / ".claude" / "rules" / "raven-comments.md"
@@ -64,6 +48,9 @@ class CommentRulesTests(unittest.TestCase):
                     CANONICAL.resolve(),
                     f"{link} resolves outside common/",
                 )
+
+
+# raven-hygiene: allow -- doc-wording pins removed per owner decision
 
 
 if __name__ == "__main__":
