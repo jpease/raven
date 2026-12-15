@@ -496,9 +496,32 @@ _LEGACY_GEMINI_HEADER_RE = re.compile(
 )
 
 
+DOTTED_GEMINI_WARNING = (
+    "warning: .raven/config.toml sets gemini keys in dotted form, which Raven "
+    "does not migrate automatically; the file was left unchanged. Migrate by hand: "
+    "move the keys under a [components.antigravity] section (hooks, scripts and "
+    "subagents keep their names, gemini.settings becomes antigravity.mcp), then "
+    "delete the gemini keys."
+)
+
+
 def _legacy_gemini_header(blocks: dict[str, str]) -> str | None:
     """The key in ``blocks`` holding the retired Gemini table's header, or None."""
     return next((header for header in blocks if _LEGACY_GEMINI_HEADER_RE.match(header)), None)
+
+
+def gemini_table_form(text: str) -> str | None:
+    """How ``text`` declares the retired Gemini table: ``"header"``, ``"dotted"`` or None.
+
+    ``"header"`` means a ``[components.gemini]`` header that `migrate_gemini_section`
+    rewrites; ``"dotted"`` means the table is written as dotted keys, which has no
+    header to rewrite and is left for a manual migration.
+    """
+    components = parse_config_toml(text).get("components")
+    legacy = components.get("gemini") if isinstance(components, dict) else None
+    if not isinstance(legacy, dict):
+        return None
+    return "header" if _legacy_gemini_header(_section_blocks(text)) is not None else "dotted"
 
 
 def migrate_gemini_section(text: str, template_text: str) -> tuple[str, dict[str, bool] | None]:
@@ -520,14 +543,7 @@ def migrate_gemini_section(text: str, template_text: str) -> tuple[str, dict[str
     blocks = _section_blocks(text)
     legacy_header = _legacy_gemini_header(blocks)
     if legacy_header is None:
-        print(
-            "warning: .raven/config.toml sets gemini keys in dotted form, which Raven "
-            "does not migrate automatically; the file was left unchanged. Migrate by hand: "
-            "move the keys under a [components.antigravity] section (hooks, scripts and "
-            "subagents keep their names, gemini.settings becomes antigravity.mcp), then "
-            "delete the gemini keys.",
-            file=sys.stderr,
-        )
+        print(DOTTED_GEMINI_WARNING, file=sys.stderr)
         return text, {}
     legacy_block = blocks[legacy_header]
     migrated: dict[str, bool] | None = None
@@ -581,15 +597,18 @@ def migrate_gemini_config(
     return (migrated,)
 
 
-def has_gemini_section(destination: Path) -> bool:
-    """Whether the destination config still declares the retired Gemini section."""
+def gemini_section_form(destination: Path) -> str | None:
+    """`gemini_table_form` of the destination config; None when unreadable or absent."""
     path = destination / CONFIG_PATH
     try:
-        parsed = parse_config_toml(path.read_text(encoding="utf-8"))
+        return gemini_table_form(path.read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError, ConfigError):
-        return False
-    components = parsed.get("components")
-    return isinstance(components, dict) and isinstance(components.get("gemini"), dict)
+        return None
+
+
+def has_gemini_section(destination: Path) -> bool:
+    """Whether the destination config still declares the retired Gemini section."""
+    return gemini_section_form(destination) is not None
 
 
 def path_within(path: str, prefix: str) -> bool:

@@ -1188,6 +1188,35 @@ class GeminiAdapterRetirementTests(RavenTestCase):
         self.assertNotIn("gemini", parsed["components"])
         self.assertFalse(parsed["components"]["antigravity"]["hooks"])
 
+    def test_dry_run_announces_the_replace_for_a_header_table(self) -> None:
+        self._old_gemini_install()
+        config = self.destination / ".raven" / "config.toml"
+        before = config.read_bytes()
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(io.StringIO()):
+            rc = raven.cmd_upgrade(upgrade_ns(self.destination, dry_run=True))
+        self.assertEqual(rc, 0)
+        self.assertIn(
+            "Would replace [components.gemini] with [components.antigravity]", buf.getvalue()
+        )
+        self.assertEqual(config.read_bytes(), before)
+
+    def test_dry_run_warns_for_a_dotted_gemini_table_and_writes_nothing(self) -> None:
+        self._old_gemini_install()
+        config = self.destination / ".raven" / "config.toml"
+        text = config.read_text(encoding="utf-8")
+        head, tail = text[: text.index("[components")], text[text.index("[exclude]") :]
+        config.write_text(head + "[components]\ngemini.hooks = true\n\n" + tail, encoding="utf-8")
+        before = config.read_bytes()
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            rc = raven.cmd_upgrade(upgrade_ns(self.destination, dry_run=True))
+        self.assertEqual(rc, 0)
+        self.assertNotIn("Would replace", out.getvalue())
+        self.assertNotIn("Replaced [components.gemini]", out.getvalue())
+        self.assertIn("dotted form", err.getvalue())
+        self.assertEqual(config.read_bytes(), before)
+
     def test_second_upgrade_changes_nothing_more(self) -> None:
         self._old_gemini_install()
         self.assertEqual(self._upgrade()[0], 0)
