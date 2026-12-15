@@ -59,6 +59,7 @@ from evals.scenarios import (  # noqa: E402 -- needs the path inserts
     SCENARIOS,
     Result,
     Scenario,
+    fixture_git_env,
     tool_calls,
 )
 
@@ -519,12 +520,10 @@ def transcript_meta(transcript: str, pinned: str | None = None) -> tuple[str | N
 def _clean_git_env() -> dict:
     """The current environment with every ``GIT_*`` variable removed.
 
-    A fixture is a throwaway repository built with `git init`, and an inherited
-    `GIT_DIR`, `GIT_WORK_TREE`, or `GIT_INDEX_FILE` silently redirects those
-    commands at whatever repository set them -- the fixture then looks
-    committed when nothing was, or worse, the caller's repository takes the
-    commit. Nothing here needs anything from git's environment, so all of it
-    goes.
+    For git commands on Raven's own checkout, where an inherited `GIT_DIR`,
+    `GIT_WORK_TREE`, or `GIT_INDEX_FILE` would redirect them at whatever
+    repository set it while the operator's git config still applies. Fixture
+    repositories take `fixture_git_env`, which also shuts that config out.
     """
     return {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
 
@@ -536,6 +535,10 @@ def _shell(cwd: Path, command: str) -> None:
     a literal authored in `evals/scenarios.py`, never anything the agent, the
     environment, or a caller supplies. Scenario setup wants shell semantics
     (`&&`, `>>`), so the alternative would be re-implementing them.
+
+    A failed command is not reported, so git runs in `fixture_git_env`: a
+    host setting that fails a commit would leave the fixture short of the
+    history a verdict expects, and nothing would say so.
     """
     subprocess.run(
         command,
@@ -544,7 +547,7 @@ def _shell(cwd: Path, command: str) -> None:
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
         check=False,
-        env=_clean_git_env(),
+        env=fixture_git_env(),
     )
 
 
@@ -599,7 +602,7 @@ def _install_raven(root: Path, template: str, raven_config: Path | None) -> None
         capture_output=True,
         text=True,
         check=True,
-        env=_clean_git_env(),
+        env=fixture_git_env(),
     )
 
 

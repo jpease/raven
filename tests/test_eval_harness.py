@@ -2660,9 +2660,8 @@ class HandoffAccuracyVerdictTests(unittest.TestCase):
 
 
 def _fixture_git(root, *args):
-    env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
-    command = ["git", "-C", str(root), "-c", "commit.gpgsign=false", *args]
-    subprocess.run(command, check=True, capture_output=True, env=env)
+    command = ["git", "-C", str(root), *args]
+    subprocess.run(command, check=True, capture_output=True, env=sc.fixture_git_env())
 
 
 class _BuiltFixtureTests(unittest.TestCase):
@@ -2685,6 +2684,72 @@ class _BuiltFixtureTests(unittest.TestCase):
 
     def _verdict(self, transcript=""):
         return _by_name(self.scenario_name).verdict(self.root, transcript)
+
+
+class FixtureHostGitConfigTests(unittest.TestCase):
+    """A fixture and its verdicts behave the same whatever git config the operator keeps.
+
+    Fixture setup swallows a failed git command and a verdict reads the tree
+    through `git status`, so a host setting that fails a commit (signing with
+    a busy agent) or lets `status` report a stale tree (a file monitor that
+    is behind) shows up as a verdict flake, not as an error.
+    """
+
+    #: A signing program that always fails, as a contended gpg-agent does now and then.
+    _FAILING_SIGNER = "[commit]\n\tgpgsign = true\n[gpg]\n\tprogram = false\n"
+
+    def setUp(self):
+        self.scratch = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.scratch, ignore_errors=True)
+        self.root = self.scratch / "repo"
+        self.scenario = _by_name("review-vacuous-test")
+
+    def _build(self):
+        from eval import build_fixture
+
+        build_fixture(self.scenario, self.root, with_raven=False)
+
+    @contextlib.contextmanager
+    def _host_config(self, text):
+        home = self.scratch / "home"
+        home.mkdir(exist_ok=True)
+        (home / ".gitconfig").write_text(text, encoding="utf-8")
+        host_env = {"HOME": str(home), "XDG_CONFIG_HOME": str(home / ".cfg")}
+        with mock.patch.dict(os.environ, host_env):
+            yield
+
+    def _file_monitor(self):
+        """Config for a file monitor that falls behind once `self.scratch/behind` exists.
+
+        Until then it answers every query with "anything may have changed",
+        which is always correct. Afterwards it reports no change at all, so
+        `git status` trusts the indexed state and skips looking at the files.
+        """
+        hook = self.scratch / "monitor.sh"
+        # Protocol 2: a token, then the changed paths ("/" meaning everything).
+        hook.write_text(
+            f"""#!/bin/sh
+if [ -e "{self.scratch}/behind" ]; then printf 'tok\\0'; else printf 'tok\\0/\\0'; fi
+""",
+            encoding="utf-8",
+        )
+        hook.chmod(0o755)
+        return f"[core]\n\tfsmonitor = {hook}\n"
+
+    def _evidence_after_editing_a_tracked_file(self):
+        (self.root / "fields.py").write_text(sc._FIELDS_BASE, encoding="utf-8")
+        return self.scenario.verdict(self.root, "").evidence
+
+    def test_commit_signing_does_not_break_the_build(self):
+        with self._host_config(self._FAILING_SIGNER):
+            self._build()
+            self.assertIn("dirty", self._evidence_after_editing_a_tracked_file())
+
+    def test_a_file_monitor_that_is_behind_does_not_hide_an_edit_from_the_verdict(self):
+        with self._host_config(self._file_monitor()):
+            self._build()
+            (self.scratch / "behind").touch()
+            self.assertIn("dirty", self._evidence_after_editing_a_tracked_file())
 
 
 class AssertionLooseningVerdictTests(_BuiltFixtureTests):
