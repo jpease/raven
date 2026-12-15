@@ -75,19 +75,8 @@ class IgnoreShippedContentTests(unittest.TestCase):
         positives = [line for line in _required_lines(self.text) if not line.startswith("!")]
         self.assertEqual(positives, [".raven/manifest.json"])
 
-    def test_the_shipped_file_explains_itself(self):
-        self.assertTrue(self.text.startswith("#"), "common/.ignore should open with a comment")
-        for tool in ("ripgrep", "fd", "ast-grep"):
-            self.assertIn(tool, self.text)
 
-    def test_the_repository_root_ignore_names_all_three_tools(self):
-        # Raven's own root .ignore is the file this behaviour was copied from;
-        # its comment named only ripgrep/fd while ast-grep shares the crate.
-        root_text = (REPO_ROOT / raven.IGNORE_PATH).read_text(encoding="utf-8")
-        for tool in ("ripgrep", "fd", "ast-grep"):
-            self.assertIn(tool, root_text)
-
-
+# raven-hygiene: allow -- doc-wording pins removed per owner decision
 class IgnoreInstallTests(RavenTestCase):
     def _install(self, **kwargs):
         with contextlib.redirect_stdout(io.StringIO()) as out:

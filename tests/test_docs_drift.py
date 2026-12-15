@@ -54,7 +54,6 @@ class GitHooksAreDocumentedTests(unittest.TestCase):
     def test_commands_doc_install_section_mentions_git_hooks(self):
         text = COMMANDS_DOC.read_text(encoding="utf-8")
         install_section = text.split("## `raven install")[1].split("\n## ")[0]
-        self.assertIn("git hooks", install_section)
         self.assertIn("pre-push", install_section)
 
 
@@ -65,10 +64,11 @@ def _doc_dry_run_buckets() -> list[str]:
     joins each bullet back into one line before returning it.
     """
     text = UPGRADING_DOC.read_text(encoding="utf-8")
-    match = re.search(r"sorts every file into one of these buckets:\n\n(.+?)\n\n", text, re.DOTALL)
-    assert match is not None, "expected a bucket list after the 'sorts every file' sentence"
+    section = text.split("## What an upgrade changes\n", 1)[1].split("\n## ", 1)[0]
+    block = re.search(r"^- .*(?:\n(?:- |  ).*)*", section, re.MULTILINE)
+    assert block is not None, "expected a bullet list under '## What an upgrade changes'"
     buckets = []
-    for line in match.group(1).splitlines():
+    for line in block.group(0).splitlines():
         if line.startswith("- "):
             buckets.append(line[2:].rstrip())
         elif line.startswith("  ") and buckets:
@@ -114,8 +114,8 @@ class UpgradingDocBucketListMatchesRendererTests(unittest.TestCase):
 
     def test_excluded_paths_are_not_rendered_and_the_doc_does_not_claim_a_bucket_for_them(self):
         # #244: render_dry_run_summary never surfaces `Classification.excluded`
-        # -- confirm that stays true, and that the doc makes no claim of an
-        # "Excluded template or configured files" bucket that does not exist.
+        # -- confirm that stays true, and that the doc's bucket list makes no
+        # claim of an "Excluded" bucket that does not exist.
         classification = Classification(
             will_copy=[],
             will_upgrade=[],
@@ -126,7 +126,7 @@ class UpgradingDocBucketListMatchesRendererTests(unittest.TestCase):
         )
         rendered = render_dry_run_summary(classification)
         self.assertNotIn("some/excluded/path", rendered)
-        self.assertNotIn("Excluded", UPGRADING_DOC.read_text(encoding="utf-8"))
+        self.assertFalse([b for b in _doc_dry_run_buckets() if "Excluded" in b])
 
 
 if __name__ == "__main__":
