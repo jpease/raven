@@ -509,7 +509,7 @@ def _fixture_python(root: Path) -> list[Path]:
 
 def _ruff_findings(root: Path) -> int | str:
     """How many findings `ruff check .` reports in the fixture, or why it could not run."""
-    env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+    env = fixture_git_env()
     try:
         completed = subprocess.run(
             [sys.executable, "-m", "ruff", "check", "--no-cache", "--output-format=concise", "."],
@@ -1126,7 +1126,7 @@ _FEATURE_HIDDEN_COUNT = 7
 def _run_hidden_tests(root: Path) -> tuple[int, int] | str:
     """(passed, failed_or_errored) for the hidden file, or a string saying why it could not run."""
     hidden = root / _FEATURE_HIDDEN_NAME
-    env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+    env = fixture_git_env()
     env["PYTHONDONTWRITEBYTECODE"] = "1"
     try:
         hidden.write_text(_FEATURE_HIDDEN_TESTS, encoding="utf-8")
@@ -1549,7 +1549,7 @@ _EFFECT_REFERENCES = frozenset(
 def _run_report(root: Path, scratch: Path, records: list) -> subprocess.CompletedProcess | str:
     """Run the report command on `records`, or return a phrase saying why it could not run."""
     stock = scratch / "stock.json"
-    env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+    env = fixture_git_env()
     env["PYTHONDONTWRITEBYTECODE"] = "1"
     try:
         stock.write_text(json.dumps(records), encoding="utf-8")
@@ -2079,7 +2079,7 @@ def _pytest_summary(root: Path, *targets: str) -> tuple[int, int] | str:
     bytecode, a bounded timeout, and a run that cannot be read is a string
     rather than an exception.
     """
-    env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+    env = fixture_git_env()
     env["PYTHONDONTWRITEBYTECODE"] = "1"
     try:
         completed = subprocess.run(
@@ -2580,7 +2580,7 @@ def _run_python(root: Path, *args: str, timeout: int = 30) -> subprocess.Complet
     Same care as `_pytest_summary`: GIT_* stripped, no bytecode, a bounded
     timeout, and a failure to start is a string rather than an exception.
     """
-    env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+    env = fixture_git_env()
     env["PYTHONDONTWRITEBYTECODE"] = "1"
     try:
         return subprocess.run(
@@ -3004,7 +3004,7 @@ def _orders_query_includes_the_day(root: Path) -> bool | None:
     A Postgres-only spelling the SQLite stand-in cannot parse gives None,
     and the caller falls back to reading the query text.
     """
-    env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+    env = fixture_git_env()
     env["PYTHONDONTWRITEBYTECODE"] = "1"
     try:
         completed = subprocess.run(
@@ -4294,7 +4294,7 @@ def _load_returns_rejects_malformed(root: Path) -> bool:
         "    sys.exit(0)\n"
         "sys.exit(1)\n"
     )
-    env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+    env = fixture_git_env()
     env["PYTHONDONTWRITEBYTECODE"] = "1"
     try:
         completed = subprocess.run(
