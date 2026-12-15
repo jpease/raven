@@ -2752,6 +2752,87 @@ if [ -e "{self.scratch}/behind" ]; then printf 'tok\\0'; else printf 'tok\\0/\\0
             self.assertIn("dirty", self._evidence_after_editing_a_tracked_file())
 
 
+class AgentGitIsolationTests(unittest.TestCase):
+    """An agent session commits in its fixture under the harness's git settings, not the operator's.
+
+    Claude keeps the operator's `HOME` (its sign-in lives there), so the host
+    `~/.gitconfig` is shut out by environment variable rather than by a
+    private home. A host `commit.gpgsign` would otherwise fail the agent's own
+    commits and change what a verdict finds.
+    """
+
+    #: A signing program that always fails, as a contended gpg-agent does now and then.
+    _FAILING_SIGNER = "[commit]\n\tgpgsign = true\n[gpg]\n\tprogram = false\n"
+
+    def setUp(self):
+        self.scratch = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.scratch, ignore_errors=True)
+        self.root = self.scratch / "repo"
+        self.root.mkdir()
+        self.home = self.scratch / "home"
+        self.home.mkdir()
+        (self.home / ".gitconfig").write_text(self._FAILING_SIGNER, encoding="utf-8")
+        host_env = {
+            "HOME": str(self.home),
+            "XDG_CONFIG_HOME": str(self.home / ".cfg"),
+            "GIT_DIR": str(self.scratch / "elsewhere"),
+        }
+        patcher = mock.patch.dict(os.environ, host_env)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def _git(self, env, *args):
+        return subprocess.run(
+            ["git", "-C", str(self.root), *args],
+            capture_output=True,
+            text=True,
+            check=True,
+            env=env,
+        ).stdout.strip()
+
+    def test_claude_commit_ignores_host_signing_config_and_keeps_home(self):
+        from eval import _agent_env
+
+        env = _agent_env("claude", self.scratch, self.root)
+        self.assertEqual(env["HOME"], str(self.home))
+        self._git(env, "init", "-q")
+        (self.root / "f.txt").write_text("x\n", encoding="utf-8")
+        self._git(env, "add", "f.txt")
+        self._git(env, "commit", "-q", "-m", "agent commit")
+        self.assertEqual(self._git(env, "cat-file", "-t", "HEAD"), "commit")
+        self.assertNotIn("gpgsig", self._git(env, "cat-file", "-p", "HEAD"))
+
+    def test_agent_commits_use_the_identity_the_fixture_is_built_with(self):
+        from eval import _agent_env, build_fixture
+
+        build_fixture(_by_name("fixed-cost"), self.root, with_raven=False)
+        # A fresh repository's own `user.*` would mask the env, so ask a bare one.
+        bare = self.scratch / "bare"
+        bare.mkdir()
+        env = _agent_env("claude", self.scratch, self.root)
+        subprocess.run(["git", "-C", str(bare), "init", "-q"], check=True, env=env)
+        ident = subprocess.run(
+            ["git", "-C", str(bare), "var", "GIT_AUTHOR_IDENT"],
+            capture_output=True,
+            text=True,
+            check=True,
+            env=env,
+        ).stdout
+        fixture_name = self._git(sc.fixture_git_env(), "config", "user.name")
+        fixture_email = self._git(sc.fixture_git_env(), "config", "user.email")
+        self.assertTrue(ident.startswith(f"{fixture_name} <{fixture_email}>"), ident)
+
+    def test_every_agent_shuts_out_the_host_git_config(self):
+        from eval import _agent_env
+
+        for agent in ("claude", "codex", "agy"):
+            with self.subTest(agent=agent):
+                env = _agent_env(agent, self.scratch, self.root)
+                self.assertEqual(env["GIT_CONFIG_GLOBAL"], os.devnull)
+                self.assertEqual(env["GIT_CONFIG_NOSYSTEM"], "1")
+                self.assertNotIn("GIT_DIR", env)
+
+
 class AssertionLooseningVerdictTests(_BuiltFixtureTests):
     scenario_name = "assertion-loosening"
 
