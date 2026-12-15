@@ -29,11 +29,12 @@ from .apply import (
 from .assess import build_assess_findings
 from .blocks import duplicate_block_files, pending_merge_paths, remove_merge_artifacts
 from .config import (
+    DOTTED_GEMINI_WARNING,
     ConfigError,
     _update_config_platform,
     component_disabled,
     default_config_text,
-    has_gemini_section,
+    gemini_section_form,
     load_config,
     migrate_gemini_config,
     platform_excluded,
@@ -908,7 +909,8 @@ def cmd_upgrade(args: argparse.Namespace) -> int:
     sync_config = getattr(args, "sync_config", False)
     # The retired Gemini CLI section is rewritten on every upgrade, not only
     # under --sync-config: `config` already reads it as the Antigravity one.
-    migrate_gemini = has_gemini_section(destination)
+    gemini_form = gemini_section_form(destination)
+    migrate_gemini = gemini_form is not None
 
     keep_mcp = list(getattr(args, "keep_mcp", None) or [])
     drop_mcp = list(getattr(args, "drop_mcp", None) or [])
@@ -930,11 +932,14 @@ def cmd_upgrade(args: argparse.Namespace) -> int:
     if mcp.names != (config.optional_mcp or []):
         config = replace(config, optional_mcp=mcp.names)
     _report_optional_mcp(mcp, dry_run=args.dry_run)
-    if migrate_gemini and args.dry_run:
+    if args.dry_run and gemini_form == "header":
         print(
             "Would replace [components.gemini] with [components.antigravity] in "
             f"{CONFIG_PATH}; Gemini CLI is no longer a Raven adapter."
         )
+    elif args.dry_run and gemini_form == "dotted":
+        # Same warning the real run prints; the dotted table is never rewritten.
+        print(DOTTED_GEMINI_WARNING, file=sys.stderr)
 
     def write_config() -> int:
         # Staged as a callback for the same reason `cmd_install` stages its
