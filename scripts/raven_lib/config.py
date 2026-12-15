@@ -14,6 +14,7 @@ import functools
 import json
 import re
 import string
+import sys
 import tomllib
 from collections.abc import Callable
 from pathlib import Path
@@ -509,12 +510,24 @@ def migrate_gemini_section(text: str, template_text: str) -> tuple[str, dict[str
     key's value, followed by the user's own comment lines from the old section.
     A config that already declares the Antigravity section keeps it as written
     and only loses the Gemini one; the values then come back as None.
+    A table written as dotted keys has no header line to rewrite, so it is left
+    unchanged with a stderr warning asking for a manual migration.
     """
     components = parse_config_toml(text).get("components")
     legacy = components.get("gemini") if isinstance(components, dict) else None
+    if not isinstance(legacy, dict):
+        return text, {}
     blocks = _section_blocks(text)
     legacy_header = _legacy_gemini_header(blocks)
-    if not isinstance(legacy, dict) or legacy_header is None:
+    if legacy_header is None:
+        print(
+            "warning: .raven/config.toml sets gemini keys in dotted form, which Raven "
+            "does not migrate automatically; the file was left unchanged. Migrate by hand: "
+            "move the keys under a [components.antigravity] section (hooks, scripts and "
+            "subagents keep their names, gemini.settings becomes antigravity.mcp), then "
+            "delete the gemini keys.",
+            file=sys.stderr,
+        )
         return text, {}
     legacy_block = blocks[legacy_header]
     migrated: dict[str, bool] | None = None
