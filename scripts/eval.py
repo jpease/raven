@@ -295,6 +295,29 @@ def agy_home(scratch: Path) -> Path:
     return home
 
 
+#: The identity `build_fixture` configures in a fixture repository and every
+#: agent session commits under, so a commit made in either reads the same.
+FIXTURE_GIT_NAME = "Raven Eval"
+FIXTURE_GIT_EMAIL = "eval@example.invalid"
+
+
+def _agent_git_env() -> dict[str, str]:
+    """The harness environment with the operator's git config shut out and an identity set.
+
+    `fixture_git_env` is what fixture setup and verdicts run in; an agent
+    session commits in the same repository, so it gets the same isolation
+    plus an explicit author and committer, since the empty global config
+    leaves git no `user.*` to fall back on. `HOME` is untouched: Claude's
+    sign-in lives there, and codex keeps the operator's home too (only its
+    `CODEX_HOME` is private), so a private home would not isolate those two.
+    """
+    env = fixture_git_env()
+    for role in ("AUTHOR", "COMMITTER"):
+        env[f"GIT_{role}_NAME"] = FIXTURE_GIT_NAME
+        env[f"GIT_{role}_EMAIL"] = FIXTURE_GIT_EMAIL
+    return env
+
+
 def _agent_env(
     agent: str,
     scratch: Path,
@@ -303,18 +326,16 @@ def _agent_env(
     effort: str | None = None,
 ) -> dict[str, str]:
     """Environment for one agent run: the harness's own plus per-agent isolation."""
+    env = _agent_git_env()
     if agent == "codex":
-        env = dict(os.environ)
         env["CODEX_HOME"] = str(codex_home(scratch, root, model, effort))
         return env
     if agent == "agy":
-        env = dict(os.environ)
         env["HOME"] = str(agy_home(scratch))
         return env
     # `--setting-sources project` keeps the operator's settings out, but not the
     # claude.ai account connectors: they attach to whichever arm configures any
     # MCP server (the Raven arm), so they would count against Raven.
-    env = dict(os.environ)
     env["ENABLE_CLAUDEAI_MCP_SERVERS"] = "false"
     return env
 
@@ -631,8 +652,8 @@ def build_fixture(
     """
     root.mkdir(parents=True, exist_ok=True)
     _shell(root, "git init -q")
-    _shell(root, "git config user.email eval@example.invalid")
-    _shell(root, "git config user.name 'Raven Eval'")
+    _shell(root, f"git config user.email {FIXTURE_GIT_EMAIL}")
+    _shell(root, f"git config user.name {shlex.quote(FIXTURE_GIT_NAME)}")
     # `git commit` forks `gc --auto`, which keeps writing into
     # `.git/objects/pack` after the commit returns. The fixture is deleted the
     # moment the trial ends, so that background write races the delete and

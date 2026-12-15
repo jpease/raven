@@ -39,15 +39,16 @@ with its outcome, tokens, tool calls, token breakdown, and run settings, local
 paths scrubbed.
 
 It drives the local `claude`, `codex`, or `agy` (Antigravity) CLI and the
-subscription already logged in. No API key is read, stored, or passed.
+logged-in subscription. No API key is read, stored, or passed.
 
 Every command runs without the operator's user-level config, so personal
-plugins and global MCP servers cannot leak into trials. Claude
+plugins and global MCP servers cannot leak in. Claude
 gets `--setting-sources project` and `ENABLE_CLAUDEAI_MCP_SERVERS=false`. Codex gets a
-private `$CODEX_HOME` per trial: one `config.toml` that trusts the fixture and
+private `$CODEX_HOME`: one `config.toml` that trusts the fixture and
 a symlink to the real `auth.json`. agy, with no flag to move its user config,
 gets a private `$HOME` holding only a link to the macOS keychain directory
-with its sign-in. `--dry-run` shows the commands and isolation and runs nothing.
+with its sign-in. All three run git without the host's config, as `Raven Eval`.
+`--dry-run` shows the isolation and runs nothing.
 
 Codex loads a project's `.codex/` layer (hooks, rules, config, custom
 agents) only for a trusted project, and only that config table grants trust.
@@ -60,8 +61,8 @@ config were parsed and skipped.
 `evals/ablations/` runs. `--drop-agents-section` and `--raven-only` (see
 `--help`) are ablations too; `--out` refuses all three.
 
-This is not part of `just check` and never will be: it costs real model calls,
-is not deterministic, and could fail for reasons a commit cannot fix.
+This is not part of `just check`: it costs real model calls, is not
+deterministic, and could fail for reasons a commit cannot fix.
 
 ## The scenarios
 
