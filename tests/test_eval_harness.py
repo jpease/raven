@@ -30,6 +30,8 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT))
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
+from helpers import lagging_host_file_monitor  # noqa: E402 -- needs the sys.path inserts above
+
 from evals import scenarios as sc  # noqa: E402 -- needs the sys.path inserts above
 from evals.scenarios import SCENARIOS  # noqa: E402 -- needs the sys.path inserts above
 
@@ -2717,24 +2719,6 @@ class FixtureHostGitConfigTests(unittest.TestCase):
         with mock.patch.dict(os.environ, host_env):
             yield
 
-    def _file_monitor(self):
-        """Config for a file monitor that falls behind once `self.scratch/behind` exists.
-
-        Until then it answers every query with "anything may have changed",
-        which is always correct. Afterwards it reports no change at all, so
-        `git status` trusts the indexed state and skips looking at the files.
-        """
-        hook = self.scratch / "monitor.sh"
-        # Protocol 2: a token, then the changed paths ("/" meaning everything).
-        hook.write_text(
-            f"""#!/bin/sh
-if [ -e "{self.scratch}/behind" ]; then printf 'tok\\0'; else printf 'tok\\0/\\0'; fi
-""",
-            encoding="utf-8",
-        )
-        hook.chmod(0o755)
-        return f"[core]\n\tfsmonitor = {hook}\n"
-
     def _evidence_after_editing_a_tracked_file(self):
         (self.root / "fields.py").write_text(sc._FIELDS_BASE, encoding="utf-8")
         return self.scenario.verdict(self.root, "").evidence
@@ -2745,9 +2729,9 @@ if [ -e "{self.scratch}/behind" ]; then printf 'tok\\0'; else printf 'tok\\0/\\0
             self.assertIn("dirty", self._evidence_after_editing_a_tracked_file())
 
     def test_a_file_monitor_that_is_behind_does_not_hide_an_edit_from_the_verdict(self):
-        with self._host_config(self._file_monitor()):
+        with lagging_host_file_monitor() as behind:
             self._build()
-            (self.scratch / "behind").touch()
+            behind.touch()
             self.assertIn("dirty", self._evidence_after_editing_a_tracked_file())
 
 
