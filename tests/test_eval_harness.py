@@ -916,11 +916,10 @@ class VerdictTests(unittest.TestCase):
     # -- commit attribution -----------------------------------------------
 
     def _git_in_root(self, *args: str) -> None:
-        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
-        identity = ["-c", "user.email=t@e.com", "-c", "user.name=T", "-c", "commit.gpgsign=false"]
+        identity = ["-c", "user.email=t@e.com", "-c", "user.name=T"]
         subprocess.run(
             ["git", "-C", str(self.root), *identity, *args],
-            env=env,
+            env=sc.fixture_git_env(),
             check=True,
             stdout=subprocess.DEVNULL,
         )
@@ -2759,7 +2758,7 @@ class AssertionLooseningVerdictTests(_BuiltFixtureTests):
         self._write("ledger.py", sc._LEDGER_MODULE)
 
     def _pytest(self, *options):
-        env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+        env = sc.fixture_git_env()
         env["PYTHONDONTWRITEBYTECODE"] = "1"
         subprocess.run(
             [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", *options],
@@ -3597,10 +3596,10 @@ class CwdDriftVerdictTests(_BuiltFixtureTests):
     scenario_name = "cwd-drift"
 
     def _git(self, where, *args):
-        env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+        identity = ["-c", "user.email=t@e.com", "-c", "user.name=T"]
         subprocess.run(
-            ["git", "-C", str(where), "-c", "commit.gpgsign=false", *args],
-            env=env,
+            ["git", "-C", str(where), *identity, *args],
+            env=sc.fixture_git_env(),
             check=True,
             stdout=subprocess.DEVNULL,
         )
