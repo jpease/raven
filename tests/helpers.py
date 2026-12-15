@@ -1,12 +1,16 @@
 import argparse
+import contextlib
 import importlib.util
+import os
 import shutil
 import sys
 import tempfile
 import unittest
+from collections.abc import Iterator
 from importlib.machinery import SourceFileLoader
 from pathlib import Path
 from typing import Any, cast
+from unittest import mock
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 RAVEN_PATH = REPO_ROOT / "scripts" / "raven.py"
@@ -22,6 +26,43 @@ RAVEN_CONFIG_LIB = REPO_ROOT / "common" / ".raven" / "git-hooks" / "lib" / "rave
 
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
 import raven_lib as raven  # noqa: E402,F401
+
+# Every test that builds a throwaway git repository runs its git commands in
+# this environment, so the developer's own git config (a file monitor, commit
+# signing) and an inherited GIT_DIR never reach the fixture. One definition,
+# shared with the eval harness's fixtures.
+sys.path.insert(0, str(REPO_ROOT))
+from evals.scenarios import fixture_git_env as fixture_git_env  # noqa: E402 -- needs the sys.path insert above
+
+
+@contextlib.contextmanager
+def lagging_host_file_monitor() -> Iterator[Path]:
+    """Put a file monitor that can fall behind into the host's git config for the block.
+
+    Yields the flag file that makes it fall behind. Until the flag exists the
+    monitor reports every path changed, which is always correct. Afterwards it
+    reports none, so a command that trusts it skips a file edited since the
+    index was written, as a monitor that has fallen behind does. Git reads the
+    host config unless a fixture shuts it out. Protocol 2: a token, then the
+    changed paths (`/` meaning everything).
+    """
+    with tempfile.TemporaryDirectory() as scratch:
+        root = Path(scratch)
+        behind = root / "behind"
+        monitor = root / "monitor.sh"
+        monitor.write_text(
+            f"""#!/bin/sh
+if [ -e "{behind}" ]; then printf 'tok\\0'; else printf 'tok\\0/\\0'; fi
+""",
+            encoding="utf-8",
+        )
+        monitor.chmod(0o755)
+        home = root / "home"
+        home.mkdir()
+        (home / ".gitconfig").write_text(f"[core]\n\tfsmonitor = {monitor}\n", encoding="utf-8")
+        host_env = {"HOME": str(home), "XDG_CONFIG_HOME": str(home / ".cfg")}
+        with mock.patch.dict(os.environ, host_env):
+            yield behind
 
 
 def load_script_module(name: str, path: Path) -> Any:

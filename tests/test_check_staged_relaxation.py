@@ -22,14 +22,13 @@ this repository's own commits, so a literal here would fail Raven's own gate.
 
 from __future__ import annotations
 
-import os
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
 
-from helpers import REPO_ROOT
+from helpers import REPO_ROOT, fixture_git_env, lagging_host_file_monitor
 
 CHECKER = REPO_ROOT / "scripts" / "check-staged-relaxation.py"
 
@@ -59,17 +58,15 @@ _BASE_PYPROJECT = "\n".join(
 
 class RelaxationCheckerTestCase(unittest.TestCase):
     def setUp(self):
-        # Same guard as tests/test_check_staged_hygiene.py: a hook-driven test
-        # run may inherit GIT_DIR/GIT_INDEX_FILE, which would point git at the
-        # outer repo instead of the temp repo these tests create.
-        for var in [k for k in os.environ if k.startswith("GIT_")]:
-            self.addCleanup(os.environ.__setitem__, var, os.environ[var])
-            del os.environ[var]
-
+        # Every git command here, and the checker it runs, goes through
+        # fixture_git_env: a hook-driven run's GIT_DIR/GIT_INDEX_FILE would
+        # point git at the outer repo, and the developer's own git config
+        # (a core.fsmonitor that is behind skips a rewritten file on `git
+        # add`) would make the outcome depend on the machine and its load.
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.repo = Path(self.tmp.name)
-        subprocess.run(["git", "init", "-q", str(self.repo)], check=True)
+        subprocess.run(["git", "init", "-q", str(self.repo)], check=True, env=fixture_git_env())
 
     def _git(self, *args: str) -> str:
         result = subprocess.run(
@@ -81,15 +78,12 @@ class RelaxationCheckerTestCase(unittest.TestCase):
                 "user.email=relaxation-test@example.com",
                 "-c",
                 "user.name=Relaxation Test",
-                # A developer's global commit.gpgsign=true would spawn gpg per commit,
-                # which fails intermittently when parallel xdist workers share one agent.
-                "-c",
-                "commit.gpgsign=false",
                 *args,
             ],
             capture_output=True,
             text=True,
             check=True,
+            env=fixture_git_env(),
         )
         return result.stdout
 
@@ -111,7 +105,7 @@ class RelaxationCheckerTestCase(unittest.TestCase):
         return subprocess.run(
             [sys.executable, str(CHECKER)],
             cwd=self.repo,
-            env=dict(os.environ),
+            env=fixture_git_env(),
             capture_output=True,
             text=True,
             check=False,
@@ -678,6 +672,23 @@ class GateLimitTests(RelaxationCheckerTestCase):
         self._stage("justfile", "check-fast: lint prose\n")
 
         self._assert_clean()
+
+
+class FixtureIsolationTests(RelaxationCheckerTestCase):
+    """The fixture repository does not take its behavior from the developer's git config.
+
+    A host `core.fsmonitor` that is behind made `git add` skip a rewritten file,
+    so a staged change the checker should block never reached the index and the
+    pre-push suite failed on whichever test restaged a file that run (#492).
+    """
+
+    def test_a_host_file_monitor_that_is_behind_does_not_hide_a_restaged_file(self):
+        with lagging_host_file_monitor() as behind:
+            self._commit("justfile", "check-fast: lint hygiene prose\n")
+            behind.touch()
+            self._stage("justfile", "check-fast: lint hygiene\n")
+
+            self._assert_blocks("dropped prose")
 
 
 class CleanStateTests(RelaxationCheckerTestCase):
