@@ -41,6 +41,13 @@ class GateRunTests(RavenTestCase):
             encoding="utf-8",
         )
 
+    def test_non_utf8_justfile_does_not_crash(self):
+        self._python_config_with_justfile()
+        (self.destination / "justfile").write_bytes(b"# caf\xe9\nlint:\n    ruff check .\n")
+        runner = _runner({"just --version": RunResult(True, 0, "", "", True, False)})
+        findings = gate_compliance_findings(self.destination, runner)
+        self.assertTrue(any(f.id == "assess.gates.lint" for f in findings))
+
     def test_passing_gate_is_ok(self):
         self._python_config_with_justfile()
         runner = _runner({"just --version": RunResult(True, 0, "", "", True, False)})

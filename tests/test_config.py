@@ -1,11 +1,20 @@
 import argparse
 import contextlib
 import io
+import subprocess
+import sys
 import tomllib
 import unittest
 
 from helpers import REPO_ROOT, RavenTestCase, raven
-from raven_lib.config import append_missing_config_sections, missing_config_sections
+from raven_lib.config import (
+    append_missing_config_sections,
+    has_gemini_section,
+    migrate_gemini_config,
+    missing_config_sections,
+    sync_config_sections,
+    update_config_optional_mcp,
+)
 
 
 class BuildConfigTests(unittest.TestCase):
@@ -935,6 +944,58 @@ class ComponentSetCoverageTests(unittest.TestCase):
         for section, field, defaults in self.COMPONENT_SETS:
             with self.subTest(section=section):
                 self.assertEqual(getattr(config, field), defaults)
+
+
+class NonUtf8ConfigTests(RavenTestCase):
+    """A config Raven must parse but cannot decode fails cleanly (#447)."""
+
+    def setUp(self):
+        super().setUp()
+        self.config_path = self.destination / ".raven" / "config.toml"
+        self.config_path.parent.mkdir(parents=True)
+        self.config_path.write_bytes(b'template = "python"\n# caf\xe9\n')
+
+    def _run(self, *args):
+        return subprocess.run(
+            [
+                sys.executable,
+                str(REPO_ROOT / "scripts" / "raven.py"),
+                "-d",
+                str(self.destination),
+                *args,
+            ],
+            capture_output=True,
+            text=True,
+        )
+
+    def test_install_and_upgrade_exit_two_naming_the_file(self):
+        for command in ("install", "upgrade"):
+            with self.subTest(command=command):
+                result = self._run(command)
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertIn("config.toml could not be read", result.stderr)
+                self.assertNotIn("Traceback", result.stderr)
+
+    def test_doctor_reports_a_finding_without_traceback(self):
+        result = self._run("doctor")
+        self.assertNotIn("Traceback", result.stdout + result.stderr)
+        self.assertIn("config.toml could not be read", result.stdout)
+        self.assertNotEqual(result.returncode, 0)
+
+    def test_config_editors_raise_config_error(self):
+        editors = (
+            lambda: sync_config_sections(self.destination, "python"),
+            lambda: migrate_gemini_config(self.destination, "python"),
+            lambda: update_config_optional_mcp(self.config_path, []),
+            lambda: raven._update_config_platform(self.config_path, "github"),
+        )
+        for edit in editors:
+            with self.assertRaises(raven.ConfigError):
+                edit()
+        self.assertEqual(self.config_path.read_bytes(), b'template = "python"\n# caf\xe9\n')
+
+    def test_has_gemini_section_tolerates_undecodable_bytes(self):
+        self.assertFalse(has_gemini_section(self.destination))
 
 
 if __name__ == "__main__":

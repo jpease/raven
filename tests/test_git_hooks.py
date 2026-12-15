@@ -1324,6 +1324,16 @@ class GitHookInstallerTests(unittest.TestCase):
             check=True,
         )
 
+    def test_wire_hook_manager_round_trips_undecodable_husky_bytes(self):
+        from raven_lib.git_hooks import wire_hook_manager
+
+        self._set_husky()
+        hook = self.destination / ".husky" / "pre-commit"
+        hook.write_bytes(b"# caf\xe9\nnpm test\n")
+        wire_hook_manager(self.destination, "husky")
+        data = hook.read_bytes()
+        self.assertTrue(data.startswith(b"# caf\xe9\nnpm test\n"))
+
     def test_detect_hook_manager_identifies_husky(self):
         self._set_husky()
         self.assertEqual(raven.detect_hook_manager(self.destination), "husky")
