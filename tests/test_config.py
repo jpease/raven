@@ -161,6 +161,21 @@ class MigrateGeminiSectionTests(unittest.TestCase):
         self.assertNotIn("[components.gemini]", updated)
         self.assertTrue(tomllib.loads(updated)["components"]["antigravity"]["hooks"])
 
+    def test_dotted_gemini_keys_are_left_unchanged_with_a_warning(self):
+        for text in (
+            "[components]\ncodex.hooks = true\ngemini.hooks = true\n\n[exclude]\npaths = []\n",
+            "components.gemini.hooks = true\n\n[exclude]\npaths = []\n",
+        ):
+            with self.subTest(text=text):
+                stderr = io.StringIO()
+                with contextlib.redirect_stderr(stderr):
+                    updated, migrated = raven.migrate_gemini_section(text, self.TEMPLATE)
+                self.assertEqual(updated, text)
+                self.assertEqual(migrated, {})
+                warning = stderr.getvalue()
+                self.assertIn(".raven/config.toml", warning)
+                self.assertIn("[components.antigravity]", warning)
+
     def test_the_users_own_comments_move_to_the_new_section(self):
         text = self._legacy(hooks=True).replace(
             "# old comment\n",
