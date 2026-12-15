@@ -11,10 +11,10 @@ from __future__ import annotations
 
 import os
 import re
-import subprocess
 from collections.abc import Callable, Iterator
 from pathlib import Path, PurePosixPath
 
+from .apply import git_ignored_paths
 from .blocks import find_raven_block
 from .findings import Finding, Severity
 from .gates import recipe_present
@@ -146,7 +146,8 @@ def _stale_reference_findings(destination: Path, docs: list[tuple[str, str]]) ->
             path = _path_token(token)
             if path is not None and _is_missing(destination, rel, path, tree):
                 missing.append((where, path))
-    ignored = _git_ignored(destination, sorted({path for _, path in missing}))
+    # A local file such as `CLAUDE.local.md` may be absent from a clone yet gitignored.
+    ignored = git_ignored_paths(destination, sorted({path for _, path in missing}))
     findings.extend(_path_finding(where, path) for where, path in missing if path not in ignored)
     return findings
 
@@ -222,23 +223,6 @@ class _TreeNames:
                 dirnames[:] = [d for d in dirnames if d not in _SKIPPED_DIRS]
                 self._names.update(filenames)
         return name in self._names
-
-
-def _git_ignored(destination: Path, paths: list[str]) -> set[str]:
-    """The paths git ignores: a local file such as `CLAUDE.local.md` may be absent from a clone."""
-    if not paths:
-        return set()
-    try:
-        result = subprocess.run(
-            ["git", "-C", str(destination), "check-ignore", "--stdin"],
-            input="".join(f"{path}\n" for path in paths),
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-    except OSError:
-        return set()
-    return set(result.stdout.splitlines()) if result.returncode == 0 else set()
 
 
 def _path_finding(where: str, path: str) -> Finding:

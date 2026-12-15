@@ -410,25 +410,19 @@ def mirror_project_skills(destination: Path) -> tuple[list[str], list[str]]:
     return mirrored, diverged
 
 
-def _git_ignored_skills(destination: Path, prefix: str, root: Path) -> set[str]:
-    """Names of ``<prefix>/<name>`` directories git ignores; empty when it cannot tell.
+def git_ignored_paths(destination: Path, paths: list[str]) -> set[str]:
+    """The subset of repo-relative ``paths`` git ignores; empty when it cannot tell.
 
-    One batched ``git check-ignore --stdin`` rather than a call per skill.
-    Exit 0 lists the ignored paths, exit 1 means none matched, and anything
-    else -- git missing, not a repository, a broken index -- is answered
-    "none", because an unanswerable question must not start gitignoring a
-    project's own skills.
+    One batched ``git check-ignore -z --stdin``. NUL-delimited in and out: git
+    would otherwise quote a non-ASCII name such as `café` (core.quotepath), and
+    the quoted form would never match. Exit 0 lists the ignored paths, exit 1
+    means none matched, and anything else -- git missing, not a repository, a
+    broken index -- is answered "none", because an unanswerable question must
+    not start gitignoring a project's own files or skills.
     """
-    if not root.is_dir():
+    if not paths:
         return set()
-    names = sorted(path.name for path in root.iterdir() if path.is_dir())
-    if not names:
-        return set()
-    # NUL-delimited in and out: git would otherwise quote a non-ASCII name
-    # such as `café` (core.quotepath), and the quoted form would never match.
-    payload = b"".join(
-        f"{prefix}/{name}".encode("utf-8", "surrogateescape") + b"\0" for name in names
-    )
+    payload = b"".join(path.encode("utf-8", "surrogateescape") + b"\0" for path in paths)
     try:
         result = subprocess.run(
             ["git", "-C", str(destination), "check-ignore", "-z", "--stdin"],
@@ -441,10 +435,19 @@ def _git_ignored_skills(destination: Path, prefix: str, root: Path) -> set[str]:
     if result.returncode != 0:
         return set()
     return {
-        Path(entry.decode("utf-8", "surrogateescape")).name
-        for entry in result.stdout.split(b"\0")
-        if entry
+        entry.decode("utf-8", "surrogateescape") for entry in result.stdout.split(b"\0") if entry
     }
+
+
+def _git_ignored_skills(destination: Path, prefix: str, root: Path) -> set[str]:
+    """Names of ``<prefix>/<name>`` directories git ignores; empty when it cannot tell."""
+    if not root.is_dir():
+        return set()
+    names = sorted(path.name for path in root.iterdir() if path.is_dir())
+    if not names:
+        return set()
+    ignored = git_ignored_paths(destination, [f"{prefix}/{name}" for name in names])
+    return {Path(path).name for path in ignored}
 
 
 def find_state_symlink_collisions(destination: Path, relatives: Iterable[str]) -> list[str]:
