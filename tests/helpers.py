@@ -163,9 +163,9 @@ def lsp_doc_command(language: str) -> str:
 
 # Adapter files that are byte-identical between the two harnesses and are
 # therefore stored once, under `common/.claude/<subdir>/`, with the Codex copies
-# as template-internal symlinks. See `.claude/docs/raven-agent-asymmetries.md`
-# ("Adapter File Classification") for the per-file classification, including the
-# files deliberately *not* unified.
+# as template-internal symlinks. See `docs/internals.md` ("Unified adapter files") and the
+# classification table in `.claude/docs/raven-agent-asymmetries.md`, including
+# the files deliberately *not* unified.
 #
 # Deliberately pinned by hand rather than globbed: adding a file to
 # `.codex/<subdir>/` without either unifying it or classifying it as

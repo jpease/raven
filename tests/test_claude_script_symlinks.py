@@ -114,7 +114,7 @@ class CodexScriptUnificationTests(RavenTestCase):
         # instead of hardcoding one -- issue #195). `raven-skeleton-read-guard.py`
         # is excluded because it is unified across Claude and Antigravity but has no
         # Codex counterpart, recorded in the classification table in
-        # `.claude/docs/raven-agent-asymmetries.md`.
+        # `.claude/docs/raven-agent-asymmetries.md`; see also `docs/internals.md`.
         for name in UNIFIED_ADAPTER_HOOKS:
             with self.subTest(hook=name):
                 link = REPO_ROOT / "common" / ".codex" / "hooks" / name
@@ -129,8 +129,8 @@ class CodexScriptUnificationTests(RavenTestCase):
         # The classification is only useful if it is enforced in both
         # directions: unifying this would be a behavior change, not a cleanup --
         # the read guard has no Codex counterpart at all (it is shared by
-        # Claude and Antigravity only, per `.claude/docs/raven-agent-asymmetries.md`'s
-        # "Intentionally asymmetric" row -- Codex has no discrete, matchable
+        # Claude and Antigravity only, per `docs/internals.md`
+        # ("Unified adapter files") -- Codex has no discrete, matchable
         # `Read` tool to gate).
         read_guard = REPO_ROOT / "common" / ".codex" / "hooks" / "raven-skeleton-read-guard.py"
         self.assertFalse(
@@ -142,7 +142,7 @@ class CodexScriptUnificationTests(RavenTestCase):
         # Codex applies a `continue: false` replacement only to direct Bash calls.
         # Its default Code Mode nests the call in a script that receives the
         # original result, so a `.codex/hooks/` copy would do nothing by default.
-        # Recorded in `.claude/docs/raven-agent-asymmetries.md`.
+        # Recorded in `docs/internals.md` ("Codex `PostToolUse` replacement under Code Mode").
         truncator = REPO_ROOT / "common" / ".codex" / "hooks" / "raven-post-bash-truncate.py"
         self.assertFalse(
             truncator.exists() or truncator.is_symlink(),
