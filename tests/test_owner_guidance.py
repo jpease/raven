@@ -106,6 +106,12 @@ class OwnerGuidanceTests(unittest.TestCase):
         self.write("AGENTS.md", "Personal notes go in `CLAUDE.local.md`.\n")
         self.assertEqual(self.findings(), [])
 
+    def test_gitignored_non_ascii_local_file_is_not_stale(self):
+        subprocess.run(["git", "init", "-q", str(self.repo)], check=True)
+        self.write(".gitignore", "notes/café.local.md\n")
+        self.write("AGENTS.md", "Personal notes go in `notes/café.local.md`.\n")
+        self.assertEqual(self.findings(), [])
+
     def test_clean_repo_has_no_findings(self):
         self.write("justfile", "check:\n    true\n")
         self.write("docs/guide.md", "")
