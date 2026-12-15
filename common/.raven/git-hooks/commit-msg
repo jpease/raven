@@ -3,6 +3,10 @@
 # logic is Python (lib/commit-msg.py); this wrapper only finds an interpreter
 # that runs, since `python3` is not guaranteed (see lib/resolve-python.sh).
 hooks_dir=${0%/*}
+if [ ! -f "$hooks_dir/lib/resolve-python.sh" ]; then
+    echo "raven: git hook helper lib/resolve-python.sh is missing; run \`raven upgrade\`" >&2
+    exit 1
+fi
 # shellcheck source=lib/resolve-python.sh
 . "$hooks_dir/lib/resolve-python.sh"
 raven_run_python "$hooks_dir/lib/commit-msg.py" "$@"

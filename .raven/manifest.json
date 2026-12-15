@@ -731,9 +731,9 @@
       "sourceSha256": "5e62b5a61f5709dfcd9c9a4a1d5a0cfc9c23f5a8d6535af1f0e18121cb42bc68"
     },
     ".raven/git-hooks/commit-msg": {
-      "installedSha256": "9e5b348c6e42e134fc06cace58db731b5f3f65d06ce1bf905585dc9ad5229e4e",
+      "installedSha256": "71b4570cb5f7767084e0a15a04360e92abb8bf3cb99cdc5a0101eba7e36ecffa",
       "kind": "file",
-      "sourceSha256": "9e5b348c6e42e134fc06cace58db731b5f3f65d06ce1bf905585dc9ad5229e4e"
+      "sourceSha256": "71b4570cb5f7767084e0a15a04360e92abb8bf3cb99cdc5a0101eba7e36ecffa"
     },
     ".raven/git-hooks/lib/check-ai-attribution-content.py": {
       "installedSha256": "6f9be439cb1d653e9fcb6dc70e5a0594485d865b42c3304c57f7f5197d86ec73",
@@ -776,14 +776,14 @@
       "sourceSha256": "5f96b4be3f4c341a47657b0784be1b9b8d1254ab69846d0144cbe15d8071b4a1"
     },
     ".raven/git-hooks/pre-commit": {
-      "installedSha256": "047ed322cbbc9b0fe0c43c7d4992e7fb07e1a1cf2bdfeb801ebf7d957a6ed982",
+      "installedSha256": "c0bfcefa6069370a83464abd616786c0215a6c6267d9fd6cdf76aed4a82872b2",
       "kind": "file",
-      "sourceSha256": "047ed322cbbc9b0fe0c43c7d4992e7fb07e1a1cf2bdfeb801ebf7d957a6ed982"
+      "sourceSha256": "c0bfcefa6069370a83464abd616786c0215a6c6267d9fd6cdf76aed4a82872b2"
     },
     ".raven/git-hooks/pre-push": {
-      "installedSha256": "a342abb8bd4763edbb0eb2e907afbe8f35a46764056cb955d383b8dfce8838ec",
+      "installedSha256": "7927a256ee2a2958d689753c22f5b28ea3041a04a68d61dc0f3433278e4380d4",
       "kind": "file",
-      "sourceSha256": "a342abb8bd4763edbb0eb2e907afbe8f35a46764056cb955d383b8dfce8838ec"
+      "sourceSha256": "7927a256ee2a2958d689753c22f5b28ea3041a04a68d61dc0f3433278e4380d4"
     },
     "AGENTS.md": {
       "installedSha256": "e4cff8aba675a33698d8e2f5c2b2be5178f2240cb9dd351c098bce618a325f0c",
@@ -811,8 +811,8 @@
     "pyright",
     "pytest"
   ],
-  "ravenVersion": "d50b5b271d3c",
+  "ravenVersion": "904cb6502e25",
   "schema": 1,
   "template": "python",
-  "updatedAt": "2026-12-14T23:45:04.874715+00:00"
+  "updatedAt": "2026-12-14T23:56:58.598498+00:00"
 }
