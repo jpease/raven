@@ -14,30 +14,44 @@ from unittest import mock
 
 from helpers import (
     attribution_line,
+    fixture_git_env,
     install_ns,
     install_raven_config_lib,
+    lagging_host_file_monitor,
     push_plan_line,
     raven,
     upgrade_ns,
 )
 from raven_lib.git_hooks import HookLinkAction, hook_link_action, hook_shim_text
 
-# A developer's global commit.gpgsign=true would spawn gpg per commit, which
-# fails intermittently when parallel xdist workers share one gpg-agent.
-_NO_GPG_SIGN = ["-c", "commit.gpgsign=false"]
-
 _HAVE_JUST = shutil.which("just") is not None
+
+
+def _isolate_git_env(case: unittest.TestCase) -> None:
+    """Run the test's git commands, and every process it launches, under `fixture_git_env`.
+
+    A hook-driven run exports GIT_DIR/GIT_INDEX_FILE, which would point git at
+    the outer repository, and the developer's own git config (commit signing, a
+    file monitor, a global hooksPath) would make the outcome depend on the
+    machine. The identity is explicit for the same reason. A test about hook
+    installation sets its `core.hooksPath` in the fixture repository, where this
+    leaves it.
+    """
+    env = fixture_git_env()
+    env.update(
+        GIT_AUTHOR_NAME="Raven Test",
+        GIT_AUTHOR_EMAIL="raven@example.com",
+        GIT_COMMITTER_NAME="Raven Test",
+        GIT_COMMITTER_EMAIL="raven@example.com",
+    )
+    patcher = mock.patch.dict(os.environ, env, clear=True)
+    patcher.start()
+    case.addCleanup(patcher.stop)
 
 
 class GitHookInstallerTests(unittest.TestCase):
     def setUp(self):
-        # Git hooks run with GIT_DIR/GIT_INDEX_FILE/etc. exported. If this suite
-        # runs inside a hook (e.g. the pre-commit `just check`), those inherited
-        # vars would point git at the outer repo instead of the temp repo these
-        # tests create, so strip them for the duration of each test.
-        for var in [k for k in os.environ if k.startswith("GIT_")]:
-            self.addCleanup(os.environ.__setitem__, var, os.environ[var])
-            del os.environ[var]
+        _isolate_git_env(self)
 
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
@@ -125,7 +139,6 @@ class GitHookInstallerTests(unittest.TestCase):
                 "user.email=raven@example.com",
                 "-c",
                 "user.name=Raven Test",
-                *_NO_GPG_SIGN,
                 "commit",
                 "--allow-empty",
                 "-m",
@@ -285,7 +298,6 @@ class GitHookInstallerTests(unittest.TestCase):
                 "user.email=raven@example.com",
                 "-c",
                 "user.name=Raven Test",
-                *_NO_GPG_SIGN,
                 "commit",
                 "--allow-empty",
                 "-m",
@@ -981,7 +993,6 @@ class GitHookInstallerTests(unittest.TestCase):
                 "user.email=raven@example.com",
                 "-c",
                 "user.name=Raven Test",
-                *_NO_GPG_SIGN,
                 *args,
             ],
             capture_output=True,
@@ -1007,6 +1018,17 @@ class GitHookInstallerTests(unittest.TestCase):
             text=True,
             check=False,
         )
+
+    def test_a_host_file_monitor_that_is_behind_does_not_hide_a_recommitted_file(self):
+        # A host core.fsmonitor that is behind makes `git add` skip a file
+        # rewritten since the index was written, so the second commit would
+        # have nothing to record (#499).
+        with lagging_host_file_monitor() as behind:
+            self._repo_commit("notes.txt", "one\n", "first")
+            behind.touch()
+            self._repo_commit("notes.txt", "two\n", "second")
+
+            self.assertEqual(self._repo_git("show", "HEAD:notes.txt"), "two")
 
     def test_pre_push_blocks_attribution_content_on_non_checked_out_branch(self):
         # Regression for issue #126: the scan must follow the refs Git is
@@ -1514,7 +1536,6 @@ class GitHookInstallerTests(unittest.TestCase):
                 "user.email=raven@example.com",
                 "-c",
                 "user.name=Raven Test",
-                *_NO_GPG_SIGN,
                 "commit",
                 "--allow-empty",
                 "-m",
@@ -1557,7 +1578,6 @@ class GitHookInstallerTests(unittest.TestCase):
                 "user.email=raven@example.com",
                 "-c",
                 "user.name=Raven Test",
-                *_NO_GPG_SIGN,
                 "commit",
                 "--allow-empty",
                 "-m",
@@ -1610,7 +1630,6 @@ class GitHookInstallerTests(unittest.TestCase):
                 "user.email=raven@example.com",
                 "-c",
                 "user.name=Raven Test",
-                *_NO_GPG_SIGN,
                 "commit",
                 "--allow-empty",
                 "-m",
@@ -1654,7 +1673,6 @@ class GitHookInstallerTests(unittest.TestCase):
                 "user.email=raven@example.com",
                 "-c",
                 "user.name=Raven Test",
-                *_NO_GPG_SIGN,
                 "commit",
                 "--allow-empty",
                 "-m",
@@ -1757,15 +1775,13 @@ class GitHookInstallerTests(unittest.TestCase):
         for args in (
             ["config", "user.email", "raven@example.com"],
             ["config", "user.name", "Raven Test"],
-            ["config", "commit.gpgsign", "false"],
             ["add", "-A"],
             ["commit", "-q", "-m", "A"],
         ):
             subprocess.run(
                 ["git", "-C", str(self.destination), *args], capture_output=True, check=True
             )
-        # A personal core.hooksPath would otherwise run hooks on the stub commit.
-        return {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull}
+        return dict(os.environ)
 
     def _just(self, env: dict[str, str], *args: str) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
@@ -1883,7 +1899,7 @@ class GitHookInstallerTests(unittest.TestCase):
                 "B",
             ],
             cwd=self.destination,
-            env={**os.environ, "GIT_CONFIG_GLOBAL": os.devnull},
+            env=dict(os.environ),
             capture_output=True,
             text=True,
             check=False,
@@ -1936,13 +1952,7 @@ class HookManagerNoticeTests(unittest.TestCase):
     """
 
     def setUp(self):
-        # Git hooks export GIT_DIR/GIT_INDEX_FILE/etc. If this suite runs inside
-        # a hook (the pre-commit `just check`), those would point git at the
-        # outer repo instead of the temp repo below. Same guard as
-        # GitHookInstallerTests.
-        for var in [k for k in os.environ if k.startswith("GIT_")]:
-            self.addCleanup(os.environ.__setitem__, var, os.environ[var])
-            del os.environ[var]
+        _isolate_git_env(self)
 
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
@@ -2013,9 +2023,7 @@ class MissingGateToolNoticeTests(unittest.TestCase):
     """
 
     def setUp(self):
-        for var in [k for k in os.environ if k.startswith("GIT_")]:
-            self.addCleanup(os.environ.__setitem__, var, os.environ[var])
-            del os.environ[var]
+        _isolate_git_env(self)
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.destination = Path(self.tmp.name)
@@ -2072,9 +2080,7 @@ class WorktreeHookShimTests(unittest.TestCase):
     """
 
     def setUp(self):
-        for var in [k for k in os.environ if k.startswith("GIT_")]:
-            self.addCleanup(os.environ.__setitem__, var, os.environ[var])
-            del os.environ[var]
+        _isolate_git_env(self)
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         root = Path(self.tmp.name).resolve()
@@ -2098,7 +2104,6 @@ class WorktreeHookShimTests(unittest.TestCase):
             "user.email=raven@example.com",
             "-c",
             "user.name=Raven Test",
-            *_NO_GPG_SIGN,
             "commit",
             "--allow-empty",
             "-m",

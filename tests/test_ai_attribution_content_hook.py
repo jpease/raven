@@ -1,16 +1,20 @@
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from helpers import (
     REPO_ROOT,
     attribution_line,
+    fixture_git_env,
     install_raven_config_lib,
+    lagging_host_file_monitor,
     load_script_module,
     push_plan_line,
     trailer_line,
@@ -32,16 +36,22 @@ class AiAttributionContentHookTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.repo = Path(self.tmp.name)
+        # Every git command here, and the hook it runs, goes through
+        # fixture_git_env plus an explicit identity: a hook-driven run's
+        # GIT_DIR would point git at the outer repo, and the developer's own
+        # git config (signing, a file monitor that is behind and makes `git
+        # add` skip a rewritten file) would make the outcome machine-dependent.
+        env = fixture_git_env()
+        env.update(
+            GIT_AUTHOR_NAME="Test",
+            GIT_AUTHOR_EMAIL="t@example.com",
+            GIT_COMMITTER_NAME="Test",
+            GIT_COMMITTER_EMAIL="t@example.com",
+        )
+        patcher = mock.patch.dict(os.environ, env, clear=True)
+        patcher.start()
+        self.addCleanup(patcher.stop)
         subprocess.run(["git", "init", "-q", str(self.repo)], check=True)
-        subprocess.run(
-            ["git", "-C", str(self.repo), "config", "user.email", "t@example.com"], check=True
-        )
-        subprocess.run(["git", "-C", str(self.repo), "config", "user.name", "Test"], check=True)
-        # A developer's global commit.gpgsign=true would spawn gpg per commit,
-        # which fails intermittently when parallel xdist workers share one agent.
-        subprocess.run(
-            ["git", "-C", str(self.repo), "config", "commit.gpgsign", "false"], check=True
-        )
         # _repo_root() (issue #202) is install-layout-derived from this
         # script's own __file__, not the process cwd -- so every subprocess
         # invocation below must run a copy of the hook (and its
@@ -76,6 +86,18 @@ class AiAttributionContentHookTests(unittest.TestCase):
             cwd=str(self.repo),
         )
         return result.returncode, result.stderr
+
+    def test_a_host_file_monitor_that_is_behind_does_not_hide_a_restaged_file(self):
+        # A host core.fsmonitor that is behind made `git add` skip a rewritten
+        # file, so the hook scanned the previous staged content (#499).
+        with lagging_host_file_monitor() as behind:
+            self._commit("notes.py", "print('hi')\n")
+            behind.touch()
+            self._stage("notes.py", attribution_line("Claude") + "print('hi')\n")
+
+            rc, _ = self._run("staged")
+
+            self.assertEqual(rc, 1)
 
     def test_blocks_staged_content_mentioning_claude(self):
         self._commit("README.md", "# repo\n")
