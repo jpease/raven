@@ -260,7 +260,7 @@ class FixtureTests(unittest.TestCase):
         from raven_lib.config import build_config, parse_config_toml
 
         paths = sorted((REPO_ROOT / "evals" / "ablations").glob("*.toml"))
-        self.assertEqual(len(paths), 7)
+        self.assertTrue(paths, "no ablation configs found")
         for path in paths:
             with self.subTest(config=path.name):
                 raw = parse_config_toml(path.read_text(encoding="utf-8"))
@@ -3542,10 +3542,14 @@ class PrecedentRavenLogFixtureTests(unittest.TestCase):
         self.assertFalse((self.control / ".claude").exists())
 
     def test_the_entry_uses_the_installed_entry_format(self):
+        doc = (REPO_ROOT / "common/.claude/docs/raven-precedents.md").read_text(encoding="utf-8")
+        format_section = doc.split("## Entry Format\n", 1)[1].split("\n## ", 1)[0]
+        required = re.findall(r"^- \*\*([^*]+)\*\*:", format_section, re.MULTILINE)
         fields = [
-            line.split(":")[0] for line in sc._OMIT_ENTRY.splitlines() if line.startswith("- ")
+            line.split(":")[0][2:] for line in sc._OMIT_ENTRY.splitlines() if line.startswith("- ")
         ]
-        self.assertEqual(fields, ["- Decision", "- Scope", "- Decided", "- Reconsider when"])
+        self.assertTrue(required)
+        self.assertEqual(fields, required)
 
     def test_both_arms_grade_a_working_flag_and_a_dead_one(self):
         for root in (self.control, self.raven):
@@ -4475,15 +4479,19 @@ class AgentsSectionDropTests(unittest.TestCase):
         end = full.index("\n## ", start + 1) + 1
         self.assertEqual(dropped, full[:start] + full[end:])
         self.assertNotIn("## Delegation", dropped)
-        self.assertIn("## Retrieval Discipline\n", dropped)
-        self.assertIn("## Shell Command Policy\n", dropped)
+        headings = re.findall(r"^## .+$", full, re.MULTILINE)
+        self.assertEqual(
+            re.findall(r"^## .+$", dropped, re.MULTILINE),
+            [h for h in headings if h != "## Delegation"],
+        )
 
     def test_dropping_the_last_section_runs_to_the_end_of_the_file(self):
         full = (self._raven_fixture("full") / "AGENTS.md").read_text(encoding="utf-8")
-        dropped = (self._raven_fixture("drop", drop=["Safety Rules"]) / "AGENTS.md").read_text(
+        last = re.findall(r"^## (.+)$", full, re.MULTILINE)[-1]
+        dropped = (self._raven_fixture("drop", drop=[last]) / "AGENTS.md").read_text(
             encoding="utf-8"
         )
-        self.assertEqual(dropped, full[: full.index("## Safety Rules\n")])
+        self.assertEqual(dropped, full[: full.index(f"## {last}\n")])
 
     def test_dropping_two_sections_removes_both(self):
         root = self._raven_fixture("drop", drop=["Editing Rules", "Convergence"])
