@@ -93,7 +93,6 @@ def _merge_component_overrides(
 
 
 ANTIGRAVITY_SECTION = "[components.antigravity]"
-LEGACY_GEMINI_SECTION = "[components.gemini]"
 
 
 def _antigravity_section(per_agent: dict) -> object:
@@ -490,6 +489,16 @@ _RETIRED_GEMINI_COMMENTS = frozenset(
     }
 )
 
+#: A `[components.gemini]` header in any spelling TOML allows: spaces, quoted keys.
+_LEGACY_GEMINI_HEADER_RE = re.compile(
+    r"""^\[\s*(?:components|"components"|'components')\s*\.\s*(?:gemini|"gemini"|'gemini')\s*\]$"""
+)
+
+
+def _legacy_gemini_header(blocks: dict[str, str]) -> str | None:
+    """The key in ``blocks`` holding the retired Gemini table's header, or None."""
+    return next((header for header in blocks if _LEGACY_GEMINI_HEADER_RE.match(header)), None)
+
 
 def migrate_gemini_section(text: str, template_text: str) -> tuple[str, dict[str, bool] | None]:
     """Replace a retired ``[components.gemini]`` section with ``[components.antigravity]``.
@@ -501,17 +510,17 @@ def migrate_gemini_section(text: str, template_text: str) -> tuple[str, dict[str
     A config that already declares the Antigravity section keeps it as written
     and only loses the Gemini one; the values then come back as None.
     """
+    components = parse_config_toml(text).get("components")
+    legacy = components.get("gemini") if isinstance(components, dict) else None
     blocks = _section_blocks(text)
-    legacy_block = blocks.get(LEGACY_GEMINI_SECTION)
-    if legacy_block is None:
+    legacy_header = _legacy_gemini_header(blocks)
+    if not isinstance(legacy, dict) or legacy_header is None:
         return text, {}
+    legacy_block = blocks[legacy_header]
     migrated: dict[str, bool] | None = None
     if ANTIGRAVITY_SECTION in blocks:
         replacement = ""
     else:
-        components = parse_config_toml(text).get("components")
-        legacy = components.get("gemini") if isinstance(components, dict) else None
-        legacy = legacy if isinstance(legacy, dict) else {}
         migrated = {
             GEMINI_TO_ANTIGRAVITY_COMPONENTS[key]: value
             for key, value in legacy.items()
@@ -534,9 +543,7 @@ def migrate_gemini_section(text: str, template_text: str) -> tuple[str, dict[str
         # Keep the blank lines that separated the old section from the next.
         trailing = legacy_block[len(legacy_block.rstrip("\n")) :] or "\n"
         replacement = replacement.rstrip("\n") + trailing
-    parts = [
-        replacement if header == LEGACY_GEMINI_SECTION else body for header, body in blocks.items()
-    ]
+    parts = [replacement if header == legacy_header else body for header, body in blocks.items()]
     return "".join(parts), migrated
 
 
@@ -568,7 +575,7 @@ def has_gemini_section(destination: Path) -> bool:
         text = path.read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError):
         return False
-    return LEGACY_GEMINI_SECTION in _section_blocks(text)
+    return _legacy_gemini_header(_section_blocks(text)) is not None
 
 
 def path_within(path: str, prefix: str) -> bool:

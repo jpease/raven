@@ -120,6 +120,24 @@ class MigrateGeminiSectionTests(unittest.TestCase):
         self.assertEqual(parsed["components"]["codex"], {"hooks": True})
         self.assertEqual(parsed["exclude"], {"paths": []})
 
+    def test_each_header_spelling_migrates_like_the_canonical_one(self):
+        text = self._legacy(hooks=True)
+        canonical = raven.migrate_gemini_section(text, self.TEMPLATE)
+        self.assertEqual(canonical[1], {"hooks": True})
+        for spelling in (
+            "[ components.gemini ]",
+            '["components".gemini]',
+            '[components."gemini"]',
+            "[components . 'gemini']",
+        ):
+            with self.subTest(spelling=spelling):
+                spelled = text.replace("[components.gemini]", spelling)
+                self.assertEqual(raven.migrate_gemini_section(spelled, self.TEMPLATE), canonical)
+
+    def test_a_config_without_the_gemini_table_is_unchanged(self):
+        text = "[components.codex]\nhooks = true\n\n[components.antigravity]\nhooks = false\n"
+        self.assertEqual(raven.migrate_gemini_section(text, self.TEMPLATE), (text, {}))
+
     def test_second_run_is_a_no_op(self):
         once, _ = raven.migrate_gemini_section(self._legacy(scripts=True), self.TEMPLATE)
         twice, migrated = raven.migrate_gemini_section(once, self.TEMPLATE)
