@@ -14,9 +14,9 @@ security, or dependency policy -- not for routine edits already covered by
 - Ractor, Fiber Scheduler, and YJIT behavior can differ across 3.x minor
   versions; check `RUBY_VERSION`/`.ruby-version` before relying on a specific
   minor version's semantics.
-- Pattern matching (`case/in`), endless methods (`def square(x) = x * x`), and
-  Hash shorthand (`{x:, y:}`) require Ruby 3.1+; do not use them in a codebase
-  that documents an earlier floor.
+- Pattern matching (`case/in`) and endless methods (`def square(x) = x * x`)
+  need Ruby 3.0+; Hash shorthand (`{x:, y:}`) needs 3.1+. Do not use them in a
+  codebase that documents an earlier floor.
 
 ## Error Design
 
@@ -26,7 +26,7 @@ security, or dependency policy -- not for routine edits already covered by
 - Prefer returning a `Result`-like object (`[:ok, value]` / `[:error, reason]`,
   or a small value object) at internal API boundaries where "the caller
   should branch on outcome" is expected behavior, not an exceptional path.
-  Reserve exceptions for genuinely exceptional conditions.
+  Reserve exceptions for exceptional conditions.
 - Use `raise NewError, "context", cause: original` (or a plain `raise` inside
   `rescue`) to preserve the original backtrace and message when translating
   a lower-level error into a domain error.
@@ -38,7 +38,7 @@ security, or dependency policy -- not for routine edits already covered by
 - Never reopen core classes (`String`, `Array`, `Hash`, `Object`) in library
   code -- it is a global, load-order-dependent side effect that breaks other
   code sharing the process. Use refinements (`refine`/`using`) when the
-  behavior genuinely needs to be scoped, or a wrapper/decorator object
+  behavior needs to be scoped, or a wrapper/decorator object
   otherwise.
 - If `method_missing` is used, always implement `respond_to_missing?`
   alongside it -- omitting it breaks `respond_to?`, `method()`, and
@@ -62,7 +62,7 @@ security, or dependency policy -- not for routine edits already covered by
   checks in a `.parse` class method or in `initialize` so an instance cannot
   exist unchecked; a `valid?` method on a mutable object can be skipped and
   the object used anyway.
-- Rails strong parameters filter keys and leave values unparsed. Convert the
+- In a Rails app, strong parameters filter keys and leave values unparsed. Convert the
   permitted hash to a value object or form object before it reaches domain
   code.
 - Keep rule methods free of `Time.now`, `ENV`, and queries by passing those
@@ -118,9 +118,9 @@ security, or dependency policy -- not for routine edits already covered by
 - Use `bundle exec rubocop -A` to auto-correct safe offenses; review the diff
   before committing, since some auto-corrections change behavior (e.g.
   frozen-string-literal insertion).
-- Scope `# rubocop:disable` comments to the narrowest range (a single line or
-  block) with a reason; never disable a cop file-wide without justification
-  in `.rubocop.yml`'s `Exclude`/`inherit_mode` sections instead.
+- Scope `# rubocop:disable` to one line or block, with a reason. To turn a cop
+  off for a whole file, use `Exclude` in `.rubocop.yml` with a comment saying
+  why.
 
 ## Dependencies
 

@@ -40,7 +40,6 @@ In addition to the guardrails in AGENTS.md, ask before changing:
 
 - For libraries, expose errors callers can reason about with wrapping, sentinels, or typed errors where matching is part of the contract.
 - Preserve error causes with `%w` when wrapping.
-- Keep recoverable failures as returned errors; reserve panics for impossible internal invariants.
 
 ## Architecture
 
@@ -52,7 +51,6 @@ In addition to the guardrails in AGENTS.md, ask before changing:
 
 ## Concurrency
 
-- Pass `context.Context` through blocking, network, and process boundaries when cancellation matters.
 - Avoid goroutine leaks. Make ownership, cancellation, channel closing, and shutdown behavior explicit.
 - Do not hold locks while performing blocking I/O or calling into unknown code.
 - Run race tests when concurrency behavior changed and the project supports it.
@@ -68,7 +66,7 @@ In addition to the guardrails in AGENTS.md, ask before changing:
 ## Dependencies
 
 - Check license compatibility and maintenance status for new dependencies.
-- Treat security audit findings as real risk.
+- Classify audit findings per the Advisory Triage section of `raven-dependency-update` before acting.
 
 ## Performance And Benchmarks
 
@@ -82,7 +80,7 @@ In addition to the guardrails in AGENTS.md, ask before changing:
 
 ## Quality Gates
 
-- The pre-commit and pre-push hooks Raven installs run the formatter, linter, type check, and test suite. Do not run them by hand before committing; run the narrowest test for the change and let the hooks own the rest.
+- The pre-commit and pre-push hooks Raven installs run the format check, linter, `go vet`, and test suite. Do not run them by hand before committing; run the narrowest test for the change and let the hooks own the rest.
 - Fix a gate failure the hook reports in touched code rather than suppressing it.
 - Do not add broad suppressions to silence lints. Prefer fixing the code or adding the narrowest justified suppression with a reason.
 - If a required check cannot run locally, state the exact command and blocker.

@@ -66,7 +66,7 @@ Idioms that keep the split cheap:
 
 - Move blocking work off the event loop with `asyncio.to_thread` or a thread-pool executor.
 - Keep shared mutable state narrow. Prefer `asyncio.Queue` or structured concurrency patterns over shared variables protected by locks when practical.
-- Do not mix `asyncio` and `threading` without understanding the safety implications; prefer one concurrency model per boundary.
+- Do not share mutable state between `asyncio` tasks and threads; hand values across with `asyncio.to_thread` or `loop.call_soon_threadsafe`, and prefer one concurrency model per boundary.
 
 ## Testing Strategy
 
@@ -101,12 +101,12 @@ Idioms that keep the split cheap:
 - Prefer the standard library and existing dependencies.
 - Before adding a package, check: maintenance status, license compatibility, security posture, and whether the project already has an approved alternative.
 - Do not copy or translate code from sources with incompatible licenses.
-- Use `pip-audit`, `safety`, or equivalent to surface known vulnerabilities. Treat high/critical findings as real risk.
+- Run `just audit` and classify findings per the Advisory Triage section of `raven-dependency-update`.
 - In CI, use `--frozen` (or equivalent) for reproducible installs.
 
 ## Security
 
-- Validate all input before it reaches the filesystem, shell, network, parser, or persistence layer.
+- Parse all input into a checked type before it reaches the filesystem, shell, network, parser, or persistence layer.
 - Use parameterized queries for database access; never interpolate user values into SQL strings.
 - Do not use `subprocess` with `shell=True` and untrusted input. Use argument lists.
 - Do not deserialize untrusted data with formats that allow arbitrary code execution; prefer JSON or other safe formats for external data exchange.
@@ -119,5 +119,5 @@ Idioms that keep the split cheap:
 - Avoid loading large datasets into memory when iteration or streaming is feasible.
 - Use generators and lazy evaluation for large sequences.
 - Profile before broad optimization; do not make performance claims from a single local run.
-- For CPU-bound work, understand the GIL's implications. Use `multiprocessing` or C extensions where needed.
+- On the default (GIL) build, CPU-bound threads do not run in parallel; use `multiprocessing`, a C extension, or a free-threaded build.
 - For I/O-bound work, prefer async or thread pools over busy-waiting.

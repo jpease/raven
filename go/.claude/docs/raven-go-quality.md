@@ -15,7 +15,6 @@ For changes that touch security-sensitive boundaries, run the `raven-security-re
 
 ## Types And Invariants
 
-- Use the type system to encode domain rules where it improves correctness.
 - Prefer named types for identifiers, units, and validated values when plain primitives are ambiguous.
 - Keep constructors and parsers responsible for validation so invalid states are hard to create.
 - A named type over a primitive (`type Email string`) can be produced by conversion from any package. Where that matters, use a struct with an unexported field and export only the parsing constructor.
@@ -59,7 +58,7 @@ For changes that touch security-sensitive boundaries, run the `raven-security-re
 - Follow the repository's configured `golangci-lint`, `go vet`, and lint profile; do not replace it with a generic command when a project-specific command exists.
 - Treat configured linters and CI lint settings as part of the quality gate when the repository enables them.
 - Fix lint causes before adding suppressions.
-- If a lint suppression is genuinely appropriate, use the narrowest scope and include a short reason.
+- If a lint suppression is appropriate, use the narrowest scope and include a short reason.
 - Do not add broad package-level suppressions, workspace-level suppressions, or global lint relaxations without explicit approval.
 - Keep tests, examples, and benches lint-clean when they are included in the repository's configured lint targets.
 - If a lint failure remains, do not call the work complete; report the exact lint, why it remains, and what decision is needed.

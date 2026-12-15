@@ -48,8 +48,8 @@ For changes that touch security-sensitive boundaries, run the `raven-security-re
 - Prefer Swift Testing (`@Suite`, `@Test`, `#expect`, `#require`) for new test code.
 - Maintain existing XCTest coverage; do not migrate it unless the project requires it.
 - Test public behavior, not implementation details.
-- For SwiftData tests, use isolated stores per the project convention. Prefer unique temp SQLite stores over shared in-memory state when concurrent persistence tests are flaky.
-- Cover backup/import, CloudKit, and sync round-trips when changing persisted fields that participate in those flows.
+- For SwiftData tests, give each test an isolated store.
+- Cover sync and import round-trips when changing persisted fields that take part in them.
 - Add a regression test for every bug fix when the failure can be reproduced deterministically.
 
 ## Dependency And License Hygiene
@@ -62,7 +62,7 @@ For changes that touch security-sensitive boundaries, run the `raven-security-re
 
 ## Performance And Benchmarks
 
-- Prefer simple code until measurement shows a problem. Use Instruments or `swift-metrics` to confirm before broad optimization.
+- Prefer simple code until measurement shows a problem. Use Instruments to confirm before broad optimization.
 - Keep SwiftUI views simple enough to render predictably; split large views when state, layout, or conditional logic becomes hard to scan.
 - Prefer value types for data transfer and immutable state; they avoid unexpected sharing.
 - Avoid unnecessary work on the main thread. Move computation off `@MainActor` where practical.
@@ -74,7 +74,6 @@ For changes that touch security-sensitive boundaries, run the `raven-security-re
 - Use file protection (`NSFileProtectionComplete` or equivalent) for sensitive local files when appropriate.
 - Use environment-aware configuration through `.xcconfig`, build settings, or plist values. Do not hardcode secrets.
 - Use `weak` or `unowned` references in closures and delegate patterns when needed to avoid retain cycles.
-- Treat compiler warnings and strict concurrency warnings as correctness issues.
 
 ## Custom Lint Rules
 
@@ -83,7 +82,7 @@ For changes that touch security-sensitive boundaries, run the `raven-security-re
 
 ## Platform Alignment
 
-- Prefer native Apple frameworks and system controls before adding dependencies.
+- Prefer system controls before custom UI.
 - Follow Apple's Human Interface Guidelines for interaction patterns and platform conventions.
 - Use SF Symbols where they fit the UI.
 - Support Dark Mode and Dynamic Type unless the project explicitly scopes them out.

@@ -36,8 +36,8 @@ Non-canonical context can be useful, but it is not proof of current behavior.
 
 ## Rules
 
-- Do not duplicate canonical guidance in multiple places. Prefer symlinks or references.
+- Do not duplicate canonical guidance; point to it by path.
 - If two canonical sources conflict, prefer the more local source when it fully owns the scope; otherwise ask for clarification.
 - If canonical and non-canonical context conflict, trust canonical context and verify against code/tests.
-- Move guidance closer to where it applies. Move it up only when it is genuinely shared.
+- Move guidance closer to where it applies. Move it up only when it is shared.
 - Keep always-loaded canonical context short. Put detailed procedures in skills and detailed reference in `.claude/docs/`.

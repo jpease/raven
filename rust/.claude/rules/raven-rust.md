@@ -66,7 +66,7 @@ In addition to the guardrails in AGENTS.md, ask before changing:
 ## Dependencies
 
 - Check license compatibility and maintenance status for new dependencies.
-- Treat security audit findings as real risk.
+- Classify audit findings per the Advisory Triage section of `raven-dependency-update` before acting.
 
 ## Performance And Benchmarks
 

@@ -111,6 +111,6 @@ For changes that touch security-sensitive boundaries, run the `raven-security-re
 
 - Use the repository's quality alias or task runner when present.
 - Common final checks include format check, compile with warnings as errors, tests, Credo, Sobelow, dependency audit, and asset checks.
-- Start narrow while developing, then run the documented final gate before handoff.
+- The pre-commit and pre-push hooks run `just check-fast` and `just check`; run the narrowest test while developing.
 - If a check fails outside touched code, report it clearly and avoid hiding it.
 - If a check cannot run, state the command, missing dependency, and residual risk.

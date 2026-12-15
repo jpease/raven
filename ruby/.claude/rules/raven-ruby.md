@@ -34,7 +34,7 @@ In addition to the guardrails in AGENTS.md, ask before changing:
 - Never call `eval`, `instance_eval`, `class_eval`, `send`, `public_send`, or `const_get` with untrusted or user-controlled input.
 - Avoid string-built shell commands with backticks, `system`, `exec`, or `Kernel#open` with unsanitized input; prefer `Process.spawn`/`Open3` with an argv array over shell interpolation.
 - Add `# frozen_string_literal: true` to new files in codebases that already use it; do not mutate frozen strings.
-- Avoid reopening or monkey-patching core classes; prefer refinements or explicit wrapper objects when extension is genuinely needed.
+- Avoid reopening or monkey-patching core classes; prefer refinements or explicit wrapper objects when extension is needed.
 - Treat `nil` deliberately: use `&.`, `Array#compact`, or explicit checks rather than relying on `NoMethodError` as control flow.
 
 ## Error Handling
@@ -69,6 +69,6 @@ In addition to the guardrails in AGENTS.md, ask before changing:
 
 ## Quality Gates
 
-- The pre-commit and pre-push hooks Raven installs run the formatter, linter, type check, and test suite. Do not run them by hand before committing; run the narrowest test for the change and let the hooks own the rest.
+- The pre-commit and pre-push hooks Raven installs run RuboCop and the test suite. Do not run them by hand before committing; run the narrowest test for the change and let the hooks own the rest.
 - Fix a gate failure the hook reports in touched code rather than suppressing it.
 - Do not add broad `# rubocop:disable` comments spanning a whole file. Prefer fixing the code or the narrowest scoped inline disable with a reason.

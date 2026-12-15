@@ -60,10 +60,11 @@ user out or only fails late:
 
 ## Verification
 
-Dotfiles have no build or test suite. Use, in order:
+Dotfiles have no build or test suite. Follow the `raven-dotfiles` skill
+workflow, in its order:
 
-1. Syntax/lint validators for the format (the `raven-dotfiles` skill has the
+1. A captured revert path (copy, VCS stash, or the manager's dry-run or diff)
+   before the edit.
+2. Syntax/lint validators for the format after it (the skill has the
    per-format table).
-2. A dry-run or diff before applying on managed trees.
-3. A captured revert path (copy or VCS stash) before risky edits.
-4. A secrets scan before any commit.
+3. A secrets scan before any commit.

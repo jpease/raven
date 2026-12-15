@@ -36,7 +36,6 @@ In addition to the guardrails in AGENTS.md, ask before changing:
 
 - Treat persistence, migrations, import/export, sync, and delete/cascade behavior as high risk.
 - Before changing high-risk data behavior: What happens to existing user data? Is a migration required?
-- Optional capture fields should stay optional; do not block primary user workflows on secondary data.
 
 ## Privacy
 
@@ -81,7 +80,7 @@ In addition to the guardrails in AGENTS.md, ask before changing:
 
 ## Quality Gates
 
-- The pre-commit and pre-push hooks Raven installs run the formatter, linter, type check, and test suite. Do not run them by hand before committing; run the narrowest test for the change and let the hooks own the rest.
+- The pre-commit and pre-push hooks Raven installs run the format check, SwiftLint, and a build. They run no tests, so run the narrowest test for the change yourself.
 - Fix a gate failure the hook reports in touched code rather than suppressing it.
 - For docs-only changes, run the documented lightweight docs/link check if available.
 - Warnings-as-errors projects: fix every warning.

@@ -32,14 +32,13 @@ resumes on your next prompt" (`code.claude.com/docs/en/skills.md`, fetched 2026-
 So `model: haiku` on a skill does not buy a cheap skill — it downgrades every step that
 follows it in the same turn. For Raven's skills that is precisely backwards: they are
 procedures that precede work rather than conclude it. Even the end-of-unit skills are
-not terminal — a commit is routinely followed by more work in the same turn. The field
-is removed from every shipped skill, and `tests/test_skills.py::SkillModelOverrideTests`
-fails if one reappears without a registered reason.
+not terminal — a commit is routinely followed by more work in the same turn. No shipped
+skill sets `model:`.
 
-A skill that genuinely wants a smaller model should use `context: fork`, which scopes the
+A skill that wants a smaller model should use `context: fork`, which scopes the
 model to a forked subagent instead of the caller's turn. This is a Claude-only field —
-Codex reads the same `SKILL.md` and ignores it, so pinning a model here also made the two
-harnesses behave differently for no stated reason.
+Codex reads the same `SKILL.md` and ignores it, so pinning a model would also make the two
+harnesses behave differently.
 
 ## Codex Adapter
 
@@ -73,8 +72,7 @@ every harness to invoke `raven-*` skills; Antigravity CLI reads `.agents/skills`
 
 - Source: <https://developers.openai.com/codex/skills>
 - Last verified: 2026-07-02 (Codex CLI skills GA; feature present in the 2026-06-22
-  changelog, v0.142.0). Re-verify against the source if this ages past the doc-freshness
-  window in `scripts/self-check.py`.
+  changelog, v0.142.0).
 
 ## Antigravity CLI Adapter
 
@@ -82,7 +80,7 @@ Antigravity CLI (`agy`) replaced Gemini CLI. Its contract is the `agy-customizat
 
 - `.agents/hooks.json`: hook wiring; agy runs each command from `.agents/`.
 - `.agents/hooks/raven-agy-hook.py`: the only agy-specific hook code. It turns agy's payload into Claude Code's, runs the shared hook, and returns `decision`/`reason` or `injectSteps`. It never returns `allow`, which would skip agy's prompt, and it fails open.
-- `.agents/hooks/raven-*.py`, `raven-run-hook.sh` and `.agents/scripts/raven-*.py`: symlinks into `common/.claude/`.
+- `.agents/hooks/raven-*.py`, `raven-run-hook.sh` and `.agents/scripts/raven-*.py`: the same files as under `.claude/`, installed as real copies.
 - `.agents/agents/raven-*.md`: subagents with a pinned `tools:` list, since agy has no denylist field. Agents that use LSP or a code index set `inheritMcp: true`, which also exposes MCP write tools. So `raven-agy-hook.py subagent-mcp-guard` denies a subagent the MCP tools in Claude's `disallowedTools`: LSP `edit_file` and `rename_symbol`, GitNexus `rename`. agy names no subagent, but a subagent's `conversationId` differs from its `rootConversationId`.
 - `.agents/plugins/raven/`: a workspace plugin whose `mcp_config.json` is rendered at install time. agy reads `mcp_config.json` only globally or from a plugin, and namespaces the servers (`raven_semgrep`).
 
@@ -95,9 +93,6 @@ Interactive agy runs workspace hooks only in a folder whose exact path is in `tr
 - Keep `AGENTS.md` and `.agents/skills` canonical.
 - Keep adapter files as schema translations, not independent policy documents.
 - When a Claude, Codex, and Antigravity adapter describe the same role, update all three in the same Raven change.
-- Check the classification table in `raven-agent-asymmetries.md` first. A **unified** file is edited once, under
-  `common/.claude/`; a **path-transformed** (schema-translated) file must be edited in
-  every tree it exists in. Adding a new adapter file means classifying it — and if it is
-  byte-identical across every harness that ships it, unifying it.
+- Check the classification table in `raven-agent-asymmetries.md` before treating a difference between adapter trees as a bug.
 - Prefer project config switches over deleting Raven files by hand.
 - If a destination project has stronger local guidance, preserve it and merge Raven guidance into the managed block or local agent adapter as appropriate.

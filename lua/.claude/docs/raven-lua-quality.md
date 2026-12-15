@@ -35,7 +35,7 @@ version-specific features.
 
 ## Globals And Modules
 
-- Every identifier should be `local` unless a global is genuinely required. Consider
+- Every identifier should be `local` unless a global is required. Consider
   `luacheck` to catch accidental globals.
 - A module returns a table; requiring it must not mutate global state.
 - Avoid monkey-patching standard library tables in library code; it leaks across the

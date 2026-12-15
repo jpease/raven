@@ -17,7 +17,7 @@ Use `.claude/docs/raven-elixir-quality.md` for detailed Elixir quality guidance 
 
 - Prefer the repository's task runner, such as `mix precommit`, `mix quality`, `just`, `make`, or scripts, before inventing raw `mix` command sequences.
 - Do not assume every project uses the same toolchain; the session roster and the task runner say what this one uses.
-  - `mix deps.audit` when `mix_audit` is configured
+- Run `mix deps.audit` when `mix_audit` is configured.
 - Run `mix help <task>` before using an unfamiliar Mix task or option.
 - Avoid `mix deps.clean --all` unless there is a clear dependency corruption reason.
 

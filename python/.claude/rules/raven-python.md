@@ -58,7 +58,7 @@ In addition to the guardrails in AGENTS.md, ask before changing:
 ## Async And Concurrency
 
 - Do not block an async event loop with synchronous filesystem, network, subprocess, or CPU-heavy work.
-- Do not mix `asyncio` and `threading` without understanding the safety implications.
+- Do not share mutable state between `asyncio` tasks and threads; use `asyncio.to_thread` or `loop.call_soon_threadsafe`.
 
 ## Testing
 
@@ -77,7 +77,7 @@ In addition to the guardrails in AGENTS.md, ask before changing:
 ## Performance And Benchmarks
 
 - Profile before optimizing; do not make performance claims from a single local run.
-- CPU-bound threads do not parallelize due to the GIL; reach for `multiprocessing` or a C extension when needed.
+- On the default (GIL) build, CPU-bound threads do not run in parallel; use `multiprocessing` or a free-threaded build.
 
 ## Quality Gates
 
