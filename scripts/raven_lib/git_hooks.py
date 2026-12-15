@@ -203,11 +203,16 @@ def wire_hook_manager(destination: Path, manager: str | None) -> list[str]:
     wired: list[str] = []
     for hook, command in HUSKY_GATE_COMMANDS.items():
         path = husky / hook
-        existing = path.read_text(encoding="utf-8") if path.is_file() else ""
+        # Edited in place, so undecodable bytes round-trip via surrogateescape (#447).
+        existing = (
+            path.read_text(encoding="utf-8", errors="surrogateescape") if path.is_file() else ""
+        )
         if any(line.strip() == command for line in existing.splitlines()):
             continue
         prefix = "" if not existing or existing.endswith("\n") else "\n"
-        path.write_text(f"{existing}{prefix}{command}\n", encoding="utf-8")
+        path.write_text(
+            f"{existing}{prefix}{command}\n", encoding="utf-8", errors="surrogateescape"
+        )
         path.chmod(path.stat().st_mode | 0o111)
         wired.append(f".husky/{hook}")
     return wired

@@ -245,19 +245,26 @@ def load_config(destination: Path) -> RavenConfig:
     path = destination / CONFIG_PATH
     if not path.exists():
         return build_config({}, exists=False)
-    try:
-        text = path.read_text(encoding="utf-8")
-    except (OSError, ValueError) as exc:
-        # An unreadable config (wrong encoding, I/O error) is a damaged install,
-        # not a healthy default. Fail closed so doctor/assess report an error and
-        # install/upgrade/accept refuse to guess a template, instead of silently
-        # returning a valid-looking default config.
-        raise ConfigError(f"{path} could not be read: {exc}") from exc
+    text = read_config_text(path)
     try:
         raw = parse_config_toml(text)
     except ConfigError as exc:
         raise ConfigError(f"{path} is not valid Raven config: {exc}") from exc
     return build_config(raw, exists=True)
+
+
+def read_config_text(path: Path) -> str:
+    """Read ``.raven/config.toml``, raising `ConfigError` naming the file when it cannot be read.
+
+    Raven parses this file, so it cannot round-trip arbitrary bytes. An
+    unreadable config (wrong encoding, I/O error) is a damaged install, not a
+    healthy default: fail closed so doctor/assess report an error and
+    install/upgrade/accept refuse to guess a template (#47, #447).
+    """
+    try:
+        return path.read_text(encoding="utf-8")
+    except (OSError, ValueError) as exc:
+        raise ConfigError(f"{path} could not be read: {exc}") from exc
 
 
 @functools.lru_cache(maxsize=1)
@@ -451,7 +458,7 @@ def sync_config_sections(destination: Path, template_name: str) -> list[str]:
     state and stays there.
     """
     path = destination / CONFIG_PATH
-    text = path.read_text(encoding="utf-8")
+    text = read_config_text(path)
     config = build_config(parse_config_toml(text), exists=True)
     template_text = default_config_text(
         template_name, config.include_readme, config.platform or "none"
@@ -542,7 +549,7 @@ def migrate_gemini_config(
     of migrated keys, or None when an existing Antigravity section was kept.
     """
     path = destination / CONFIG_PATH
-    text = path.read_text(encoding="utf-8")
+    text = read_config_text(path)
     config = build_config(parse_config_toml(text), exists=True)
     template_text = default_config_text(
         template_name, config.include_readme, config.platform or "none"
@@ -559,7 +566,7 @@ def has_gemini_section(destination: Path) -> bool:
     path = destination / CONFIG_PATH
     try:
         text = path.read_text(encoding="utf-8")
-    except OSError:
+    except (OSError, UnicodeDecodeError):
         return False
     return LEGACY_GEMINI_SECTION in _section_blocks(text)
 
@@ -752,7 +759,7 @@ def _lookup(parsed: dict[str, object], section: str, key: str) -> object:
 
 def update_config_optional_mcp(config_path: Path, names: list[str]) -> None:
     """Record the user's `[mcp] optional` decision in ``config_path``."""
-    text = config_path.read_text(encoding="utf-8")
+    text = read_config_text(config_path)
     write_config_text(
         config_path,
         replace_optional_mcp_line(text, names),
@@ -762,7 +769,7 @@ def update_config_optional_mcp(config_path: Path, names: list[str]) -> None:
 
 def _update_config_platform(config_path: Path, platform: str) -> None:
     """Replace the active platform value in [issue_tracker] section of config."""
-    text = config_path.read_text(encoding="utf-8")
+    text = read_config_text(config_path)
     write_config_text(
         config_path,
         replace_platform_line(text, platform),

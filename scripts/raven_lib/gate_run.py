@@ -37,7 +37,11 @@ def gate_compliance_findings(destination: Path, runner: Runner) -> list[Finding]
     probe = runner(["just", "--version"], destination)
     just_available = probe.ok
     justfile = destination / "justfile"
-    justfile_text = justfile.read_text(encoding="utf-8") if justfile.is_file() else ""
+    # Only probed for recipe names, never rewritten: undecodable bytes cannot
+    # hide a recipe line, so replace them rather than crash on a Latin-1 comment.
+    justfile_text = (
+        justfile.read_text(encoding="utf-8", errors="replace") if justfile.is_file() else ""
+    )
 
     findings: list[Finding] = []
     used_fallback = False
