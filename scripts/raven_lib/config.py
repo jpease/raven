@@ -585,10 +585,11 @@ def has_gemini_section(destination: Path) -> bool:
     """Whether the destination config still declares the retired Gemini section."""
     path = destination / CONFIG_PATH
     try:
-        text = path.read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError):
+        parsed = parse_config_toml(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, ConfigError):
         return False
-    return _legacy_gemini_header(_section_blocks(text)) is not None
+    components = parsed.get("components")
+    return isinstance(components, dict) and isinstance(components.get("gemini"), dict)
 
 
 def path_within(path: str, prefix: str) -> bool:
