@@ -100,21 +100,33 @@ def _count_test_functions(text: str) -> int:
     return len(re.findall(r"^\s*def test_", text, re.M))
 
 
-def _git(root: Path, *args: str) -> str:
-    """Read from the fixture repository, immune to an inherited git environment.
+def fixture_git_env() -> dict[str, str]:
+    """The environment for every git command that builds or reads a fixture repository.
 
-    `GIT_DIR` and friends would redirect this at whatever repository set them,
-    so a verdict could end up grading the caller's history instead of the
-    fixture's. See `_clean_git_env` in `scripts/eval.py`.
+    `GIT_DIR` and friends would redirect git at whatever repository set them,
+    so a fixture could look committed when nothing was, or a verdict could
+    grade the caller's history instead of the fixture's. The operator's own
+    git config is shut out too (`GIT_CONFIG_GLOBAL`, `GIT_CONFIG_NOSYSTEM`):
+    a fixture is a throwaway repository whose identity and settings the
+    harness sets itself, and a host `commit.gpgsign` or `core.fsmonitor`
+    turns an unrelated verdict into a flake. Setup swallows a failed commit,
+    and a file monitor that is behind makes `git status` skip an edit.
     """
     env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+    env["GIT_CONFIG_GLOBAL"] = os.devnull
+    env["GIT_CONFIG_NOSYSTEM"] = "1"
+    return env
+
+
+def _git(root: Path, *args: str) -> str:
+    """Read from the fixture repository, immune to the caller's git environment and config."""
     result = subprocess.run(
         ["git", "-C", str(root), *args],
         stdout=subprocess.PIPE,
         stderr=subprocess.DEVNULL,
         text=True,
         check=False,
-        env=env,
+        env=fixture_git_env(),
     )
     return result.stdout
 
