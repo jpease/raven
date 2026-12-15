@@ -157,6 +157,10 @@ def git_ref() -> str:
     return sha
 
 
+def _is_raven_checkout(destination: Path) -> bool:
+    return destination.resolve() == REPO_ROOT
+
+
 def _recorded_version(destination: Path) -> str:
     """The ``ravenVersion`` to record for ``destination``.
 
@@ -166,7 +170,7 @@ def _recorded_version(destination: Path) -> str:
     across concurrent PRs. A downstream install keeps the marker (#243).
     """
     version = git_ref()
-    if destination.resolve() == REPO_ROOT:
+    if _is_raven_checkout(destination):
         return version.removesuffix("-dirty")
     return version
 
@@ -249,7 +253,12 @@ def update_manifest(
     spec = gate_spec_for(template_name)
     if spec is not None:
         manifest["gateTools"] = list(spec.tools)
-    manifest["ravenVersion"] = _recorded_version(destination)
+    # Raven's own manifest freezes ``ravenVersion`` and ``updatedAt`` once
+    # present (#465): they change on every commit and conflict across
+    # concurrent PRs, so only file hashes may move.
+    own_checkout = _is_raven_checkout(destination)
+    if not (own_checkout and "ravenVersion" in manifest):
+        manifest["ravenVersion"] = _recorded_version(destination)
     manifest.setdefault("files", {})
 
     if entries is None:
@@ -277,7 +286,8 @@ def update_manifest(
     # would dirty the tree after every upgrade.
     if _without_timestamp(manifest) == _without_timestamp(before):
         return
-    manifest["updatedAt"] = datetime.now(UTC).isoformat()
+    if not (own_checkout and "updatedAt" in manifest):
+        manifest["updatedAt"] = datetime.now(UTC).isoformat()
     save_manifest(destination, manifest)
 
 

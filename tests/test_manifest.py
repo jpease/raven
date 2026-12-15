@@ -244,6 +244,43 @@ class ManifestTests(RavenTestCase):
         updated = json.loads(manifest_path.read_text(encoding="utf-8"))
         self.assertNotEqual(updated["updatedAt"], "1970-01-01T00:00:00+00:00")
 
+    def _update_after_hash_change(self, *, destination_is_raven_checkout: bool) -> dict:
+        path = ".claude/scripts/raven-tool-check.py"
+        raven.copy_paths(self.template, self.destination, [path])
+        config = raven.load_config(self.destination)
+        repo_root = self.destination.resolve() if destination_is_raven_checkout else REPO_ROOT
+        with (
+            mock.patch("raven_lib.manifest.git_ref", return_value="newsha"),
+            mock.patch("raven_lib.manifest.REPO_ROOT", repo_root),
+        ):
+            raven.update_manifest(
+                self.destination, "python", self.template, self.excludes, config, [path]
+            )
+            manifest = raven.load_manifest(self.destination)
+            manifest["ravenVersion"] = "oldsha"
+            manifest["updatedAt"] = "1970-01-01T00:00:00+00:00"
+            manifest["files"][path]["installedSha256"] = "0" * 64
+            raven.save_manifest(self.destination, manifest)
+            raven.update_manifest(
+                self.destination, "python", self.template, self.excludes, config, [path]
+            )
+        updated = raven.load_manifest(self.destination)
+        self.assertNotEqual(updated["files"][path]["installedSha256"], "0" * 64)
+        return updated
+
+    def test_raven_own_manifest_keeps_version_and_timestamp_when_hashes_change(self):
+        # #465: only file hashes may move in Raven's own tracked manifest.
+        updated = self._update_after_hash_change(destination_is_raven_checkout=True)
+
+        self.assertEqual(updated["ravenVersion"], "oldsha")
+        self.assertEqual(updated["updatedAt"], "1970-01-01T00:00:00+00:00")
+
+    def test_downstream_manifest_still_updates_version_and_timestamp(self):
+        updated = self._update_after_hash_change(destination_is_raven_checkout=False)
+
+        self.assertEqual(updated["ravenVersion"], "newsha")
+        self.assertNotEqual(updated["updatedAt"], "1970-01-01T00:00:00+00:00")
+
     def test_update_manifest_records_file_hashes(self):
         path = ".claude/scripts/raven-tool-check.py"
         raven.copy_paths(self.template, self.destination, [path])
