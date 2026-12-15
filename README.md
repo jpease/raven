@@ -6,8 +6,8 @@
   <img src="./raven.jpg" alt="Raven mascot" width="58%">
 </p>
 
-Raven installs one set of agent instructions — `AGENTS.md`, skills, subagents,
-hooks, and rules — into your repositories, then upgrades them in place without
+Raven installs one set of agent instructions (`AGENTS.md`, skills, subagents,
+hooks and rules) into your repositories, then upgrades them in place without
 overwriting what you changed. It is for anyone maintaining more than one repo
 who would rather not hand-copy the same guidance into each.
 
@@ -16,15 +16,14 @@ who would rather not hand-copy the same guidance into each.
 
 ## Quick Start
 
-Raven needs Python 3.11 or later, both for the installer and for the hooks it
-installs. The system `python3` on macOS is older; install a current Python and
-put it first on `PATH`. An older interpreter gets a one-line notice from the
-hook launchers, and its hooks can stop working without further warning.
-The git hooks use the first of `python3`, `python` or `py -3` that runs (the
-Windows order is reversed), so a python.org install on Windows works.
+Raven needs Python 3.11 or later for the installer and the hooks it installs.
+The system `python3` on macOS is older, so put a current Python first on
+`PATH`. With an older one, the hooks print a one-line notice and can stop
+working. The git, Claude Code and agy hooks use the first of `python3`,
+`python` or `py -3` that runs (reversed on Windows); the Codex hooks use
+`python3` or `python`.
 
-Clone this repository somewhere and note where you put it. Then, from the
-repository you want Raven installed into:
+Clone this repository, then run Raven from the repository you want it in:
 
 ```sh
 RAVEN_PATH=/path/to/raven
@@ -36,29 +35,22 @@ raven install python
 ```
 
 Replace `python` with `typescript`, `go`, `rust`, `swift`, `elixir`, `lua`,
-`ruby`, or `dotfiles`. For a repo with no language stack — a static site, a docs
-tree, an infrastructure repo — use `generic`, which installs the shared guidance
-and no gates. Rather not touch `PATH`? Use `"$RAVEN_PATH/scripts/raven"` in
-place of `raven`.
+`ruby` or `dotfiles`. For a repo with no language stack, such as a static site
+or a docs tree, use `generic`: shared guidance and no gates. Without the `PATH`
+change, run `"$RAVEN_PATH/scripts/raven"`.
 
-To change anything before installing — say, the Claude Code adapter but not
-the Codex one — run `raven init <language>` first to write
-`.raven/config.toml`, then edit it. Omit the language and Raven prompts for it.
+To change the setup first (for example, Claude Code without Codex), run
+`raven init <language>` to write `.raven/config.toml`, then edit it. Omit the
+language and Raven prompts for it.
 
 > **NOTE: Your checkout has to preserve symlinks.**
-> 
-> Raven's templates share files through symlinks, and a checkout that cannot
-> create them stores each one as a regular file holding the target path — including
-> two Codex security hooks, which would then do nothing.
-> 
-> `install`, `upgrade`, and `accept` refuse that shape outright, and `raven doctor`
-> reports it as an error.
 >
-> Fix it with `git config --global core.symlinks true` and a fresh clone; a
-> flattened checkout cannot be repaired in place.
->
-> On Windows, first enable Developer Mode or run git from an elevated shell
-> so it is allowed to create symlinks.
+> Raven's templates share files through symlinks. A checkout without symlink
+> support stores each one as a file holding the target path, which turns two
+> Codex security hooks into no-ops. `install`, `upgrade` and `accept` refuse
+> such a checkout, and `raven doctor` reports it as an error. Fix it with
+> `git config --global core.symlinks true` and a fresh clone. On Windows,
+> first enable Developer Mode or run git from an elevated shell.
 
 ## Why Raven
 
@@ -72,8 +64,8 @@ lists each figure and its ceiling.
 The guidance tries to win those tokens back. It has agents search with `rg`,
 LSP or a code index before reading whole files and send noisy commands through
 RTK, and on Claude Code a hook cuts oversized command output down to its head,
-its tail and a path to the full text. Whether that makes a whole task cheaper
-is what `scripts/eval.py` measures, and it has not shown that yet.
+its tail and a path to the full text. `scripts/eval.py` measures whether that
+makes a whole task cheaper, and it has not shown that yet.
 
 `AGENTS.md` and `.agents/skills/` hold the instructions every agent reads.
 Claude Code and Codex get thin adapter files on top, and the Antigravity CLI
@@ -82,20 +74,16 @@ docs it ships `raven-*`, so your own can keep plain names.
 
 ## What Raven Installs
 
-Reusable agent guidance, plus the state needed to upgrade it safely:
-
-- `.raven/config.toml`: human-edited configuration with inline documentation.
-- `.raven/manifest.json`: machine-written install state used for safe upgrades.
-- `AGENTS.md`: canonical agent instructions, or a guided merge artifact if the file already exists.
-- `.agents/skills/`: canonical reusable skills.
-- `.claude/settings.json`: managed like any other template file, upgraded in place. Ships with `includeCoAuthoredBy: false` and `attribution.sessionUrl: false`, so Claude Code never writes a `Co-Authored-By`/`Claude-Session` trailer in the first place — the `commit-msg` hook below strips one anyway if it shows up some other way. To allow attribution again, either edit those two keys directly in `.claude/settings.json` (Raven tracks the edit and flags it on the next upgrade instead of overwriting it) or override them in `.claude/settings.local.json`, your own local-overrides layer that Raven never manages.
-- `.gitattributes`: append-only. Raven adds the `eol=lf` lines its shipped hooks and scripts need and leaves everything else alone.
-- `.ignore`: append-only. Raven adds a `!` negation for each directory it installs guidance into, so `rg`, `fd` and `ast-grep` — which skip dot-directories by default — search the guidance without `--hidden`. Removing the lines only makes that guidance harder to find; it hides nothing else. Skipped when the destination is your home directory itself, where `.claude/` is Claude Code's runtime state rather than shipped guidance.
-- Git hooks: `commit-msg`, `pre-commit` and `pre-push`, as small `sh` shims in git's effective hooks directory (`.git/hooks/` normally) that run the current worktree's own `.raven/git-hooks/` scripts, so they survive `git worktree remove`. With a justfile, every commit runs `just check-fast` (lint and format) and every push runs `just check` (adding typecheck and test). With or without one, both block AI-attribution text, `pre-commit` runs more of Raven's checks, and `commit-msg` strips AI-agent attribution trailers. A hook manager such as husky that owns `core.hooksPath` keeps git from running them; `--wire-hooks` adds Raven's gate to husky's. [Git hooks](docs/commands.md#git-hooks) lists every check and its off switch. To remove them, delete the three shims.
-- `.gitignore`: append-only, the same way as `.gitattributes` and `.ignore` above — entries for `.raven/merge/` and `.claude/settings.local.json`.
-- Claude Code and Codex adapter files, on by default. Codex loads a project's `.codex/` layer — config, hooks, rules, and agents — only after you trust the project, and runs each hook only after you review it once in `/hooks`. Until both are done the Codex files are installed but inert. `raven doctor` reports a project Codex has not trusted; it cannot see whether you reviewed the hooks.
-- Antigravity CLI (`agy`) adapter files, off by default — enable with `[components.antigravity]` in `.raven/config.toml` (every entry defaults `false`; set the ones you want `true`, such as `hooks = true`). They go where agy looks: hook wiring in `.agents/hooks.json`, subagents in `.agents/agents/`, and the MCP servers in a workspace plugin under `.agents/plugins/raven/`. agy reads `AGENTS.md` and `.agents/skills/` without any of them. Raven replaced its Gemini CLI adapter with this one; `raven upgrade` rewrites `[components.gemini]` and removes the `raven-*` and `raven.toml` files under `.gemini/` and the `GEMINI.md` it installed, keeping any you edited. It leaves `.gemini/settings.json` in place with a warning; delete it by hand.
-- Starter tool configuration files when the language template ships them and the destination path does not already exist.
+- `.raven/config.toml`: your configuration, with inline documentation.
+- `.raven/manifest.json`: install state Raven uses for safe upgrades.
+- `AGENTS.md`: the shared agent instructions, or a guided merge artifact if the file already exists.
+- `.agents/skills/`: the shared skills.
+- `.claude/settings.json`: a managed file that turns off Claude Code's `Co-Authored-By` and `Claude-Session` trailers. Put your own overrides in `.claude/settings.local.json`, which Raven never manages.
+- `.gitattributes`, `.ignore` and `.gitignore`: append-only entries for line endings, search visibility and Raven's local files. `.gitattributes` gains a blanket `*.sh text eol=lf` that also covers your own scripts. [Merged files](docs/commands.md#merged-files) lists every entry.
+- Git hooks `commit-msg`, `pre-commit` and `pre-push`: they strip and block AI attribution, run Raven's checks, and with a justfile run `just check-fast` on commit and `just check` on push. A hook manager such as husky that owns `core.hooksPath` keeps them from running; `--wire-hooks` adds the gates to husky's. [Git hooks](docs/commands.md#git-hooks) lists every check, its off switch and how to remove them.
+- Claude Code and Codex adapter files, on by default. Codex ignores a project's `.codex/` layer until you trust the project, and runs each hook only after you review it once in `/hooks`. See [Codex trust](docs/commands.md#codex-trust).
+- Antigravity CLI (`agy`) adapter files, off by default. Turn entries on under `[components.antigravity]` in `.raven/config.toml`. `raven upgrade` migrates an old Gemini CLI install; see [docs/upgrading.md](docs/upgrading.md).
+- Starter tool configuration files, when the language template ships them and the destination path does not exist yet.
 
 ## Commands
 
@@ -109,9 +97,10 @@ Reusable agent guidance, plus the state needed to upgrade it safely:
 | [`raven assess`](docs/commands.md#raven-assess) | Grade the project against its template's quality gates. |
 | [`raven fleet`](docs/commands.md#raven-fleet) | List every repository Raven is installed in and which are behind. |
 
-`install`, `upgrade`, and `accept` take `--dry-run`. `doctor`, `assess` and
-`fleet` change nothing in the repository, and `init` writes only
-`.raven/config.toml`. Full reference: [docs/commands.md](docs/commands.md).
+`install`, `upgrade` and `accept` take `--dry-run`, and `init` writes only
+`.raven/config.toml`. `doctor` changes nothing. `assess` reads the repository
+unless you pass `--run`, which runs your gate recipes. `fleet` writes only its
+registry in `~/.raven/`, and only with `--prune`. Full reference: [docs/commands.md](docs/commands.md).
 
 ## When a File Already Exists
 
@@ -121,8 +110,8 @@ you edited is reported and left in place, with review artifacts written under
 `.raven/merge/` for you to merge by hand. `raven accept` records the
 result so later upgrades don't pester you about it.
 
-A few files — `CLAUDE.md`, `.claude/settings.json` — Raven can take over
-outright instead, and asks for consent rather than writing a merge artifact.
+For four files (`CLAUDE.md`, `.claude/settings.json`, `.mcp.json` and
+`.codex/config.toml`), Raven asks for consent to take the file over outright.
 
 See [docs/upgrading.md](docs/upgrading.md) for the full rules, including
 removal of dropped files, template switching, and line-ending handling.
@@ -138,7 +127,7 @@ raven fleet
 ```
 
 `install` and `upgrade` record the repository they ran in, so the list builds
-itself. It stores paths only -- everything else is read live from each
+itself. It stores paths only and reads everything else from each
 repository's manifest. See [docs/commands.md](docs/commands.md#raven-fleet).
 
 ## Optional Tooling
@@ -146,7 +135,8 @@ repository's manifest. See [docs/commands.md](docs/commands.md#raven-fleet).
 Raven's templates recommend `rg`, `fd`, `just`, ast-grep, Semgrep,
 Gitleaks, OSV-Scanner, Vale, `jq`, `yq`, RTK, and a language server over MCP,
 but require none of them. Run `raven doctor` after installing; its Toolchain
-section reports which ones you have.
+section reports which ones you have, plus CodeGraph, GitNexus and the
+template's gate tools.
 
 Raven ships Semgrep (and the language server bridge where applicable) as MCP
 defaults. A code-intelligence index such as CodeGraph or GitNexus is optional;
@@ -179,55 +169,44 @@ Details are in [docs/commands.md](docs/commands.md#raven-doctor).
 
 Raven-managed paths use `raven-*` wherever possible.
 
-- `common/`: shared policy, skills, subagents, hooks, docs, rules, scripts, and MCP examples.
+- `common/`: shared policy, skills, subagents, hooks, git hooks, docs, rules, scripts, and the MCP server definitions Raven renders into `.mcp.json` and `.codex/config.toml`.
 - `python/`, `swift/`, `rust/`, `typescript/`, `go/`, `elixir/`, `lua/`, `ruby/`, `dotfiles/`: templates that assemble common guidance with stack-specific Raven rules.
-- `generic/`: the common-only template for repos with no language stack — shared guidance, no rules file, no gate, no language server.
+- `generic/`: the common-only template for repos with no language stack: shared guidance, no rules file, no gate, no language server.
 - `scripts/raven`: executable CLI wrapper for the commands above.
 - `scripts/raven.py` and `scripts/raven_lib/`: Python implementation for the CLI.
-- `tests/`: applicator tests.
+- `tests/`: the unit test suite.
+- `docs/`: command, upgrade, tooling, evaluation and internals reference; not copied into destination repos.
 - `evals/` and `scripts/eval.py`: on-demand behavioral evaluation of the shipped guidance.
 - `project-skills/`: maintenance-only skills for this repository; not copied into destination repos.
 
 ## Developing Raven
 
-Raven's runtime (`scripts/raven.py` + `scripts/raven_lib/`) is stdlib-only, so
-*using* Raven needs no dependencies. Developing Raven needs `pytest` and `pytest-xdist`,
-plus [`uv`](https://docs.astral.sh/uv/) to run them reproducibly:
+Raven's runtime (`scripts/raven.py` and `scripts/raven_lib/`) uses only the
+standard library. Development needs the `dev` dependency group in
+`pyproject.toml` (pytest, pytest-xdist, ruff, pyright, ast-grep-cli), run
+through [`uv`](https://docs.astral.sh/uv/) against the committed `uv.lock`:
 
 ```sh
-just test                             # uv run --group dev python -m pytest, via the justfile
+just test                                        # pytest on 4 xdist workers
+uv run --group dev python -m pytest -p no:xdist  # one serial run
 uv run --group dev python scripts/self-check.py
 ```
 
-The suite runs on 4 xdist workers; for a one-off serial run, use
-`uv run --group dev python -m pytest -p no:xdist`.
+Without `uv`, run `python -m pip install --group dev` (pip 25.1 or newer) and
+`RAVEN_PYTHON=python just test`.
 
-`just test` and `just check` resolve their own `uv`-managed dev environment
-by default (see `[dependency-groups]` in `pyproject.toml` and the committed
-`uv.lock`) -- no manual venv setup needed. Not using `uv`? Install the dev
-group into your own interpreter (`python -m pip install --group dev`, pip 25.1
-or newer) and
-override the launcher: `RAVEN_PYTHON=python just test` or
-`just PYTHON='python' test`.
+`scripts/self-check.py` dogfoods Raven on this repo. It runs the docs, budget
+and prose checks, validates the installed shape, runs a self-upgrade dry run
+and apply, then ruff, pyright (if installed) and the unit tests. It needs Raven
+already installed here (`.raven/config.toml` and the `AGENTS.md` managed block);
+on a fresh clone run `python scripts/raven.py install <language>` first. It is
+safe from a linked worktree, since the git hooks are shims that run each
+checkout's own scripts.
 
-Running `raven install`, `raven upgrade`, or `scripts/self-check.py` from a
-linked worktree is safe: the git hooks it installs are worktree-agnostic shims
-that run each checkout's own `.raven/git-hooks/` scripts, so they do not point
-into that worktree or dangle after `git worktree remove`. `raven doctor` flags
-a hook symlink left by an older version, dangling or into another worktree;
-`raven install` fixes it.
-
-`scripts/eval.py` is the other half, and the one the unit tests cannot cover:
-it runs task scenarios through the local `claude`, `codex`, or `agy` CLI, once with
-Raven installed and once without, and grades what each run left behind. It
-costs real model calls, so it is on-demand and never part of a gate. See
-[docs/evaluation.md](docs/evaluation.md) for the method and its limits.
-
-Use `scripts/self-check.py` for the dogfood workflow: it validates this repo's
-installed Raven shape, runs self-upgrade dry-run/apply, and then runs the unit
-tests. It requires Raven to already be installed here (`.raven/config.toml`
-must exist); on a fresh clone run `python scripts/raven.py install <language>`
-first.
+`scripts/eval.py` runs task scenarios through the local `claude`, `codex` or
+`agy` CLI, with and without Raven, and grades what each run left behind. It
+costs real model calls, so no gate runs it. See
+[docs/evaluation.md](docs/evaluation.md).
 
 ## How Raven Is Built
 
