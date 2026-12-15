@@ -979,6 +979,52 @@ class ComponentSetCoverageTests(unittest.TestCase):
                 self.assertEqual(getattr(config, field), defaults)
 
 
+class HasGeminiSectionTests(RavenTestCase):
+    """`has_gemini_section` reads the parsed table, so every TOML spelling counts (#472)."""
+
+    def setUp(self):
+        super().setUp()
+        self.config_path = self.destination / ".raven" / "config.toml"
+        self.config_path.parent.mkdir(parents=True)
+
+    def _has(self, text):
+        self.config_path.write_text(text, encoding="utf-8")
+        return has_gemini_section(self.destination)
+
+    def test_dotted_key_under_components_is_detected(self):
+        self.assertTrue(self._has("[components]\ngemini.hooks = true\n"))
+
+    def test_root_dotted_key_is_detected(self):
+        self.assertTrue(self._has("components.gemini.hooks = true\n"))
+
+    def test_header_spellings_are_detected(self):
+        for header in (
+            "[components.gemini]",
+            "[ components.gemini ]",
+            '["components".gemini]',
+            '[components."gemini"]',
+            "[components . 'gemini']",
+        ):
+            with self.subTest(header=header):
+                self.assertTrue(self._has(f"{header}\nhooks = true\n"))
+
+    def test_absent_table_is_not_detected(self):
+        self.assertFalse(self._has("[components.antigravity]\nhooks = true\n"))
+
+    def test_unparseable_config_is_not_detected(self):
+        self.assertFalse(self._has('[components.gemini]\nhooks = "unclosed\n'))
+
+    def test_dotted_key_config_is_left_unchanged_with_a_warning(self):
+        text = "[components]\ncodex.hooks = true\ngemini.hooks = true\n\n[exclude]\npaths = []\n"
+        self.config_path.write_text(text, encoding="utf-8")
+        stderr = io.StringIO()
+        with contextlib.redirect_stderr(stderr):
+            result = migrate_gemini_config(self.destination, "python")
+        self.assertIsNone(result)
+        self.assertEqual(self.config_path.read_text(encoding="utf-8"), text)
+        self.assertIn("dotted form", stderr.getvalue())
+
+
 class NonUtf8ConfigTests(RavenTestCase):
     """A config Raven must parse but cannot decode fails cleanly (#447)."""
 
