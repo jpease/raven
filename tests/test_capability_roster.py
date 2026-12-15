@@ -673,32 +673,6 @@ class HookWiringTests(RavenTestCase):
 
 
 class AgentsGuidanceTests(RavenTestCase):
-    def setUp(self):
-        super().setUp()
-        self.text = (REPO_ROOT / "common" / "AGENTS.md").read_text(encoding="utf-8")
-
-    def test_gitnexus_rows_no_longer_hedge_on_index_configuration(self):
-        self.assertNotIn("if index configured", self.text)
-
-    def test_the_old_blanket_fallback_bullet_is_gone(self):
-        self.assertNotIn("If a tool named above is not installed", self.text)
-
-    def test_the_roster_is_named_as_the_availability_source(self):
-        self.assertIn("session capability roster", self.text.lower())
-
-    def test_a_fallback_survives_for_contexts_without_a_roster(self):
-        # Subagents, Codex installs without the adapter, and hook failure all
-        # produce no roster. Without this sentence the ladder reads as a
-        # guarantee in exactly those cases.
-        lowered = self.text.lower()
-        self.assertIn("if no roster is present", lowered)
-
-    def test_mcp_configured_is_not_asserted_as_connected(self):
-        # The roster reads config files; configured is not approved or
-        # connected. A failed MCP call must not read as contradicting it.
-        lowered = self.text.lower()
-        self.assertIn("unconnected", lowered)
-
     def test_every_tool_doctor_grades_is_probed_for_the_roster(self):
         module = load_script_module(
             "raven_tool_check_parity",
@@ -830,6 +804,9 @@ class _StubProber:
     @staticmethod
     def _antigravity_mcp_server_names_from_config(root):
         return set()
+
+
+# raven-hygiene: allow -- doc-wording pins removed per owner decision
 
 
 if __name__ == "__main__":

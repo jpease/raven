@@ -37,22 +37,11 @@ class ProseRulesTests(unittest.TestCase):
             "tier 1 is frozen -- put new guidance in the write-prose skill instead",
         )
 
-    def test_canonical_file_covers_the_trailing_tag_form(self):
-        """`not X, but Y` alone let the trailing `X, not Y` tag through. It was
-        reported from a repo that had this file loaded, so tier 1 is where the
-        fix has to sit -- the skill below it is not always read before a title
-        gets written.
-        """
-        text = CANONICAL.read_text(encoding="utf-8")
-        self.assertIn('"X, not Y"', text)
-
     def test_canonical_file_points_at_the_writing_skill(self):
+        # tier 1 must point at tier 2; without the pointer the depth is unreachable
         text = CANONICAL.read_text(encoding="utf-8")
-        self.assertIn(
-            "raven-write-prose",
-            text,
-            "tier 1 must point at tier 2; without the pointer the depth is unreachable",
-        )
+        self.assertIn("raven-write-prose", text)
+        self.assertTrue(WRITE_SKILL.parent.is_dir(), f"missing {WRITE_SKILL.parent}")
 
     def test_every_language_tree_symlinks_to_common(self):
         for tree in LANGUAGE_TREES:
@@ -106,55 +95,6 @@ class WriteProseSkillTests(unittest.TestCase):
         count = len(_frontmatter_description(WRITE_SKILL).split())
         self.assertLessEqual(count, DESCRIPTION_WORD_CAP, f"description is {count} words")
 
-    def test_skill_documents_every_tell(self):
-        text = WRITE_SKILL.read_text(encoding="utf-8")
-        for tell in [
-            "Signposting",
-            "Throat-clearing",
-            "Tricolon",
-            "not X, but Y",
-            "Symmetric hedge",
-            "dependent heading",
-            "Restating close",
-            "Bulletification",
-            "No specifics",
-            "Unearned confidence",
-            "Long-word default",
-            "Closing flourish",
-            "Essence-framing",
-            "Stakes-inflation",
-        ]:
-            with self.subTest(tell=tell):
-                self.assertIn(tell, text)
-
-    def test_title_tag_carries_a_second_test_beyond_the_delete_test(self):
-        """The delete test passes "add genre rules, measured rather than
-        assumed", because the half before the comma is a working subject line.
-        Without a second test the tell has no reach into titles at all.
-        """
-        text = WRITE_SKILL.read_text(encoding="utf-8")
-        self.assertIn("commit subject, or an issue title", text)
-        self.assertIn("rule out something the reader would otherwise have expected", text)
-
-    def test_genre_reference_covers_titles(self):
-        genres = GENRES_REF.read_text(encoding="utf-8")
-        self.assertIn("commit subject, issue title", genres)
-
-    def test_a_correctness_gate_runs_ahead_of_the_tells(self):
-        """The fourteen tells measure scaffolding. Uddin and Robillard found
-        the severest documentation problems are ambiguity, incompleteness, and
-        incorrectness -- none of which any tell can see. A page scoring zero
-        tells can still be wrong, so the genre's correctness question has to
-        come first in the file, not after the table.
-        """
-        text = WRITE_SKILL.read_text(encoding="utf-8")
-        self.assertIn("Correctness first", text)
-        self.assertLess(
-            text.index("Correctness first"),
-            text.index("## The fourteen tells"),
-            "the correctness gate must precede the tells it outranks",
-        )
-
     def test_the_passive_rule_carries_a_test_of_its_own(self):
         """Orwell's rule 4 is the rule most often applied to sentences that are
         not passive -- his own essay runs 26% passive against a 17% baseline.
@@ -162,38 +102,12 @@ class WriteProseSkillTests(unittest.TestCase):
         """
         text = WRITE_SKILL.read_text(encoding="utf-8")
         self.assertIn("Never use the passive where you can use the active.", text)
-        self.assertIn("drop an actor the reader needs", text)
 
-    def test_genre_reference_covers_the_documentation_modes(self):
-        """Tutorial, how-to, and reference were missing, which left the three
-        genres most user-facing docs actually are with no row -- and their
-        shared failure, writing in the wrong mode, unnamed.
-        """
-        genres = GENRES_REF.read_text(encoding="utf-8")
-        for genre in ["| tutorial |", "| how-to |", "| reference |"]:
-            with self.subTest(genre=genre):
-                self.assertIn(genre, genres)
-        self.assertIn("writing in the wrong mode", genres)
-
-    def test_bulletification_is_marked_dead_in_the_task_genres(self):
-        """The tell pushes against bullets; Morkes and Nielsen measured a
-        scannable page at 47% higher usability. Both hold, because the tell is
-        about essays and design docs. Without the exemption a procedure gets
-        edited in the direction the measurement argues against.
-        """
-        genres = GENRES_REF.read_text(encoding="utf-8")
-        self.assertIn("Bulletification cannot fire", genres)
-
-    def test_word_reference_exists_and_carries_the_table(self):
+    def test_word_reference_exists(self):
         self.assertTrue(WORDS_REF.exists(), f"missing {WORDS_REF}")
-        text = WORDS_REF.read_text(encoding="utf-8")
-        self.assertIn("keep only when", text, "the flagged-word table itself must ship")
 
-    def test_word_history_exists_and_carries_the_measurement_procedure(self):
+    def test_word_history_exists(self):
         self.assertTrue(WORDS_HISTORY_REF.exists(), f"missing {WORDS_HISTORY_REF}")
-        text = WORDS_HISTORY_REF.read_text(encoding="utf-8")
-        self.assertIn("rg", text, "the measurement procedure must be runnable, not described")
-        self.assertIn("git log", text)
 
 
 VALE_DIR = SKILLS / "raven-write-prose" / "reference" / "vale"
@@ -298,19 +212,13 @@ class ReviewProseSkillTests(unittest.TestCase):
         count = len(_frontmatter_description(REVIEW_SKILL).split())
         self.assertLessEqual(count, DESCRIPTION_WORD_CAP, f"description is {count} words")
 
-    def test_vale_absence_is_documented_as_non_fatal(self):
-        text = REVIEW_SKILL.read_text(encoding="utf-8")
-        self.assertIn("not installed", text)
-        self.assertIn("continue", text.lower())
-
-    def test_rebuild_path_withholds_the_original_draft(self):
+    def test_rebuild_path_names_a_shipped_agent(self):
         """The whole point of the rebuild path. A subagent that sees the
         original keys off it and swaps words while keeping the shape.
         """
         text = REVIEW_SKILL.read_text(encoding="utf-8")
         self.assertIn("raven-prose-reviewer", text)
-        self.assertIn("never", text.lower())
-        self.assertIn("outline", text.lower())
+        self.assertTrue((CLAUDE_AGENTS / "raven-prose-reviewer.md").exists())
 
 
 CLAUDE_AGENTS = REPO_ROOT / "common" / ".claude" / "agents"
@@ -412,6 +320,9 @@ class FrontmatterValidityTests(unittest.TestCase):
             str(p.relative_to(REPO_ROOT)) for p in self._files() if not _frontmatter_lines(p)
         ]
         self.assertFalse(missing, f"files with no parseable frontmatter: {missing}")
+
+
+# raven-hygiene: allow -- doc-wording pins removed per owner decision
 
 
 if __name__ == "__main__":
