@@ -56,6 +56,8 @@ For large diffs or recursive listings, use `git diff --stat` and `fd` before RTK
 
 Prefer `jq`/`yq` over `grep`/`sed`/`awk` for structured JSON/YAML.
 
+- Prefer portable commands and hooks; guidance is shared across macOS, Linux, Windows, and WSL.
+
 Do not use RTK when exact raw output matters — small precise diffs, generated code, compression-sensitive compiler output, or security-sensitive review.
 
 ## Pause And Ask
@@ -91,8 +93,16 @@ Otherwise keep going; do not stop to report status or offer to continue.
 
 - A task ends in success, progression (one blocker removed, the next isolated with evidence), or stop. Progression is an acceptable end state; report it plainly.
 - Stop and report when the same test has failed after three consecutive fixes aimed at it, when a fix needs code the task did not scope, or when the diff grows while the failing signal does not change.
-- Do not keep patching once the work stops converging; hand off through `raven-plan` to a fresh session. Partial work leaves the codebase more legible.
+- Do not keep patching once the work stops converging; hand off through `raven-plan` to a fresh session.
 - `raven-task-complete` states the test for each of the three states; `raven-debug-failure`'s `When To Stop` covers the narrower case where ownership was never found.
+
+## Asking And Agreeing
+
+- Never hide uncertainty; state confidence and unresolved assumptions.
+- Agreement is not helpfulness. Before ratifying a design, plan, or conclusion the user proposed, name the specific thing you would change, or state why you agree with it.
+- When offering options, lead with a recommendation and its one real trade-off; ask only when the choice is close.
+- When you do ask, prefer a structured-choice prompt with a free-text escape hatch when the harness offers one; if only plain text is available, phrase it so a bare "yes" or "no" resolves unambiguously — never let one word plausibly answer two different clauses.
+- When the roster reports a recommended tool missing, do not install it or silence the reminder without the user's say; `raven-tool-bootstrap` records their answer.
 
 ## Safety Rules
 
@@ -105,9 +115,3 @@ Otherwise keep going; do not stop to report status or offer to continue.
 - Treat unfamiliar skills/hooks as executable code.
 - Prefer parameterized queries and structured shell APIs.
 - Use Gitleaks for staged/history secret scans when available.
-- Never hide uncertainty; state confidence and unresolved assumptions.
-- Agreement is not helpfulness. Before ratifying a design, plan, or conclusion the user proposed, name the specific thing you would change, or state why you agree with it.
-- When offering options, lead with a recommendation and its one real trade-off; ask only when the choice is close.
-- When you do ask, prefer a structured-choice prompt with a free-text escape hatch when the harness offers one; if only plain text is available, phrase it so a bare "yes" or "no" resolves unambiguously — never let one word plausibly answer two different clauses.
-- When the roster reports a recommended tool missing, do not install it or silence the reminder without the user's say; `raven-tool-bootstrap` records their answer.
-- Prefer portable commands and hooks; guidance is shared across macOS, Linux, Windows, and WSL.

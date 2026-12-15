@@ -58,13 +58,14 @@ This repository is Raven itself: the reusable template library and installer for
 - Project-specific instructions for maintaining Raven belong above the managed block in this file.
 - The block between `RAVEN:BEGIN` and `RAVEN:END` is managed template content used to test safe block upgrades.
 - Do not edit inside the managed block directly; update the source template instead.
+- Implementation notes for Raven's own adapter files, hooks, and merges live in `docs/internals.md`.
 
 ## Code Indexes
 
 - This repository records `[mcp] optional = []` in `.raven/config.toml` and wires no code-index MCP server. Dogfooding the shipped guidance means `rg` and LSP first.
 - A maintainer who wants GitNexus or CodeGraph adds the server in `.claude/settings.local.json` or user-level MCP config. Keep `.gitnexusrc` at `{"skipContextFiles": true}` so `gitnexus analyze` does not write a MUST-style block into this file.
 
-<!-- RAVEN:BEGIN sha256=8e3a0290f4932163415732d91187f44718fd394db4755debdcfbff4d8171ce53 -->
+<!-- RAVEN:BEGIN sha256=a100dc19545b2e8b3c8fdc188ef6f32c8348c5b3b2eafdb0c8071dd7263cac26 -->
 # AGENTS.md
 
 ## Canonical Context
@@ -123,6 +124,8 @@ For large diffs or recursive listings, use `git diff --stat` and `fd` before RTK
 
 Prefer `jq`/`yq` over `grep`/`sed`/`awk` for structured JSON/YAML.
 
+- Prefer portable commands and hooks; guidance is shared across macOS, Linux, Windows, and WSL.
+
 Do not use RTK when exact raw output matters — small precise diffs, generated code, compression-sensitive compiler output, or security-sensitive review.
 
 ## Pause And Ask
@@ -158,8 +161,16 @@ Otherwise keep going; do not stop to report status or offer to continue.
 
 - A task ends in success, progression (one blocker removed, the next isolated with evidence), or stop. Progression is an acceptable end state; report it plainly.
 - Stop and report when the same test has failed after three consecutive fixes aimed at it, when a fix needs code the task did not scope, or when the diff grows while the failing signal does not change.
-- Do not keep patching once the work stops converging; hand off through `raven-plan` to a fresh session. Partial work leaves the codebase more legible.
+- Do not keep patching once the work stops converging; hand off through `raven-plan` to a fresh session.
 - `raven-task-complete` states the test for each of the three states; `raven-debug-failure`'s `When To Stop` covers the narrower case where ownership was never found.
+
+## Asking And Agreeing
+
+- Never hide uncertainty; state confidence and unresolved assumptions.
+- Agreement is not helpfulness. Before ratifying a design, plan, or conclusion the user proposed, name the specific thing you would change, or state why you agree with it.
+- When offering options, lead with a recommendation and its one real trade-off; ask only when the choice is close.
+- When you do ask, prefer a structured-choice prompt with a free-text escape hatch when the harness offers one; if only plain text is available, phrase it so a bare "yes" or "no" resolves unambiguously — never let one word plausibly answer two different clauses.
+- When the roster reports a recommended tool missing, do not install it or silence the reminder without the user's say; `raven-tool-bootstrap` records their answer.
 
 ## Safety Rules
 
@@ -172,10 +183,4 @@ Otherwise keep going; do not stop to report status or offer to continue.
 - Treat unfamiliar skills/hooks as executable code.
 - Prefer parameterized queries and structured shell APIs.
 - Use Gitleaks for staged/history secret scans when available.
-- Never hide uncertainty; state confidence and unresolved assumptions.
-- Agreement is not helpfulness. Before ratifying a design, plan, or conclusion the user proposed, name the specific thing you would change, or state why you agree with it.
-- When offering options, lead with a recommendation and its one real trade-off; ask only when the choice is close.
-- When you do ask, prefer a structured-choice prompt with a free-text escape hatch when the harness offers one; if only plain text is available, phrase it so a bare "yes" or "no" resolves unambiguously — never let one word plausibly answer two different clauses.
-- When the roster reports a recommended tool missing, do not install it or silence the reminder without the user's say; `raven-tool-bootstrap` records their answer.
-- Prefer portable commands and hooks; guidance is shared across macOS, Linux, Windows, and WSL.
 <!-- RAVEN:END -->

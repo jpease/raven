@@ -4,8 +4,8 @@
 
 Raven's 2,800-odd unit tests cover two things: that the installer delivers the
 right files and upgrades them without clobbering local edits, and that the
-shipped guidance says what it is supposed to say. About 130 of them assert on
-the *text* of shipped Markdown: that a skill declares a section, that a
+shipped guidance says what it is supposed to say. Many of them assert on the
+*text* of shipped Markdown: that a skill declares a section, that a
 red-run step falls between the tests step and the implementation step, that a
 rationalization table covers every row.
 
