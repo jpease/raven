@@ -25,7 +25,7 @@ security, or dependency policy -- not for routine edits already covered by
   `RuntimeError`, so callers can rescue precisely.
 - Prefer returning a `Result`-like object (`[:ok, value]` / `[:error, reason]`,
   or a small value object) at internal API boundaries where "the caller
-  should branch on outcome" is expected behavior, not an exceptional path.
+  should branch on outcome" is expected behavior instead of an exceptional path.
   Reserve exceptions for exceptional conditions.
 - Use `raise NewError, "context", cause: original` (or a plain `raise` inside
   `rescue`) to preserve the original backtrace and message when translating
@@ -53,8 +53,8 @@ security, or dependency policy -- not for routine edits already covered by
   a class with more than one reason to change should usually split.
 - Use `Struct`/`Data.define` (Ruby 3.2+) for small immutable value objects
   instead of hand-rolled attr_accessor classes with no behavior.
-- Keep constructors cheap and side-effect-free; do I/O in explicit methods,
-  not in `initialize`.
+- Keep constructors cheap and side-effect-free; do I/O in explicit methods
+  and keep it out of `initialize`.
 - Prefer keyword arguments for methods with more than one or two parameters,
   especially booleans -- `discount(order, apply_tax: true)` reads better and
   is harder to misuse than positional booleans.

@@ -15,7 +15,7 @@ Follow the `raven-write-prose` rules:
 - No signposting, no throat-clearing, no restating close.
 - End each paragraph on its last fact. Delete a closing sentence that only restates.
 - Do not default every list to three items.
-- Avoid `not X, but Y`.
+- Avoid `not X, but Y` and a trailing `X, not Y`.
 - Cite specifics. Numbers, names, paths.
 - Say what you do not know rather than writing around it.
 

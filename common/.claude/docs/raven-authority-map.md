@@ -31,7 +31,7 @@ Non-canonical context can be useful, but it is not proof of current behavior.
 | Artifact                          | Authority                                                          | Purpose                                                                                              |
 | --------------------------------- | ------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
 | Plans, specs, and task notes      | Non-canonical                                                      | Intent, proposed behavior, and historical reasoning. Verify against code and canonical instructions. |
-| Issue tracker discussions         | Non-canonical unless explicitly referenced by current instructions | Useful for intent and history, not current truth.                                                    |
+| Issue tracker discussions         | Non-canonical unless explicitly referenced by current instructions | Useful for intent and history. Do not treat it as current truth.                                     |
 | Chat transcripts and ad hoc notes | Non-canonical                                                      | Helpful background only.                                                                             |
 
 ## Rules

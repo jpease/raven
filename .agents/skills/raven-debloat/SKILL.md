@@ -9,7 +9,7 @@ Periodic subtractive maintenance across an area: find code that no longer earns 
 
 ## Skip When
 
-- The task is cleaning up the diff you just wrote. That belongs in the change itself or a review pass, not a maintenance sweep across an area.
+- The task is cleaning up the diff you just wrote. That belongs in the change itself or a review pass. Do not run a maintenance sweep across an area for it.
 - Tests, static analysis, or a runtime check are red right now. Fix the baseline first — cutting against a broken baseline is not measurable.
 - The area is under active feature work or an in-flight refactor by someone else.
 
@@ -20,7 +20,7 @@ Periodic subtractive maintenance across an area: find code that no longer earns 
 - Deleting a subsystem is a broad refactor — route to AGENTS.md Pause And Ask every time.
 - Replacing bespoke code with a third-party library is a dependency addition — route to AGENTS.md Pause And Ask before writing any code.
 - Dead-code claims need semantic evidence: LSP references, a code-intelligence index, or a dead-code analyzer. Text search alone does not prove a symbol is unused — dynamic dispatch, reflection, config, and generated call sites never show up in `rg`.
-- Green tests prove behavior, not design health.
+- Green tests prove behavior. They say nothing about design health.
 - Report "nothing structural to remove" as a conclusion with evidence when that is the finding. Never delete to have something to report.
 - Under-reach is a failure too. A candidate left alone as too risky still gets named with its risk, so the user decides.
 

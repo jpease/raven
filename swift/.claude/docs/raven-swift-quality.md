@@ -39,7 +39,7 @@ For changes that touch security-sensitive boundaries, run the `raven-security-re
 - Prefer structured concurrency (`async`/`await`, `async let`, `TaskGroup`) over callbacks and completion handlers.
 - Keep UI-bound state and view-facing work on `@MainActor`. Annotate explicitly rather than relying on implicit dispatch.
 - Do not pass `@Model` objects or `ModelContext` across actor boundaries in SwiftData. Use Sendable value types or DTOs for cross-actor communication.
-- Treat Swift 6 strict concurrency warnings as correctness issues, not style warnings.
+- Treat Swift 6 strict concurrency warnings as correctness issues. Do not dismiss them as style warnings.
 - Avoid `Task.detached` unless the work must outlive the current scope and you have accounted for cancellation and ownership.
 - Prefer `async`/`await` over `DispatchQueue` for new code. Only reach for `DispatchQueue` when interoperating with Objective-C APIs or existing callback-based code.
 
@@ -47,7 +47,7 @@ For changes that touch security-sensitive boundaries, run the `raven-security-re
 
 - Prefer Swift Testing (`@Suite`, `@Test`, `#expect`, `#require`) for new test code.
 - Maintain existing XCTest coverage; do not migrate it unless the project requires it.
-- Test public behavior, not implementation details.
+- Test public behavior. Do not assert on implementation details.
 - For SwiftData tests, give each test an isolated store.
 - Cover sync and import round-trips when changing persisted fields that take part in them.
 - Add a regression test for every bug fix when the failure can be reproduced deterministically.

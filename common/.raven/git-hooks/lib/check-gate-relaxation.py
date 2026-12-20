@@ -42,6 +42,7 @@ a tooling problem, not a content finding).
 from __future__ import annotations
 
 import importlib.util
+import os
 import re
 import subprocess
 import sys
@@ -269,14 +270,14 @@ def _raven_config_module():
 
 
 def _repo_root() -> Path:
-    """The project root, via the shared parent-directory walk in ``raven_config``.
+    """The hook's ``RAVEN_REPO_ROOT``, else the root the shared walk in ``raven_config`` finds.
 
     Three parents up from this file's own directory is the install-layout
     candidate; the shared walk confirms it or climbs further. Never shells out
     to git, so an inherited ``GIT_DIR`` cannot corrupt the answer.
     """
     candidate = Path(__file__).resolve().parents[3]
-    return _raven_config_module().resolve_repo_root(candidate)
+    return _raven_config_module().hook_repo_root(candidate, os.environ)
 
 
 def _enabled(root: Path) -> bool:

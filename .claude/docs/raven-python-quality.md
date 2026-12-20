@@ -22,7 +22,7 @@ For changes that touch security-sensitive boundaries, run the `raven-security-re
 - Use `TypedDict`, `dataclass`, or a validation library (e.g., Pydantic, attrs) for structured data. Avoid raw `dict[str, Any]` as a domain object.
 - Use `NewType` or single-field dataclasses for important domain identifiers where mixing raw primitives would create bugs.
 - Use discriminated unions or tagged data structures for multi-state values rather than optional fields and booleans.
-- Use `assert` to document internal invariants, not for input validation at public boundaries.
+- Use `assert` to document internal invariants. Do not use it for input validation at public boundaries.
 
 ## Error Design
 
@@ -81,7 +81,7 @@ Idioms that keep the split cheap:
 
 ### Unit And Service Tests
 
-- Test behavior, not implementation. Avoid over-mocking internals.
+- Test observable behavior. Do not assert on implementation details or over-mock internals.
 - Use `pytest` fixtures and `parametrize` rather than duplicating setup across tests.
 - Domain code should have high branch coverage; it is pure and fast to test.
 - For service tests, use fakes or in-memory implementations over heavy mocks of infrastructure.

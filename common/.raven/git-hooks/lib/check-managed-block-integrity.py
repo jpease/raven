@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import hashlib
 import importlib.util
+import os
 import re
 import subprocess
 import sys
@@ -142,7 +143,7 @@ def _raven_config_module():
 
 
 def _repo_root() -> Path:
-    """The project root for this checkout, via the shared parent-directory walk.
+    """The hook's ``RAVEN_REPO_ROOT``, else the root the shared parent-directory walk finds.
 
     This script always ships at ``<root>/.raven/git-hooks/lib/``, a fixed
     offset -- three parents up from this file's own directory is the
@@ -156,7 +157,7 @@ def _repo_root() -> Path:
     dropping the subprocess call entirely.
     """
     candidate = Path(__file__).resolve().parents[3]
-    return _raven_config_module().resolve_repo_root(candidate)
+    return _raven_config_module().hook_repo_root(candidate, os.environ)
 
 
 # Staged-file mode bits, as reported by `git ls-files --stage`. Only the

@@ -51,7 +51,7 @@ prints one line and exits 0. Windows has no `sh`, so each hook also carries
 ## Known Asymmetries
 
 Some adapter files intentionally exist for only some harnesses because the underlying agent
-capability is missing elsewhere, not because of an oversight. Recorded here so audits don't
+capability is missing elsewhere; none of them is an oversight. Recorded here so audits don't
 re-flag them:
 
 - **`raven-skeleton-read-guard.py`** (the rung-2 skeleton-first read gate, wired to the

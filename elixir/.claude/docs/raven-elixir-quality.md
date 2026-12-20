@@ -15,7 +15,7 @@ For changes that touch security-sensitive boundaries, run the `raven-security-re
 
 ## Contexts And Architecture
 
-- Keep domain logic in contexts or domain modules, not controllers, LiveViews, templates, or jobs.
+- Keep domain logic in contexts or domain modules. Keep it out of controllers, LiveViews, templates, and jobs.
 - Keep Phoenix web modules focused on request handling, presentation, and interaction flow.
 - Keep external integrations behind explicit boundaries so tests can stub them without network access.
 - Avoid generic `Utils`, `Manager`, and `Handler` modules when a domain-specific name is clearer.
@@ -38,7 +38,7 @@ For changes that touch security-sensitive boundaries, run the `raven-security-re
 - Add `@spec` for public functions when the project uses specs or the function participates in a boundary.
 - Keep specs honest; do not widen to `term()` to silence Dialyzer or LSP feedback.
 - Public modules should have useful `@moduledoc` unless the project explicitly suppresses docs for that layer.
-- Docs should explain why a boundary or invariant exists, not repeat the function name.
+- Docs should explain why a boundary or invariant exists. Do not restate the function name.
 - Inline comments should be rare and reserved for non-obvious decisions.
 
 ## OTP Design

@@ -35,12 +35,19 @@ unquoting and section-header filtering stay in the callers that need them.
 ``resolve_repo_root(start)``, a shared parent-directory walk to find a project
 root, also lives here because this module is the one sibling every hook
 component already imports. See its docstring for why it is a pure filesystem
-walk rather than a ``git rev-parse`` wrapper.
+walk rather than a ``git rev-parse`` wrapper. ``hook_repo_root(start,
+environ)`` prefers the root a git hook names in ``RAVEN_REPO_ROOT``.
 """
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from pathlib import Path
+
+#: Set by the shipped git hooks to the worktree git is committing in. A linked
+#: worktree can run the main checkout's hook scripts, and a script's own path
+#: then points at the wrong tree.
+REPO_ROOT_ENV = "RAVEN_REPO_ROOT"
 
 
 class RavenConfigError(Exception):
@@ -187,3 +194,17 @@ def resolve_repo_root(start: Path) -> Path:
         if (candidate / ".git").exists() or (candidate / ".raven").is_dir():
             return candidate
     return start
+
+
+def hook_repo_root(start: Path, environ: Mapping[str, str]) -> Path:
+    """The root ``RAVEN_REPO_ROOT`` names when it is a directory, else ``resolve_repo_root(start)``.
+
+    The hooks set the variable from ``git rev-parse --show-toplevel`` after
+    clearing ``GIT_DIR`` and the rest, so it carries none of the staleness the
+    parent walk avoids. A caller outside a hook passes its own path as
+    ``start`` and gets the walk.
+    """
+    named = environ.get(REPO_ROOT_ENV, "")
+    if named and Path(named).is_dir():
+        return resolve_repo_root(Path(named))
+    return resolve_repo_root(start)

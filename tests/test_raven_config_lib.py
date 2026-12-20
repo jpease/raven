@@ -291,6 +291,31 @@ class ResolveRepoRootTests(RavenTestCase):
         self.assertTrue((worktree_dir / ".git").is_file())
 
 
+class HookRepoRootTests(RavenTestCase):
+    def test_the_root_a_hook_names_wins_over_the_script_location(self):
+        (self.destination / "wt" / ".git").mkdir(parents=True)
+        script_side = self.destination / "main" / ".raven" / "git-hooks" / "lib"
+        script_side.mkdir(parents=True)
+        (self.destination / "main" / ".git").mkdir()
+        env = {"RAVEN_REPO_ROOT": str(self.destination / "wt")}
+
+        found = _module().hook_repo_root(script_side, env)
+
+        self.assertEqual(found, self.destination / "wt")
+
+    def test_unset_empty_or_missing_names_fall_back_to_the_walk(self):
+        (self.destination / ".git").mkdir()
+        start = self.destination / ".raven" / "git-hooks" / "lib"
+        start.mkdir(parents=True)
+        for env in (
+            {},
+            {"RAVEN_REPO_ROOT": ""},
+            {"RAVEN_REPO_ROOT": str(self.destination / "gone")},
+        ):
+            with self.subTest(env=env):
+                self.assertEqual(_module().hook_repo_root(start, env), self.destination)
+
+
 class ModuleShipsAtItsDocumentedPathTests(unittest.TestCase):
     def test_lives_under_the_hooks_component_lib_directory(self):
         # No new COMPONENT_PATHS entry is needed: `.raven/git-hooks` (the

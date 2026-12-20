@@ -23,7 +23,7 @@ Each entry is a level-3 heading (the pattern's short name) with four fields:
 - **Status**: `observed` | `promoted to <check-name>` | `retired`
 - **Pattern**: what it looks like — concrete, code-shape description, plus
   the two cited instances (file:line) that justified recording it
-- **Why**: why it is wrong *here* — repo-specific, not a general style opinion
+- **Why**: why it is wrong *here* — repo-specific; a general style opinion does not qualify
 - **Instead**: what to do instead
 
 ## Status Lifecycle
@@ -35,7 +35,7 @@ Each entry is a level-3 heading (the pattern's short name) with four fields:
    recommend a Semgrep rule (or the project's existing static-analysis
    equivalent) wired into the gate, naming the check. Writing the rule and
    wiring the gate is separate, authorized implementation work per Pause
-   And Ask, not something the reviewer does directly. Update the status to
+   And Ask; the reviewer does not do it directly. Update the status to
    name the check once that work lands — a promoted entry should stop
    consuming reviewer attention, since the gate catches it now.
 3. `retired` — the motivating conditions are gone (code refactored away, check
@@ -55,6 +55,6 @@ block recording an entry on Semgrep availability.
 ### Example: placeholder pattern name
 
 - Status: observed
-- Pattern: describe the concrete code shape here — not filled in by Raven.
-- Why: describe why it is wrong for *this* codebase — not filled in by Raven.
-- Instead: describe the preferred alternative — not filled in by Raven.
+- Pattern: describe the concrete code shape here. Raven leaves this blank.
+- Why: describe why it is wrong for *this* codebase. Raven leaves this blank.
+- Instead: describe the preferred alternative. Raven leaves this blank.

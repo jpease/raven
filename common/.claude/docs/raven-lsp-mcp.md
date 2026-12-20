@@ -58,7 +58,7 @@ Install the language server from its official documentation. On Claude Code, add
 | Lua Language Server        | https://github.com/LuaLS/lua-language-server                             | `lua-language-server`                |
 | Ruby LSP                   | https://shopify.github.io/ruby-lsp/                                      | `ruby-lsp`                            |
 
-Treat Raven's template defaults as convenience defaults, not a replacement for upstream documentation.
+Treat Raven's template defaults as convenience defaults. They do not replace upstream documentation.
 
 ## MCP Configuration Pattern
 
@@ -92,4 +92,4 @@ Both examples show the `-- --stdio` form: a language server that needs stdio fla
 - If the bridge or language server is not installed, fall back to `rg`, compiler diagnostics, and targeted file reads.
 - Do not add a second provider for a language that already has one. Two clients on one language server means two resident instances, and for `sourcekit-lsp` that is gigabytes per copy.
 - Do not assume `.mcp.json` works unchanged on every machine; PATH, plugin installation, and language-server installation all still matter.
-- Client-native LSP reliability is a property of the client, not the language. A client that launches one workspace-wide server can misresolve imports in monorepos and multi-package layouts (e.g. TypeScript project references / solution-style root `tsconfig` with `"files": []`, or unbuilt workspace packages), emitting spurious "cannot find module" diagnostics. When the project has an authoritative build or typecheck gate (`tsc -b`, `mypy`, `cargo check`) and it disagrees with editor-injected diagnostics, trust the gate. Keep using the language server for on-demand navigation (definition, references, hover, rename); when plugin diagnostics stay noisy, trust the gate rather than starting a second server to get a second opinion.
+- Client-native LSP reliability is a property of the client; the language does not decide it. A client that launches one workspace-wide server can misresolve imports in monorepos and multi-package layouts (e.g. TypeScript project references / solution-style root `tsconfig` with `"files": []`, or unbuilt workspace packages), emitting spurious "cannot find module" diagnostics. When the project has an authoritative build or typecheck gate (`tsc -b`, `mypy`, `cargo check`) and it disagrees with editor-injected diagnostics, trust the gate. Keep using the language server for on-demand navigation (definition, references, hover, rename); when plugin diagnostics stay noisy, trust the gate rather than starting a second server to get a second opinion.

@@ -7,6 +7,7 @@ with a negation, before the message lands in git history.
 from __future__ import annotations
 
 import importlib.util
+import os
 import re
 import sys
 from importlib.machinery import SourceFileLoader
@@ -94,7 +95,7 @@ def _read_config_bool(config_path: Path, section: str, key: str, default: bool) 
 
 
 def _repo_root() -> Path:
-    """The project root for this checkout, via the shared parent-directory walk.
+    """The hook's ``RAVEN_REPO_ROOT``, else the root the shared parent-directory walk finds.
 
     This file always ships at ``<root>/.raven/git-hooks/lib/commit-msg.py``, a
     fixed offset -- three parents up from this file's own directory is the
@@ -109,7 +110,7 @@ def _repo_root() -> Path:
     the subprocess call entirely.
     """
     candidate = Path(__file__).resolve().parents[3]
-    return _raven_config_module().resolve_repo_root(candidate)
+    return _raven_config_module().hook_repo_root(candidate, os.environ)
 
 
 def _warn_negated_closing_keywords(lines: list[str]) -> None:

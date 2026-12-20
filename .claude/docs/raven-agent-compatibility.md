@@ -16,7 +16,7 @@ Do not duplicate canonical guidance into agent-specific files unless the target 
 
 Claude-specific files:
 
-- `CLAUDE.md`: a plain one-line file importing `AGENTS.md` (`@AGENTS.md`), not a symlink — a symlink breaks on a Windows checkout without symlink support.
+- `CLAUDE.md`: a plain one-line file importing `AGENTS.md` (`@AGENTS.md`). Do not replace it with a symlink: a symlink breaks on a Windows checkout without symlink support.
 - `.claude/skills`: a per-file copy of `.agents/skills`, for the same reason. The same skill therefore exists at two paths: `.agents/skills` is the one to edit, and `raven upgrade` refreshes the `.claude/skills` copy from it — editing the copy does not change `.agents/skills`.
 - `.claude/agents/raven-*.md`: Claude Code subagents.
 - `.claude/hooks/raven-*.py`: Claude Code hook scripts.
@@ -25,7 +25,7 @@ Claude-specific files:
 
 ### Why no shipped skill pins `model:`
 
-Claude Code's `model:` skill frontmatter is **turn-scoped, not skill-scoped**: "The override
+Claude Code's `model:` skill frontmatter is **turn-scoped** and outlasts the skill: "The override
 applies for the rest of the current turn and is not saved to settings; the session model
 resumes on your next prompt" (`code.claude.com/docs/en/skills.md`, fetched 2026-08-13).
 
@@ -67,7 +67,7 @@ Codex reads `.agents/skills` directly, so Raven does not install a `.codex/skill
 Per the Codex skills documentation, "Codex scans `.agents/skills` in every directory from
 your current working directory up to the repository root," loading each subdirectory that
 contains a `SKILL.md` with `name` and `description` frontmatter. The canonical skills are
-therefore live for Codex, not inert files, and the shared `AGENTS.md` can safely instruct
+therefore live for Codex (none of them is an inert file), and the shared `AGENTS.md` can safely instruct
 every harness to invoke `raven-*` skills; Antigravity CLI reads `.agents/skills` the same way.
 
 - Source: <https://developers.openai.com/codex/skills>
@@ -91,7 +91,7 @@ Interactive agy runs workspace hooks only in a folder whose exact path is in `tr
 ## Maintenance Rules
 
 - Keep `AGENTS.md` and `.agents/skills` canonical.
-- Keep adapter files as schema translations, not independent policy documents.
+- Keep adapter files as schema translations. Do not turn them into independent policy documents.
 - When a Claude, Codex, and Antigravity adapter describe the same role, update all three in the same Raven change.
 - Check the classification table in `raven-agent-asymmetries.md` before treating a difference between adapter trees as a bug.
 - Prefer project config switches over deleting Raven files by hand.

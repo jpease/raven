@@ -17,7 +17,7 @@ AGENTS.md Retrieval Discipline and Verification State already govern batching, v
 - Identify the existing pattern or integration point before editing.
 - Prefer existing abstractions and conventions.
 - Do not introduce dependencies or new architecture patterns by default.
-- Take a third-party API's shape from the installed version, not from memory. Confirm the symbol with LSP against the installed package before calling it — a name renamed a major ago still writes fluently from training and fails at runtime.
+- Take a third-party API's shape from the installed version. Do not write it from memory; confirm the symbol with LSP against the installed package before calling it — a name renamed a major ago still writes fluently from training and fails at runtime.
 - Run at least one relevant verification command when the project has an applicable test or check.
 - Work that exceeds the stated scope ceiling requires stopping and asking per AGENTS.md Pause And Ask. Don't expand silently.
 - When no comparable pattern exists (a new project, or a module with no sibling), pause before the first file. State the 3–5 conventions you will follow: layout, error handling, naming, and the key data types. Get the user's confirmation, then record them in the project's own `AGENTS.md` above the managed block.
@@ -32,7 +32,7 @@ AGENTS.md Retrieval Discipline and Verification State already govern batching, v
    - the observable behavior change, in one or two sentences
    - the acceptance criteria you will verify against
    - the scope ceiling: what you will not touch, build, or generalize
-   - when the change hand-rolls something in a category with a standard solution (crypto, auth, date/time arithmetic, parsing, retry and backoff), one sentence on why not the library. This is a stated reason, not an approval gate — adding a dependency stays gated by AGENTS.md Pause And Ask, and the point is that hand-rolling stops being the silent default.
+   - when the change hand-rolls something in a category with a standard solution (crypto, auth, date/time arithmetic, parsing, retry and backoff), one sentence on why not the library. This is a stated reason and does not gate approval — adding a dependency stays gated by AGENTS.md Pause And Ask, and the point is that hand-rolling stops being the silent default.
    - when the change takes untrusted input or adds a decision: the type its boundary parser returns and the function that decides without I/O or the clock, per `.claude/docs/raven-coding-principles.md`, which limits both to code the task changes
    - when the change adds a command, flag, config key, or public function: the invocation a user types for the common case and what happens with no configuration, per Interfaces People Use in the same doc
    - what the change adds to maintain: new files, config keys, dependencies, generated or duplicated code, and what keeps each current

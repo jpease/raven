@@ -23,7 +23,7 @@ Default to inline. Delegate only when the task matches at least one criterion be
 ## How To Delegate
 
 - Frame the task as a self-contained question: state the goal, what is already ruled out, and the expected output shape (file list, yes/no with evidence, root-cause summary).
-- Do not pass the full conversation history — delegation should reduce context, not duplicate it.
+- Do not pass the full conversation history — delegation should reduce context, and the full history only duplicates it.
 - Before delegating a symbol-editing task, collect the blast radius yourself (callers from LSP references or `rg`, plus any listed code index, and which tests cover them) and put it in the brief; the subagent lacks your context and cannot infer scope. Have the subagent re-check the changed symbols' callers before committing.
 - Give the brief an explicit editable-file list as well as any forbidden-file list. "You may modify A, B, C; nothing else" is checkable; "don't touch the vendor directory" is not.
 - Before dispatching a task that carries a value or change through a pipeline, trace the data path end to end — producer, serializer, reader, consumer — and confirm every hop is either in the editable list or deliberately excluded for a stated reason. A subagent that stays correctly in scope through a gap in the brief will still return green: it edits what it was told to, notices an unwired hop, correctly declines to touch it, and reports it as out of scope while every test and gate passes.
@@ -35,7 +35,7 @@ Default to inline. Delegate only when the task matches at least one criterion be
 
 | Thought | Reality |
 |---|---|
-| "Delegating is safer / more thorough" | Splitting off a surgical edit adds a context hop, not rigor. |
+| "Delegating is safer / more thorough" | Splitting off a surgical edit adds a context hop and no rigor. |
 | "I always delegate audits like this" | Habit isn't the test. Re-check the task's actual shape against the bullets. |
 
 ## Platform Notes

@@ -18,7 +18,7 @@ Read the row for what you are writing before running the tells.
 | reference | names, types, defaults, errors, versions | arguing, or drifting into how-to | symmetric hedge, `not X, but Y`, no specifics, closing flourish |
 | design doc, spec | the decision, and what it rules out | restating the requirement as though deciding it | `not X, but Y`, symmetric hedge, restating close |
 | essay, blog post | an argument someone could disagree with | scaffolding: signposting, rhetorical closes | no specifics |
-| commit subject, issue title | what changed, in one line a reader can scan | a tag that rates the work — "measured, not inferred" | heading, bulletification, restating close, closing flourish |
+| commit subject, issue title | what changed, in one line a reader can scan | a tag that rates the work — `measured, not inferred` | heading, bulletification, restating close, closing flourish |
 
 ## Code comments
 
@@ -130,7 +130,7 @@ says what we worried about.
 
 ## READMEs
 
-Orientation, not reference: what this is, who it is for, and the first command
+Orientation over reference: what this is, who it is for, and the first command
 that works. Every detail you add pushes the first command further down.
 
 Link the reference material rather than inlining it. A README that answers every
