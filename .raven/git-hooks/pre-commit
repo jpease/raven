@@ -40,6 +40,8 @@ unset GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT raven_cfg_n raven_cfg_i
 
 repo_root=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0
 cd "$repo_root" || exit 0
+hook_lib=${RAVEN_HOOK_LIB:-"$repo_root/.raven/git-hooks/lib"}
+unset RAVEN_HOOK_LIB
 
 # Git may name the index relative to the worktree root, where hooks start.
 case "$raven_index_file" in
@@ -65,11 +67,11 @@ with_commit_index() {
 # raven_python, and raven_run_python fails with one line when there is none.
 # A partial install without the helper cannot run any check, so refuse rather
 # than pass the commit unchecked.
-if [ ! -f "$repo_root/.raven/git-hooks/lib/resolve-python.sh" ]; then
+if [ ! -f "$hook_lib/resolve-python.sh" ]; then
     echo "raven: git hook helper lib/resolve-python.sh is missing; run \`raven upgrade\`" >&2
     exit 1
 fi
-. "$repo_root/.raven/git-hooks/lib/resolve-python.sh"
+. "$hook_lib/resolve-python.sh"
 raven_warn_old_python
 
 # Run the fast static checks (lint + format) when the task runner is available;
@@ -94,7 +96,7 @@ fi
 # leaking into staged file content; commit-msg only cleans commit *message*
 # trailers. Skip if the lib script is missing (a stale/partial install)
 # rather than hard-failing.
-attribution_check="$repo_root/.raven/git-hooks/lib/check-ai-attribution-content.py"
+attribution_check="$hook_lib/check-ai-attribution-content.py"
 if [ -f "$attribution_check" ]; then
     with_commit_index raven_run_python "$attribution_check" staged || exit 1
 fi
@@ -102,7 +104,7 @@ fi
 # Block direct edits inside a RAVEN:BEGIN/RAVEN:END managed block (AGENTS.md
 # says to update the source template instead). Skip if the lib script is
 # missing (a stale/partial install) rather than hard-failing.
-block_check="$repo_root/.raven/git-hooks/lib/check-managed-block-integrity.py"
+block_check="$hook_lib/check-managed-block-integrity.py"
 if [ -f "$block_check" ]; then
     with_commit_index raven_run_python "$block_check" || exit 1
 fi
@@ -111,7 +113,7 @@ fi
 # no rule, so it silences the gate rather than one finding. Dispatched by file
 # extension, so a polyglot repo gets the right detector per file. Skip if the
 # lib script is missing (a stale/partial install) rather than hard-failing.
-relaxation_check="$repo_root/.raven/git-hooks/lib/check-gate-relaxation.py"
+relaxation_check="$hook_lib/check-gate-relaxation.py"
 if [ -f "$relaxation_check" ]; then
     with_commit_index raven_run_python "$relaxation_check" || exit 1
 fi
@@ -119,9 +121,14 @@ fi
 # Block a staged `raven-precedent: <slug>` marker that names no entry in the
 # precedent log. Silent when the repo has no log. Skip if the lib script is
 # missing (a stale/partial install) rather than hard-failing.
-precedent_check="$repo_root/.raven/git-hooks/lib/check-precedent-links.py"
+precedent_check="$hook_lib/check-precedent-links.py"
 if [ -f "$precedent_check" ]; then
     with_commit_index raven_run_python "$precedent_check" || exit 1
+fi
+
+prose_check="$hook_lib/check-prose-contrast.py"
+if [ -f "$prose_check" ]; then
+    with_commit_index raven_run_python "$prose_check" || exit 1
 fi
 
 # Optional secret scan for staged changes; a detected leak blocks the commit.

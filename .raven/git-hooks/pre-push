@@ -47,11 +47,13 @@ cd "$repo_root" || exit 0
 # raven_python, and raven_run_python fails with one line when there is none.
 # A partial install without the helper cannot run any check, so refuse rather
 # than push unchecked.
-if [ ! -f "$repo_root/.raven/git-hooks/lib/resolve-python.sh" ]; then
+hook_lib=${RAVEN_HOOK_LIB:-"$repo_root/.raven/git-hooks/lib"}
+unset RAVEN_HOOK_LIB
+if [ ! -f "$hook_lib/resolve-python.sh" ]; then
     echo "raven: git hook helper lib/resolve-python.sh is missing; run \`raven upgrade\`" >&2
     exit 1
 fi
-. "$repo_root/.raven/git-hooks/lib/resolve-python.sh"
+. "$hook_lib/resolve-python.sh"
 raven_warn_old_python
 
 # HEAD is resolved up front: the delete-only/no-op check below only cares
@@ -113,7 +115,7 @@ done
 # scan `main` and wave the feature branch through. An older lib
 # without --push-plan ignores the extra arguments and falls back to its previous
 # behavior instead of erroring.
-attribution_check="$repo_root/.raven/git-hooks/lib/check-ai-attribution-content.py"
+attribution_check="$hook_lib/check-ai-attribution-content.py"
 if [ -f "$attribution_check" ]; then
     printf '%s' "$push_plan" |
         raven_run_python "$attribution_check" outbound --push-plan --remote "$remote_name" || exit 1
@@ -152,7 +154,7 @@ fi
 # ships no justfile must skip this gate, not have every push refused by
 # `just check` failing with "error: no justfile found".
 if command -v just >/dev/null 2>&1 && { [ -n "$JUST_JUSTFILE" ] || [ -f justfile ] || [ -f Justfile ] || [ -f .justfile ]; }; then
-    cache_script="$repo_root/.raven/git-hooks/lib/with-verified-cache.sh"
+    cache_script="$hook_lib/with-verified-cache.sh"
     if [ -f "$cache_script" ]; then
         if [ "$refs_match_head" -eq 1 ]; then
             sh "$cache_script" check just check || exit 1

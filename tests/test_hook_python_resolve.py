@@ -29,6 +29,7 @@ _LIB_CHECKS = (
     "check-managed-block-integrity.py",
     "check-gate-relaxation.py",
     "check-precedent-links.py",
+    "check-prose-contrast.py",
 )
 
 
