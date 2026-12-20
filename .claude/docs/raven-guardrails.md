@@ -24,8 +24,9 @@ Guardrails are checks and procedures that make agent work more reliable. Prefer 
 - `.claude/hooks/raven-post-bash-cwd.py` (Claude Code only) warns when the Bash shell leaves the project root.
 - `.claude/hooks/raven-post-edit-format.py` formats the edited file with ruff, prettier, swift-format, gofmt, rustfmt, mix format, stylua or rubocop when installed, capped at 10 s per formatter and 20 s per call.
 - `.claude/settings.json`'s `permissions.deny` block adds a native, host-enforced layer over the same blocked-tier surface as the bash and edit guards. See "Two-Layer Enforcement" below.
-- Git hooks are per-worktree `sh` shims, not symlinks.
+- Git hooks are `sh` shims that run the current worktree's `.raven/git-hooks/` scripts. A linked worktree without them, such as one on a branch from before Raven, runs the main checkout's scripts against its own index and config.
 - `.raven/git-hooks/lib/check-gate-relaxation.py` blocks a commit that stages a suppression naming no rule — a bare `# noqa`, `@ts-ignore`, `//nolint`, `#[allow(warnings)]`, `rubocop:disable all` — in the eight languages Raven ships gates for. See "Blanket Suppressions" below.
+- `.raven/git-hooks/lib/check-prose-contrast.py` blocks a commit that adds an `X, not Y` or `X — not Y` contrast to a Markdown file, unless the negated half is code. A line with a `raven-hygiene: allow` comment passes, and `[git_hooks] block_prose_contrast = false` turns the check off. The script's docstring lists what else it skips.
 
 ## Blanket Suppressions At Commit Time
 
@@ -45,7 +46,7 @@ What it leaves alone, and where each is caught instead:
 
 ## Two-Layer Enforcement: Native `permissions.deny` + Guard Hooks
 
-`.claude/settings.json`'s `permissions.deny` mirrors the **blocked** tier of `raven-pre-bash-guard.py` and `raven-pre-edit-guard.py`, never the warn-only **caution** tier. The two layers are additive, not redundant:
+`.claude/settings.json`'s `permissions.deny` mirrors the **blocked** tier of `raven-pre-bash-guard.py` and `raven-pre-edit-guard.py`, never the warn-only **caution** tier. Each layer covers cases the other misses:
 
 | Layer | Enforced by | Precision | Coverage |
 | --- | --- | --- | --- |
@@ -78,7 +79,7 @@ These gaps come from glob/prefix matching. Broadening a native rule to close one
 
 `.claude/hooks/raven-pre-read-secret-guard.py` enforces 25 secret-path patterns against the concrete path a Claude `Read` or Antigravity `read_file` names; `[hooks] block_secret_reads = false` in `.raven/config.toml` turns it off. As `Read(...)` deny rules they prompted on every recursive search of the repository root, because Claude Code checks a Bash command's read scope against them by *directory*. Settings cannot fix that: rules evaluate deny → ask → allow, so no allow entry can carry an exception, and anchoring the globs would drop `packages/api/.env`.
 
-The hook matches basenames and directory segments, as the deny rules did. Read and Edit rules use gitignore syntax, where a **bare filename with no slash matches at any depth** (`Read(.env)` equals `Read(**/.env)`), so `packages/api/.env` was covered without a `**/` entry ([Claude Code permissions](https://code.claude.com/docs/en/permissions.md)). A directory segment like `secrets/**` also matches at any depth *in a deny rule*, not in an allow rule.
+The hook matches basenames and directory segments, as the deny rules did. Read and Edit rules use gitignore syntax, where a **bare filename with no slash matches at any depth** (`Read(.env)` equals `Read(**/.env)`), so `packages/api/.env` was covered without a `**/` entry ([Claude Code permissions](https://code.claude.com/docs/en/permissions.md)). A directory segment like `secrets/**` also matches at any depth *in a deny rule*; an allow rule anchors it.
 
 Three decisions behind the secret-path entries:
 
@@ -99,7 +100,7 @@ Three decisions behind the secret-path entries:
 
 `AGENTS.md`'s Pause And Ask categories (auth/secret handling, destructive operations, schema/migration changes, dependency additions, etc.) depend on the agent recognizing a match; no hook checks a diff against them. Literal protected paths a project adds in `CLAUDE.md`/`AGENTS.md` share that gap. For path-expressible categories, list the globs under `[edit_guard] protected_paths` in `.raven/config.toml`, and `raven-pre-edit-guard.py` escalates or warns on a matching edit.
 
-## Local Hooks Validate Ambient State, Not A Clean Checkout
+## Local Hooks Validate Ambient State
 
 Local pre-commit and pre-push hooks run in the contributor's warmed-up shell; CI starts from scratch. A bug that appears only when ambient state (an exported variable, a cached file, an installed tool) is *absent* stays invisible locally while a clean checkout hits it every time; retargeting the hook's interpreter does not reach it. Pair ambient hooks with a periodic clean-environment check, such as an `env -i`-style invocation or a CI-only step.
 

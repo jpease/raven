@@ -92,7 +92,7 @@ type WorkspaceId = Brand<UUID, 'workspaceId'>;
 type TaskId = Brand<UUID, 'taskId'>;
 ```
 
-Apply branding after validation at the boundary. Internal code accepts branded types, not raw strings.
+Apply branding after validation at the boundary. Internal code accepts branded types and never raw strings.
 
 ### Type-Only Imports
 
@@ -194,9 +194,9 @@ Enforce these boundaries via ESLint (e.g., `eslint-plugin-boundaries`).
 
 Separate server state (durable domain data) from UI state (ephemeral interaction state):
 
-- Server state comes from a single client data abstraction, not ad-hoc fetches.
+- Server state comes from a single client data abstraction. Do not scatter ad-hoc fetches.
 - Shared UI state (selection, filters, open dialogs) uses a small explicit store with stable selectors.
-- `useEffect` is for integration glue (subscriptions, event listeners, DOM measurement) — not data fetching or state derivation.
+- `useEffect` is for integration glue (subscriptions, event listeners, DOM measurement). Do not use it for data fetching or state derivation.
 
 ### Interface Restraint (React)
 
@@ -237,7 +237,7 @@ Separate server state (durable domain data) from UI state (ephemeral interaction
 
 ### Unit And Service Tests
 
-- Test behavior, not implementation. Avoid over-mocking internals.
+- Test observable behavior. Do not assert on implementation details or over-mock internals.
 - Domain code should have high branch coverage; it is pure and fast to test.
 - API route handlers should be tested via app injection or equivalent.
 
@@ -257,7 +257,7 @@ Separate server state (durable domain data) from UI state (ephemeral interaction
 
 - Parse all input into a checked type before it reaches the filesystem, shell, network, parser, or persistence layer.
 - Secrets must not be logged or returned after creation.
-- All mutations require server-side authorization checks. Claims from OIDC must be validated and mapped server-side, not trusted from the client.
+- All mutations require server-side authorization checks. Claims from OIDC must be validated and mapped server-side. Do not trust them from the client.
 - Do not use `eval`, `Function()`, or dynamic `require()` with untrusted input.
 - Use parameterized queries; do not interpolate user values into SQL or shell strings.
 

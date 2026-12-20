@@ -54,7 +54,7 @@ In addition to the guardrails in AGENTS.md, ask before changing:
 
 ## Async And Concurrency
 
-- Always handle Promise rejections. Unhandled rejections are errors, not warnings.
+- Always handle Promise rejections. Unhandled rejections are errors. Do not treat them as warnings.
 - Do not spawn unbounded parallel async work in server contexts; batch or queue concurrent operations.
 
 ## Testing

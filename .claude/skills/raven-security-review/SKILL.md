@@ -33,7 +33,7 @@ Use this skill when a change touches:
 ## Required Constraints
 
 - Run a Semgrep scan before the manual checklist when a Semgrep interface (MCP or CLI) is available.
-- MCP: use `mcp__semgrep__semgrep_scan` with the changed files. It applies the server's default registry rules; there is no config argument to pass. For a narrower or project-specific scan, use `mcp__semgrep__semgrep_scan_with_custom_rule` with an inline rule body, not a registry ruleset name.
+- MCP: use `mcp__semgrep__semgrep_scan` with the changed files. It applies the server's default registry rules; there is no config argument to pass. For a narrower or project-specific scan, use `mcp__semgrep__semgrep_scan_with_custom_rule` with an inline rule body in place of a registry ruleset name.
 - CLI: use `semgrep --config auto` by default, or `--config p/owasp-top-ten` / `--config p/security-audit` for a narrower ruleset. See `.claude/docs/raven-semgrep.md` for setup.
 - Do not treat a clean scan as proof of security; it is evidence for mechanical patterns only.
 - Review scanner findings manually before reporting them. Separate confirmed findings from false positives and open questions.

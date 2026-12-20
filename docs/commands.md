@@ -77,17 +77,21 @@ Raven-managed, since `accept` never copies files.
 `install` also writes three git hooks, `commit-msg`, `pre-commit` and
 `pre-push`, as small `sh` shims in git's effective hooks directory
 (`.git/hooks/` normally). Each runs the current worktree's own
-`.raven/git-hooks/` script, so they survive `git worktree remove`. To remove
-Raven's hooks, delete the three shims.
+`.raven/git-hooks/` script, so they survive `git worktree remove`. A linked
+worktree with no such script, such as one on a branch from before Raven was
+installed, runs the main checkout's script, which checks the linked worktree's
+index and reads its config. To remove Raven's hooks, delete the three shims.
 
 - `commit-msg` strips AI-agent attribution trailers such as `Co-Authored-By`
   from the message. It never blocks.
 - `pre-commit` runs `just check-fast` (lint and format) when `just` and a
   justfile are present. With or without a justfile, it then blocks a commit
   whose staged content credits an AI tool as its author, edits text inside an
-  `AGENTS.md` managed block, adds a blanket lint suppression, or names a
-  `raven-precedent:` slug the precedent log lacks. If `gitleaks` is installed,
-  it also scans the staged change for secrets.
+  `AGENTS.md` managed block, adds a blanket lint suppression, names a
+  `raven-precedent:` slug the precedent log lacks, or adds an `X, not Y`
+  contrast to a Markdown file. A contrast whose negated half is code passes,
+  as does a line with a `raven-hygiene: allow` comment. If `gitleaks` is
+  installed, it also scans the staged change for secrets.
 - `pre-push` scans the commits being pushed for AI-attribution content, then
   runs `just check` (lint, format, typecheck and test) when a justfile is
   present. It skips `just check` when the pushed commit is HEAD and HEAD
@@ -97,7 +101,8 @@ Raven's hooks, delete the three shims.
 Any failure blocks the commit or push. Under `[git_hooks]` in
 `.raven/config.toml`, `block_ai_attribution_content = false` turns off both
 attribution scans, `block_gate_relaxation = false` turns off the suppression
-check, and `strip_ai_attribution = false` keeps the trailers.
+check, `block_prose_contrast = false` turns off the contrast check, and
+`strip_ai_attribution = false` keeps the trailers.
 
 A justfile whose `check` recipe still ends with `with-verified-cache.sh check
 true` never records a pass, so `pre-push` always reruns it; `raven doctor`

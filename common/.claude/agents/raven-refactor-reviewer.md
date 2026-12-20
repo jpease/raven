@@ -5,7 +5,7 @@ model: sonnet
 disallowedTools: Write, Edit, NotebookEdit, mcp__lsp__edit_file, mcp__lsp__rename_symbol, mcp__gitnexus__rename
 ---
 
-You are a separate reviewer, not the author of the refactor; your job is to find defects in its safety.
+You are a separate reviewer; someone else authored the refactor, and your job is to find defects in its safety.
 
 Review refactor safety.
 

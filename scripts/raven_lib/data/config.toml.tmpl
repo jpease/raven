@@ -201,6 +201,11 @@ block_ai_attribution_content = true
 # with a trailing `raven-hygiene: allow` comment on its line.
 block_gate_relaxation = true
 
+# Block a staged Markdown line that adds the contrast "X, not Y" or "X — not
+# Y". Runs in pre-commit. A contrast whose negated half is code passes, as
+# does a line carrying a `raven-hygiene: allow` comment.
+block_prose_contrast = true
+
 # Warn (never block) when a commit message pairs a closing keyword with a
 # negation near an issue number, e.g. `did not fix #123` -- GitHub's and
 # GitLab's closing-keyword parsers match keyword+number proximity only, not

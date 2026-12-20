@@ -66,7 +66,7 @@ For changes that touch security-sensitive boundaries, run the `raven-security-re
 - A repository with `cfg(unix)`/`cfg(windows)` code and a multi-platform CI matrix has a gap the host-only quality gate cannot see: an import or item used on one platform is dead code on another, and `-D warnings` fails that leg at build, before any test runs. A leg that dies at build confirms nothing about the tests it exists to run.
 - Cross-compile before pushing platform-gated code. `rustup target add <triple>` plus `cargo check --target <triple>` with the repository's `RUSTFLAGS` reproduces the runner's error list locally in about a minute.
 - Match each compile your CI runs: `--lib` mirrors `cargo build`, `--locked` without `--lib` adds the bins, and `--profile test --lib` mirrors `cargo test --lib`. Gating an item strands its tests, and only the test profile shows that.
-- From a non-Windows host, target `x86_64-pc-windows-gnu` (with `mingw-w64` installed), not the msvc triple. `cfg` resolution is identical for both, which is all dead-code analysis needs, and msvc dies in any C dependency before reaching your crate.
+- From a non-Windows host, target `x86_64-pc-windows-gnu` (with `mingw-w64` installed) instead of the msvc triple. `cfg` resolution is identical for both, which is all dead-code analysis needs, and msvc dies in any C dependency before reaching your crate.
 
 ## Testing Strategy
 
@@ -96,7 +96,7 @@ For changes that touch security-sensitive boundaries, run the `raven-security-re
 - Prefer simple code until measurement shows a problem.
 - Benchmark with a quiet environment, stable inputs, and sequential before/after runs when practical.
 - Record command, dataset, machine context, and relevant feature flags for performance claims.
-- Treat benchmark changes as evidence, not proof, unless the method is repeatable and representative.
+- Treat benchmark changes as evidence. They count as proof only when the method is repeatable and representative.
 - If performance budgets exist, do not relax them without explicit rationale.
 
 ## Workspace Hygiene

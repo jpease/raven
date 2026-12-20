@@ -31,7 +31,7 @@ Write no code during this step. The Completion Criteria below make a plan termin
 Give each work item's completion criteria as three fields:
 
 - **End state**: what is observably true when the item is done.
-- **Verification command**: the literal command and its expected result — not "tests pass" (e.g. `pytest tests/test_upgrade.py` exits 0).
+- **Verification command**: the literal command and its expected result (e.g. `pytest tests/test_upgrade.py` exits 0). "Tests pass" does not qualify.
 - **Invariants**: what must remain unchanged (e.g. no file outside `scripts/raven_lib/` is modified; no new dependency is added).
 
 Example: end state — `raven upgrade` skips unmanaged files; verification — `python scripts/self-check.py` exits 0; invariants — no new dependency is added.

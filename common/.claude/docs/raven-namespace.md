@@ -64,7 +64,7 @@ Unlike `.gitattributes`, the `.ignore` merge is not gated on a component: the fo
 
 Use these rules when writing project-specific agent instructions:
 
-- Write operational instructions for agents, not broad human-facing documentation.
+- Write operational instructions for agents. Do not write broad human-facing documentation here.
 - Place guidance at the most specific directory that fully owns it; move it upward only when shared.
 - Keep instructions concise. Every always-loaded line must earn its place by citing the failure it was observed to prevent — a correction someone had to make, a guardrail an agent worked around — never a failure it might prevent.
 - Use descriptive, search-friendly prose and stable names instead of brittle path-heavy references.

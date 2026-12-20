@@ -56,7 +56,7 @@ raven-review-prose.py subjects -n 400
 
 It also flags one fact restated across clauses: "implemented an enhanced retry mechanism to improve resilience against transient call failures" says "retry failed calls up to three times" twice. Does the word add a fact `retry` did not already carry?
 
-`contrast-heading` and `contrast` catch the `X, not Y` tag on titles and its `rather than` form in bodies. A hit that names a thing — `not cwd`, `not Package.swift`, "filed separately rather than folded in" — rules out the wrong behavior the fix replaced and stays. A hit that rates the method — "measured rather than assumed" — goes. Position decides this, which is why no linter can: `measured|verified` against `assumed|inferred` reads both ways.
+`contrast-heading` and `contrast` catch the `X, not Y` tag on titles and its `rather than` form in bodies. A hit that names a thing — `not cwd`, `not Package.swift`, "filed separately rather than folded in" — rules out the wrong behavior the fix replaced and stays; in Markdown, put the named thing in backticks so the pre-commit hook passes it. A hit that rates the method — "measured rather than assumed" — goes. Position decides this, which is why no linter can: `measured|verified` against `assumed|inferred` reads both ways.
 
 `participle` catches the trailing participle clause, the sentence-level closing flourish. Keep a hit that states a checkable consequence ("allowing a second run to resume from the lock file"); cut one that only rates the change ("improving maintainability").
 

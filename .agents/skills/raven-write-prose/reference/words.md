@@ -28,7 +28,7 @@ Three words run high in this body of prose and usually earn their place, because
 
 Same test for all three: does it rule out an alternative the reader might otherwise assume? If not, cut it. `genuinely` was on this list until 2026-08-27; see below for why it moved.
 
-None is a Vale rule. At those counts a linter would raise about a thousand prompts, nearly all of them passing, which teaches people to skip the tool. A word whose true-positive rate is low belongs in a writer's checklist, not a gate.
+None is a Vale rule. At those counts a linter would raise about a thousand prompts, nearly all of them passing, which teaches people to skip the tool. A word whose true-positive rate is low belongs in a writer's checklist. Keep it out of a gate.
 
 ## Adding, removing, or reconsidering a word
 

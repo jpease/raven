@@ -43,6 +43,7 @@ is worse than the leak it is meant to catch.
 from __future__ import annotations
 
 import importlib.util
+import os
 import re
 import subprocess
 import sys
@@ -129,7 +130,7 @@ def _read_config_bool(config_path: Path, section: str, key: str, default: bool) 
 
 
 def _repo_root() -> Path:
-    """The project root for this checkout, via the shared parent-directory walk.
+    """The hook's ``RAVEN_REPO_ROOT``, else the root the shared parent-directory walk finds.
 
     This script always ships at ``<root>/.raven/git-hooks/lib/``, a fixed
     offset -- three parents up from this file's own directory is the
@@ -144,7 +145,7 @@ def _repo_root() -> Path:
     the subprocess call entirely.
     """
     candidate = Path(__file__).resolve().parents[3]
-    return _raven_config_module().resolve_repo_root(candidate)
+    return _raven_config_module().hook_repo_root(candidate, os.environ)
 
 
 def _git(args: list[str]) -> subprocess.CompletedProcess[str]:

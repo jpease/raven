@@ -65,15 +65,15 @@ case by analogy is a new question for the owner.
 
 The owner retires an entry by adding a **Retired** field with the date and
 reason. Retired entries stay in the file and are never deleted silently: the
-log is a decision history, not a working registry. Agents do not follow a
-retired entry, but cite it when the same question returns so the owner sees
-the earlier reasoning.
+log is a decision history and does not serve as a working registry. Agents do
+not follow a retired entry, but cite it when the same question returns so the
+owner sees the earlier reasoning.
 
 ## Template Entry (illustrative only — replace or delete)
 
 ### Example: placeholder decision name
 
-- Decision: describe what to do — not filled in by Raven.
-- Scope: describe where it applies and where it does not — not filled in by Raven.
-- Decided: date and decider — not filled in by Raven.
-- Reconsider when: describe the reopening trigger — not filled in by Raven.
+- Decision: describe what to do. Raven leaves this blank.
+- Scope: describe where it applies and where it does not. Raven leaves this blank.
+- Decided: date and decider. Raven leaves this blank.
+- Reconsider when: describe the reopening trigger. Raven leaves this blank.

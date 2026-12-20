@@ -2144,6 +2144,105 @@ class WorktreeHookShimTests(unittest.TestCase):
 
         self.assertEqual(self._ran(), ["main", "wt-b"])
 
+    def test_staged_prose_gate_falls_back_in_a_linked_worktree(self):
+        wt = self._add_worktree("wt-prose")
+        hooks = self.main / ".raven" / "git-hooks"
+        shipped = raven.REPO_ROOT / "common" / ".raven" / "git-hooks"
+        shutil.copy2(shipped / "pre-commit", hooks)
+        shutil.copytree(shipped / "lib", hooks / "lib")
+        raven.install_git_hooks(self.main)
+        (wt / ".raven" / "git-hooks" / "pre-commit").unlink()
+        self._git(wt, "update-index", "--assume-unchanged", ".raven/git-hooks/pre-commit")
+        self._git(wt, "config", "commit.gpgsign", "false")
+
+        doc = wt / "guide.md"
+        for contrast in (
+            "## Islands, not server rendering\n",
+            "Use islands — not a server.\n",
+            "Use islands,\nnot a server.\n",
+        ):
+            with self.subTest(contrast=contrast):
+                doc.write_text(contrast, encoding="utf-8")
+                self._git(wt, "add", "guide.md")
+                doc.write_text("Islands render locally.\n", encoding="utf-8")
+                with self.assertRaises(subprocess.CalledProcessError) as blocked:
+                    self._commit(wt)
+                self.assertIn("guide.md:1: x-not-y", blocked.exception.stderr)
+
+        doc.write_text(
+            "Use `cwd`, not `PWD`.\nUse <code>cwd</code> — not <code>PWD</code>.\n"
+            "It runs locally, not necessarily in CI.\n\n"
+            "```text\nIslands, not server rendering\n```\n",
+            encoding="utf-8",
+        )
+        self._git(wt, "add", "guide.md")
+        doc.write_text("## Islands, not server rendering\n", encoding="utf-8")
+        self._commit(wt)
+
+    def test_fallback_hook_checks_the_linked_worktree_not_the_main_checkout(self):
+        # A worktree on a branch from before the suppression existed stages a
+        # file the main checkout already committed. Checked against the main
+        # checkout's HEAD, it would count as grandfathered and pass.
+        wt = self._add_worktree("wt-gate")
+        line = "y = 2  # no" + "qa\n"
+        (self.main / "c.py").write_text(line, encoding="utf-8")
+        self._git(self.main, "add", "c.py")
+        self._commit(self.main)
+        hooks = self.main / ".raven" / "git-hooks"
+        shipped = raven.REPO_ROOT / "common" / ".raven" / "git-hooks"
+        shutil.copy2(shipped / "pre-commit", hooks)
+        shutil.copytree(shipped / "lib", hooks / "lib")
+        raven.install_git_hooks(self.main)
+        (wt / ".raven" / "git-hooks" / "pre-commit").unlink()
+        self._git(wt, "update-index", "--assume-unchanged", ".raven/git-hooks/pre-commit")
+        self._git(wt, "config", "commit.gpgsign", "false")
+        (wt / "c.py").write_text(line, encoding="utf-8")
+        self._git(wt, "add", "c.py")
+
+        with self.assertRaises(subprocess.CalledProcessError) as blocked:
+            self._commit(wt)
+
+        self.assertIn("c.py:1:", blocked.exception.stderr)
+        self.assertIn("suppression", blocked.exception.stderr)
+
+    def _install_shipped_hooks(self) -> None:
+        """Put the shipped hook scripts in the main checkout and install the shims."""
+        hooks = self.main / ".raven" / "git-hooks"
+        shipped = raven.REPO_ROOT / "common" / ".raven" / "git-hooks"
+        for name in ("pre-commit", "pre-push", "commit-msg"):
+            shutil.copy2(shipped / name, hooks)
+        shutil.copytree(shipped / "lib", hooks / "lib", dirs_exist_ok=True)
+        raven.install_git_hooks(self.main)
+
+    def test_fallback_commit_msg_reads_the_linked_worktrees_config(self):
+        wt = self._add_worktree("wt-msg")
+        self._install_shipped_hooks()
+        (wt / ".raven" / "config.toml").write_text(
+            "[git_hooks]\nstrip_ai_attribution = false\n", encoding="utf-8"
+        )
+        trailer = "Co-Authored-By: Claude Sonnet 4.6 <noreply@anthropic.com>"
+
+        identity = ("-c", "user.email=raven@example.com", "-c", "user.name=Raven Test")
+        self._git(wt, *identity, "commit", "--allow-empty", "-m", f"x\n\n{trailer}")
+
+        self.assertIn(trailer, self._git(wt, "log", "-1", "--format=%B").stdout)
+
+    def test_fallback_pre_push_reads_the_linked_worktrees_config(self):
+        wt = self._add_worktree("wt-push")
+        self._install_shipped_hooks()
+        remote = self.main.parent / "remote.git"
+        self._git(self.main.parent, "init", "-q", "--bare", str(remote))
+        (wt / ".raven" / "config.toml").write_text(
+            "[git_hooks]\nblock_ai_attribution_content = false\n", encoding="utf-8"
+        )
+        (wt / "note.txt").write_text("Generated " + "with Claude\n", encoding="utf-8")
+        self._git(wt, "add", "note.txt")
+        self._commit(wt)
+
+        self._git(wt, "push", "-q", str(remote), "wt-push")
+
+        self.assertIn("wt-push", self._git(remote, "branch", "--list", "wt-push").stdout)
+
     def test_legacy_symlinks_are_migrated_and_foreign_hooks_kept(self):
         hooks = self.main / ".git" / "hooks"
         hooks.mkdir(exist_ok=True)

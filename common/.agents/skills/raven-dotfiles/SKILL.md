@@ -23,7 +23,7 @@ gate, and bad configs often fail only at next login or reload.
    `git stash` / `git diff` in a tracked tree, the manager's diff or dry-run, or a
    plain copy of the file. Prefer dry-run/diff over in-place edits on managed trees.
 
-3. **Edit the source, not the artifact.** Make the change in the source-of-truth
+3. **Edit the source and leave the artifact alone.** Make the change in the source-of-truth
    file located in step 1.
 
 4. **Validate syntax.** Run the validator for the format. Skip validators that are

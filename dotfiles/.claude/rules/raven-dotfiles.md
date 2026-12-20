@@ -37,8 +37,8 @@ The live file at its runtime path is frequently NOT the file you should edit.
 - Editing a config does not make it take effect. State the apply/reload step
   explicitly (source the file, reload the daemon, run the manager's apply).
 - Never auto-apply. The user runs apply/reload.
-- Warn that a bad config can fail late — only at next login, shell start, daemon
-  reload, or display-manager restart — not at edit time.
+- Warn that a bad config can pass at edit time and fail late — only at next
+  login, shell start, daemon reload, or display-manager restart.
 
 ## Additional Pause And Ask Triggers
 

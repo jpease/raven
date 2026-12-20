@@ -15,6 +15,7 @@
 .raven/git-hooks/lib/check-ai-attribution-content.py text eol=lf
 .raven/git-hooks/lib/check-gate-relaxation.py text eol=lf
 .raven/git-hooks/lib/check-precedent-links.py text eol=lf
+.raven/git-hooks/lib/check-prose-contrast.py text eol=lf
 # Line-ending model: Raven pins `text eol=lf` only on the paths it ships. It
 # never sets a blanket `* text=auto`: the last matching line wins, so that
 # would override the destination's own `-text`/`binary` rules.

@@ -91,7 +91,7 @@ For changes that touch security-sensitive boundaries, run the `raven-security-re
 - Prefer simple code until measurement shows a problem.
 - Benchmark with a quiet environment, stable inputs, and sequential before/after runs when practical.
 - Record command, dataset, machine context, and relevant build tags for performance claims.
-- Treat benchmark changes as evidence, not proof, unless the method is repeatable and representative.
+- Treat benchmark changes as evidence. They count as proof only when the method is repeatable and representative.
 - If performance budgets exist, do not relax them without explicit rationale.
 
 ## Workspace Hygiene

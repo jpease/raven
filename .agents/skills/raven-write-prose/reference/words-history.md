@@ -4,7 +4,7 @@ How to decide whether a word belongs in `words.md` -- read this when adding, rem
 
 ## Adding a word
 
-Add words because they rose in measurement, not because they sound inflated. A list built from intuition covers words nobody writes.
+Add words because they rose in measurement. Sounding inflated is no reason to add one. A list built from intuition covers words nobody writes.
 
 Measure with:
 
@@ -39,7 +39,7 @@ A tic can pass itself off as domain vocabulary. Before accepting a flagged word 
 git log --reverse -S 'WORD' --pickaxe-regex --format='%h %ad %s' --date=short | head -5
 ```
 
-A word that first appears recently, spreads across documents in weeks, and has no use before the repo was worked on by agents is a coinage, not a domain term.
+A word that first appears recently, spreads across documents in weeks, and has no use before the repo was worked on by agents is a coinage. Do not treat it as a domain term.
 
 Then check the citation. A coinage tends to arrive with one: `WORD` named as a pattern, cited to a section that turns out never to define it.
 

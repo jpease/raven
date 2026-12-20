@@ -9,4 +9,8 @@ if [ ! -f "$hooks_dir/lib/resolve-python.sh" ]; then
 fi
 # shellcheck source=lib/resolve-python.sh
 . "$hooks_dir/lib/resolve-python.sh"
+# The checker reads this worktree's config, also when this script is the main
+# checkout's copy run for a linked worktree.
+RAVEN_REPO_ROOT=$(git rev-parse --show-toplevel 2>/dev/null) || RAVEN_REPO_ROOT=""
+export RAVEN_REPO_ROOT
 raven_run_python "$hooks_dir/lib/commit-msg.py" "$@"
