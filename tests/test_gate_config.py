@@ -12,6 +12,7 @@ fine is the safe direction for a check that blocks commits.
 from __future__ import annotations
 
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -25,6 +26,7 @@ from raven_lib.gate_config import (
     parse_toml_config,
     parse_toml_like,
     read_config_text,
+    read_project_settings,
     relaxations,
 )
 
@@ -122,6 +124,20 @@ class ParseJsonConfigTests(unittest.TestCase):
 
 
 class NormalizationTests(unittest.TestCase):
+    def test_a_ruff_toml_replaces_the_pyproject_ruff_table(self):
+        """Ruff reads one file; it does not merge the tables it skipped."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "pyproject.toml").write_text(
+                '[tool.ruff.lint]\nselect = ["B"]\n[tool.pyright]\ntypeCheckingMode = "strict"\n',
+                encoding="utf-8",
+            )
+            (root / "ruff.toml").write_text("line-length = 100\n", encoding="utf-8")
+            settings = read_project_settings(root)
+        self.assertNotIn("ruff.lint.select", settings)
+        self.assertEqual(settings["ruff.line-length"], "100")
+        self.assertEqual(settings["pyright.typeCheckingMode"], "strict")
+
     def test_pyproject_and_ruff_toml_land_on_the_same_key(self):
         from_pyproject = read_config_text('[tool.ruff.lint]\nignore = ["E501"]\n', "pyproject.toml")
         from_ruff_toml = read_config_text('[lint]\nignore = ["E501"]\n', "ruff.toml")
