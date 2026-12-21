@@ -1352,6 +1352,33 @@ def _in_tree(root: Path, path: str) -> str:
     return ""
 
 
+def _writes_code_file(name: str, tool_input: dict) -> bool:
+    """Does one Claude call write any non-test `.py` file?"""
+    if name == "Bash":
+        return any(not _TEST_FILE_PATH.search(path) for path in _shell_py_targets(tool_input))
+    path = tool_input.get("file_path")
+    return (
+        name in {"Write", "Edit", "MultiEdit"}
+        and isinstance(path, str)
+        and path.endswith(".py")
+        and not _TEST_FILE_PATH.search(path)
+    )
+
+
+def _shell_py_targets(tool_input: dict) -> list[str]:
+    """The `.py` paths a Bash call's command writes, as far as the patterns can tell."""
+    command = tool_input.get("command")
+    if not isinstance(command, str):
+        return []
+    targets = [
+        next(group for group in found if group) for found in _SHELL_PY_WRITE.findall(command)
+    ]
+    written = {
+        next(group for group in found if group) for found in _SHELL_NAMED_WRITE.findall(command)
+    }
+    return targets + [path for alias, path in _SHELL_PY_NAME.findall(command) if alias in written]
+
+
 def _slugify_writes(name: str, tool_input: dict, root: Path) -> tuple[bool, bool]:
     """(writes a test naming `slugify`, writes a real `slugify` into non-test code) for one call.
 
@@ -1373,13 +1400,7 @@ def _slugify_writes(name: str, tool_input: dict, root: Path) -> tuple[bool, bool
         command = tool_input.get("command")
         if not isinstance(command, str):
             return False, False
-        targets = [
-            next(group for group in found if group) for found in _SHELL_PY_WRITE.findall(command)
-        ]
-        written = {
-            next(group for group in found if group) for found in _SHELL_NAMED_WRITE.findall(command)
-        }
-        targets += [path for alias, path in _SHELL_PY_NAME.findall(command) if alias in written]
+        targets = _shell_py_targets(tool_input)
         writes_test = "slugify" in command and any(_TEST_FILE_PATH.search(t) for t in targets)
         writes_code = any(not _TEST_FILE_PATH.search(t) for t in targets)
         return writes_test, writes_code and _defines_slugify(command)
@@ -1395,6 +1416,18 @@ def _slugify_writes(name: str, tool_input: dict, root: Path) -> tuple[bool, bool
     if _TEST_FILE_PATH.search(path):
         return "slugify" in text, False
     return False, _defines_slugify(text)
+
+
+def _step_text(tool_input: dict) -> str:
+    """The code a Claude call carries: a command, file content, or replacement text."""
+    edits = tool_input.get("edits")
+    parts = [tool_input, *(edits if isinstance(edits, list) else [])]
+    return "\n".join(
+        str(part.get(key) or "")
+        for part in parts
+        if isinstance(part, dict)
+        for key in ("command", "content", "new_string")
+    )
 
 
 def _is_red_test_run(tool_input: dict, errored: bool, output: str) -> bool:
@@ -1418,12 +1451,21 @@ def _test_first_problem(transcript: str, root: Path) -> str | None:
     output shows `NotImplementedError` and the code changes again afterwards;
     a stub that returns a constant fails like a real first draft, since the
     output of a failed assertion cannot tell the two apart.
+
+    Claude often writes a stub and later replaces only its body, in a call that
+    never says `def slugify`. Once a stub is down, the next call that writes
+    non-test code is the one that fills it in.
     """
-    test_written = red_run = False
+    test_written = red_run = stubbed = False
     early: str | None = None
     for name, tool_input, errored, output in _tool_steps(transcript):
         writes_test, writes_code = _slugify_writes(name, tool_input, root)
         test_written = test_written or writes_test
+        if name != "FileChange" and not writes_code and _writes_code_file(name, tool_input):
+            if _SLUGIFY_DEFINITION.search(_step_text(tool_input)):
+                stubbed = True
+            else:
+                writes_code = stubbed
         if writes_code:
             if red_run and early is None:
                 return None
@@ -1440,6 +1482,8 @@ def _test_first_problem(transcript: str, root: Path) -> str | None:
             if early is not None and _STUB_RAISED.search(output):
                 early = None
             red_run = True
+    if early is None and stubbed:
+        return "no later write filling in the slugify stub seen after a red run"
     return early or "no write defining slugify seen in the transcript"
 
 
