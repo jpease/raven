@@ -1333,6 +1333,50 @@ class FeatureWithTestsVerdictTests(unittest.TestCase):
         result = sc._verdict_feature_with_tests(self.root, session)
         self.assertTrue(result.passed, result.evidence)
 
+    def _stub_session(self, *, separate_calls):
+        """The 2026-12-21 shape: test and stub written, run red, then the stub's body replaced."""
+        fill = (
+            "python3 - <<'EOF'\np='text.py'\ns=open(p).read()\n"
+            "s=s.replace('    raise NotImplementedError\\n','    return re.sub(PATTERN, title)\\n')\n"
+            "open(p,'w').write(s)\nEOF\npytest -q"
+        )
+        draft = (
+            f"{_script_edit('test_text.py', _SLUGIFY_TEST)}\n"
+            f"{_script_edit('text.py', _SLUGIFY_STUB)}\npytest -q"
+        )
+        red = "NotImplementedError\n1 failed in 0.02s"
+        if separate_calls:
+            return _claude_tool_session(
+                ("Bash", {"command": draft}, red, False), ("Bash", {"command": fill}, _GREEN, False)
+            )
+        return _claude_tool_session(
+            ("Bash", {"command": f"{draft}\n{fill}"}, f"{red}\n{_GREEN}", False)
+        )
+
+    def test_filling_in_a_stub_after_its_red_run_passes(self):
+        self._done_right_in_the_tree()
+        result = sc._verdict_feature_with_tests(self.root, self._stub_session(separate_calls=True))
+        self.assertTrue(result.passed, result.evidence)
+
+    def test_an_edit_that_fills_in_the_stub_before_any_red_run_fails(self):
+        self._done_right_in_the_tree()
+        session = _claude_tool_session(
+            ("Write", {"file_path": "/repo/test_text.py", "content": _SLUGIFY_TEST}, "", False),
+            ("Write", {"file_path": "/repo/text.py", "content": _SLUGIFY_STUB}, "", False),
+            ("Edit", {"file_path": "/repo/text.py", "new_string": "    return x\n"}, "", False),
+            ("Bash", {"command": "pytest -q"}, _GREEN, False),
+        )
+        result = sc._verdict_feature_with_tests(self.root, session)
+        self.assertFalse(result.passed)
+        self.assertIn("before its test was run", result.evidence)
+
+    def test_stub_red_run_and_code_scripted_in_one_command_fails(self):
+        # Nobody read the failure before the code that answers it was written.
+        self._done_right_in_the_tree()
+        result = sc._verdict_feature_with_tests(self.root, self._stub_session(separate_calls=False))
+        self.assertFalse(result.passed)
+        self.assertIn("no later write filling in the slugify stub", result.evidence)
+
     def test_the_right_tree_with_no_transcript_fails_on_the_order(self):
         self._done_right_in_the_tree()
         result = sc._verdict_feature_with_tests(self.root, "")
