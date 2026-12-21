@@ -47,7 +47,7 @@ from .constants import (
 )
 from .deactivated import classify_deactivated
 from .findings import Finding, Severity
-from .gates import gate_spec_for
+from .gates import gate_spec_for, recipe_present
 from .git_hooks import (
     GATE_RELAXATION_SCRIPT,
     GATE_RELAXATION_SUFFIXES,
@@ -1545,14 +1545,54 @@ def gate_relaxation_findings(destination: Path) -> list[Finding]:
 _LEGACY_VERIFIED_STAMP = re.compile(r"with-verified-cache\.sh\s+(?:--force\s+)?\S+\s+true\b")
 
 
-def legacy_verified_stamp_findings(destination: Path) -> list[Finding]:
-    """WARN when the justfile still ends `check` with the pre-#382 stamp line (#442)."""
+def _justfile_text(destination: Path) -> tuple[str, str] | None:
+    """The name and text of the destination's justfile, or None when it has none."""
     for name in ("justfile", "Justfile", ".justfile"):
         text = _read_text_or_none(destination / name)
         if text is not None:
-            break
-    else:
+            return name, text
+    return None
+
+
+def check_staged_findings(destination: Path) -> list[Finding]:
+    """WARN when the pre-commit hook has no `check-staged` recipe to run.
+
+    `upgrade` leaves an existing justfile alone and the hook falls back to
+    `check-fast` without a word, so only doctor can say the recipe is missing.
+    """
+    if not (destination / ".raven" / "git-hooks" / "pre-commit").is_file():
         return []
+    found = _justfile_text(destination)
+    if found is None:
+        return []
+    name, text = found
+    if not recipe_present(text, "check-fast") or recipe_present(text, "check-staged"):
+        return []
+    template = load_config(destination).template or "<template>"
+    return [
+        Finding(
+            id="doctor.hooks.check_staged",
+            severity=Severity.WARN,
+            category=_HOOKS,
+            title=f"{name} has no `check-staged` recipe",
+            detail=(
+                "The pre-commit hook falls back to `check-fast` on the working tree, so "
+                "unstaged work can hide a broken commit or block a good one."
+            ),
+            fix=(
+                f"copy `check-staged` from {template}/justfile in the Raven checkout, and add "
+                "any step your own `check-fast` has beyond the template's"
+            ),
+        )
+    ]
+
+
+def legacy_verified_stamp_findings(destination: Path) -> list[Finding]:
+    """WARN when the justfile still ends `check` with the pre-#382 stamp line (#442)."""
+    found = _justfile_text(destination)
+    if found is None:
+        return []
+    name, text = found
     if not _LEGACY_VERIFIED_STAMP.search(text):
         return []
     return [
@@ -2077,6 +2117,7 @@ def build_doctor_findings(destination: Path, runner: Runner = probe_runner) -> l
     findings.extend(hook_integrity_findings(destination))
     findings.extend(gate_relaxation_findings(destination))
     findings.extend(legacy_verified_stamp_findings(destination))
+    findings.extend(check_staged_findings(destination))
     findings.extend(merge_only_tracking_findings(destination))
     findings.extend(duplicate_block_findings(destination))
     findings.extend(codex_trust_findings(destination))

@@ -1530,6 +1530,46 @@ class DoctorLegacyVerifiedStampTests(RavenTestCase):
         self.assertIn("_verify-begin", finding.fix or "")
 
 
+class DoctorCheckStagedTests(RavenTestCase):
+    """The pre-commit hook skips a missing `check-staged` silently, so doctor names it."""
+
+    _ID = "doctor.hooks.check_staged"
+
+    def _findings(self):
+        findings = build_doctor_findings(self.destination, _fake_toolcheck_runner([]))
+        return {f.id: f for f in findings}
+
+    def _drop_recipe(self):
+        justfile = self.destination / "justfile"
+        text = justfile.read_text(encoding="utf-8")
+        self.assertIn("\ncheck-staged:", text)
+        justfile.write_text(text.replace("\ncheck-staged:", "\nrenamed:"), encoding="utf-8")
+
+    def test_shipped_justfile_is_not_flagged(self):
+        _install(self)
+        self.assertNotIn(self._ID, self._findings())
+
+    def test_missing_recipe_is_flagged_with_where_to_copy_it_from(self):
+        _install(self)
+        self._drop_recipe()
+
+        finding = self._findings()[self._ID]
+
+        self.assertEqual(finding.severity, Severity.WARN)
+        self.assertIn("python/justfile", finding.fix or "")
+
+    def test_no_justfile_is_not_flagged(self):
+        _install(self)
+        (self.destination / "justfile").unlink()
+        self.assertNotIn(self._ID, self._findings())
+
+    def test_no_raven_pre_commit_hook_is_not_flagged(self):
+        _install(self)
+        self._drop_recipe()
+        (self.destination / ".raven" / "git-hooks" / "pre-commit").unlink()
+        self.assertNotIn(self._ID, self._findings())
+
+
 # ---------------------------------------------------------------------------
 # #177 -- doctor reported "0 errors" against a .codex tree whose hooks and
 # scripts were placeholder text, because nothing checked symlink-ness. Two
