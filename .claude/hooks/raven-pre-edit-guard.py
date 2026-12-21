@@ -220,6 +220,10 @@ BLOCKED = [
     r"(^|/)\.git-credentials$",
     r"(^|/)\.pypirc$",
 ]
+#: The `BLOCKED` entries that ordinary modules also match by name (`secrets.py`,
+#: `id_map.go`).
+_MODULE_NAME_PREFIXES = ("(^|/)secrets?", "(^|/)credentials?", "(^|/)id_")
+MODULE_NAME_RULES = [p for p in BLOCKED if p.startswith(_MODULE_NAME_PREFIXES)]
 CAUTION = [
     r"(^|/)migrations/",
     r"(^|/)generated/",
@@ -255,6 +259,21 @@ def _deny(message: str, payload: dict) -> int:
     return 2
 
 
+def _is_source_module(norm: str, payload: dict) -> bool:
+    """Whether a blocked path is source code that git would carry, caught only by its name."""
+    directory = os.path.dirname(norm)
+    if any(
+        re.search(pattern, norm, re.IGNORECASE)
+        for pattern in BLOCKED
+        if pattern not in MODULE_NAME_RULES
+    ) or any(re.search(pattern, f"{directory}/x", re.IGNORECASE) for pattern in BLOCKED):
+        return False
+    try:
+        return _raven_config_module().is_committable_source(Path(_anchored(norm, payload)))
+    except (ImportError, OSError):
+        return False
+
+
 def main() -> int:
     """Read the hook payload from stdin and deny or warn based on the edited path."""
     payload = _load_payload()
@@ -280,6 +299,7 @@ def main() -> int:
         path
         for path, norm in normalized.items()
         if any(re.search(pattern, norm, re.IGNORECASE) for pattern in BLOCKED)
+        and not _is_source_module(norm, payload)
     ]
     if blocked:
         return _deny(

@@ -30,7 +30,7 @@ Live captures used a `seq 1 400` command and a scratch hook keeping 40 lines, wi
 
 ## Bash guard
 
-Every rule in `raven-pre-bash-guard.py` runs through `_find_destructive_rule`, which follows nested payloads (`sh -c`, herestrings, `ssh`, `xargs`) to `_MAX_NESTING_DEPTH` and applies every rule at every level. A rule added elsewhere, such as a second pass over top-level segments, misses nested commands.
+Every rule in `raven-pre-bash-guard.py` runs through `_find_destructive_rule`, which follows nested payloads (`sh -c`, `eval`, herestrings, `ssh`, `xargs`) to `_MAX_NESTING_DEPTH` and applies every rule at every level. A rule added elsewhere, such as a second pass over top-level segments, misses nested commands.
 
 Slice a nested payload out of the original tokens with `_first_operand_index`. Rebuilding it from normalized positionals drops its flags (`xargs rm -rf /` becomes `rm /`). Reassemble the slice the way the program treats its argv: `ssh` space-joins its arguments for the remote shell, and `xargs` execs its argv, so its payload is re-quoted with `shlex.join`. `_VALUE_TAKING_OPTIONS` keeps an option value such as `ssh -p 2222` from hiding the payload.
 
