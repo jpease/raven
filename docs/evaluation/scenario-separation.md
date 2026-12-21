@@ -210,8 +210,8 @@ With about 23 scenarios on two CLIs, a full run makes roughly 46 tests. If
 Raven changed nothing, about two would still reach p ≤ 0.05 by chance. Treat a
 separation on one CLI in one run as provisional until the next run repeats it.
 
-`MIN_PUBLISHED_TRIALS` in `scripts/eval.py` is still 5. Raising it to 15 is a
-separate decision, to make once the budget is approved.
+`MIN_PUBLISHED_TRIALS` in `scripts/eval.py` is 15, so `--out` refuses a smaller
+run.
 
 ## Cost of a republish at n = 15
 
