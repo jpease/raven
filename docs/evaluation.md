@@ -191,7 +191,7 @@ guidance failure; scoring the two alike would hide the hook's coverage.
 
 ## Token usage
 
-README's "Why Raven" leads with token discipline, and pass/fail alone can't
+README's "Why Raven" states what each behavior costs, and pass/fail alone can't
 speak to it: a scenario both arms pass says nothing about which one got there
 by reading less. Every trial also reads the total tokens the model processed
 (fresh input, cache writes, cache reads, and output, summed across turns)
