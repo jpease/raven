@@ -595,13 +595,15 @@ def gutting_reasons(settings: dict, tools: tuple, recipes: tuple) -> list:
 def read_project_settings(destination: Path) -> dict:
     """Merge every config file `destination` holds into one normalized settings dict.
 
-    Files are read in `CONFIG_FILES` order, later ones winning: a dedicated
-    `ruff.toml` overrides a `[tool.ruff]` table in `pyproject.toml`, which is
-    what ruff itself does.
+    Files are read in `CONFIG_FILES` order, later ones winning. Ruff reads one
+    file and ignores the rest, so a `ruff.toml` replaces every ruff key a
+    `[tool.ruff]` table in `pyproject.toml` set, including those it leaves out.
     """
     merged: dict = {}
     for name, fmt, prefix in CONFIG_FILES:
         path = destination / name
         if path.is_file():
+            if prefix == "ruff":
+                merged = {k: v for k, v in merged.items() if not k.startswith("ruff.")}
             merged.update(read_config(path, fmt, prefix))
     return merged
