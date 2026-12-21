@@ -72,6 +72,8 @@ Idioms that keep the split cheap:
 
 ### Test Pyramid
 
+The tooling column assumes `pytest`; a project on another runner keeps it.
+
 | Layer | Focus | Tooling |
 |---|---|---|
 | Unit | Pure functions, domain logic | pytest |
@@ -82,7 +84,7 @@ Idioms that keep the split cheap:
 ### Unit And Service Tests
 
 - Test observable behavior. Do not assert on implementation details or over-mock internals.
-- Use `pytest` fixtures and `parametrize` rather than duplicating setup across tests.
+- Share setup through the runner's own mechanism, such as `pytest` fixtures and `parametrize`, rather than duplicating it across tests.
 - Domain code should have high branch coverage; it is pure and fast to test.
 - For service tests, use fakes or in-memory implementations over heavy mocks of infrastructure.
 
@@ -101,7 +103,7 @@ Idioms that keep the split cheap:
 - Prefer the standard library and existing dependencies.
 - Before adding a package, check: maintenance status, license compatibility, security posture, and whether the project already has an approved alternative.
 - Do not copy or translate code from sources with incompatible licenses.
-- Run `just audit` and classify findings per the Advisory Triage section of `raven-dependency-update`.
+- Run the project's advisory check (`just audit` where the recipe exists) and classify findings per the Advisory Triage section of `raven-dependency-update`.
 - In CI, use `--frozen` (or equivalent) for reproducible installs.
 
 ## Security
