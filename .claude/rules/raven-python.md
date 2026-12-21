@@ -63,7 +63,7 @@ In addition to the guardrails in AGENTS.md, ask before changing:
 ## Testing
 
 - Inspect nearby tests and fixtures before adding new patterns.
-- Use `pytest` fixtures and parametrize rather than duplicating setup across tests.
+- Use the project's test runner. With `pytest`, share setup through fixtures and parametrize.
 - Write behavior-focused tests; avoid over-mocking internals.
 - Add regression tests for bug fixes when the failure can be reproduced deterministically.
 - Do not delete or weaken tests to make a change pass unless explicitly requested. The observable form is a diff that ends with fewer test functions in a file than it started with, or an unconditional skip added to one; name the replacement, or say the coverage is gone.
@@ -81,7 +81,7 @@ In addition to the guardrails in AGENTS.md, ask before changing:
 
 ## Quality Gates
 
-- The pre-commit and pre-push hooks Raven installs run the formatter, linter, type check, and test suite. Do not run them by hand before committing; run the narrowest test for the change and let the hooks own the rest.
+- Raven's pre-commit and pre-push hooks run the gates in the project's `justfile`. Do not run them by hand before committing; run the narrowest test for the change and let the hooks own the rest.
 - Fix a gate failure the hook reports in touched code rather than suppressing it.
 - Do not add broad `# noqa` or `# type: ignore` comments. Prefer fixing the code or using the narrowest scoped suppression with a reason comment. A suppression naming no rule code is blocked at commit time by `.raven/git-hooks/lib/check-gate-relaxation.py`; a rule code with no reason still commits, and only review catches it. `.claude/scripts/raven-capability-roster.py` shows the shape that passes — one code, then why.
 
