@@ -21,6 +21,13 @@ typecheck:
 # Fast static checks for the pre-commit hook (no type check, no tests)
 check-fast: lint fmt-check
 
+# Run by the pre-commit hook in an export of the staged files, so a partial
+# commit is judged without its unstaged half.
+# RAVEN_CHECKOUT_DIR is the real checkout; a separate target dir keeps these
+# builds from being mistaken for the working tree's.
+check-staged: fmt-check
+    CARGO_TARGET_DIR="${RAVEN_CHECKOUT_DIR:-.}/target/check-staged" cargo check --all-targets
+
 # Record the commit `check` starts from, so its last line credits the pre-push
 # stamp only when the run ends on that same commit with a clean tree.
 _verify-begin:

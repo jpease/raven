@@ -781,9 +781,9 @@
       "sourceSha256": "cfc7e533aecfa80565f98935ebda70f6d57d9fe5caf2575401b0781a2a8ce286"
     },
     ".raven/git-hooks/pre-commit": {
-      "installedSha256": "54ed0ad5a20c6bdb198aa1ff5cd176f81dfa82d3813ff21bab21b53e2a6382f3",
+      "installedSha256": "8bbe7afd87ac4215354284e54c84ea46c5cd0be36f57c97d9b929803e6e0b979",
       "kind": "file",
-      "sourceSha256": "54ed0ad5a20c6bdb198aa1ff5cd176f81dfa82d3813ff21bab21b53e2a6382f3"
+      "sourceSha256": "8bbe7afd87ac4215354284e54c84ea46c5cd0be36f57c97d9b929803e6e0b979"
     },
     ".raven/git-hooks/pre-push": {
       "installedSha256": "33bed4ca0902f76320b7fdf9541f8b23945bd30781134e3937335867a8cdd711",

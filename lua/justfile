@@ -17,6 +17,10 @@ fmt-check:
 # Fast static checks for the pre-commit hook (no tests)
 check-fast: fmt-check lint
 
+# Run by the pre-commit hook in an export of the staged files, so a partial
+# commit is judged without its unstaged half.
+check-staged: fmt-check lint
+
 # Record the commit `check` starts from, so its last line credits the pre-push
 # stamp only when the run ends on that same commit with a clean tree.
 _verify-begin:
