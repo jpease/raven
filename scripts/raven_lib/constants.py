@@ -192,6 +192,7 @@ COMPONENT_PATHS = {
         ".formatter.exs",
         ".golangci.yml",
         ".luacheckrc",
+        ".prettierignore",
         ".rubocop.yml",
         ".swift-format",
         ".swiftlint.yml",
