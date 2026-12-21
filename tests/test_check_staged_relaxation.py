@@ -667,6 +667,12 @@ class GateLimitTests(RelaxationCheckerTestCase):
 
         self._assert_blocks("dropped prose")
 
+    def test_dropping_a_gate_from_check_staged_blocks(self):
+        self._commit("justfile", "check-fast: lint prose\n\ncheck-staged: lint prose\n")
+        self._stage("justfile", "check-fast: lint prose\n\ncheck-staged: lint\n")
+
+        self._assert_blocks("check-staged: dropped prose")
+
     def test_adding_a_gate_to_check_fast_passes(self):
         self._commit("justfile", "check-fast: lint\n")
         self._stage("justfile", "check-fast: lint prose\n")

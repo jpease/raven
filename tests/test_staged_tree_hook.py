@@ -7,17 +7,20 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+import venv
 from pathlib import Path
 
 from tests.helpers import raven
 
 HOOKS_SRC = raven.REPO_ROOT / "common" / ".raven" / "git-hooks"
 
-#: `check-staged` passes only when `value` and `user` agree in the tree it sees.
-_JUSTFILE = """\
+#: Each recipe passes only when `value` and `user` agree in the tree it sees.
+_CHECK_FAST = """\
 check-fast:
-    @true
-
+    @cmp value user
+"""
+_JUSTFILE = f"""\
+{_CHECK_FAST}
 check-staged:
     @cmp value user
     @test -f "$RAVEN_CHECKOUT_DIR/value"
@@ -86,6 +89,75 @@ class StagedTreeHookTest(unittest.TestCase):
         self._git("add", "value", "user")
         result = self._git("commit", "-m", "half", "--", "user")
         self.assertNotEqual(result.returncode, 0, result.stderr)
+
+    def test_without_the_recipe_check_fast_still_gates_the_commit(self) -> None:
+        self._write("justfile", _CHECK_FAST)
+        self._git("add", "justfile")
+        passing = self._git("commit", "-m", "drop the recipe")
+        self.assertEqual(passing.returncode, 0, passing.stderr)
+        self._write("user", "two\n")
+        self._git("add", "user")
+        self.assertNotEqual(self._git("commit", "-m", "mismatch").returncode, 0)
+
+
+@unittest.skipUnless(
+    all(shutil.which(tool) for tool in ("just", "ruff", "pyright")),
+    "needs just, ruff and pyright",
+)
+class PythonCheckStagedTest(unittest.TestCase):
+    """The shipped Python recipe, run on a tree as the hook exports it."""
+
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tree = Path(tmp.name)
+        for name in ("justfile", "pyproject.toml"):
+            shutil.copy2(raven.REPO_ROOT / "python" / name, self.tree / name)
+
+    def _check_staged(self, checkout: Path | None = None) -> subprocess.CompletedProcess:
+        return subprocess.run(
+            ["just", "check-staged"],
+            cwd=self.tree,
+            env={**os.environ, "RAVEN_CHECKOUT_DIR": str(checkout or self.tree)},
+            capture_output=True,
+            text=True,
+        )
+
+    def test_an_import_missing_from_the_commit_fails_until_it_is_added(self) -> None:
+        (self.tree / "a.py").write_text("from b import Y\n\nprint(Y)\n", encoding="utf-8")
+        missing = self._check_staged()
+        self.assertNotEqual(missing.returncode, 0)
+        self.assertIn('Import "b" could not be resolved', missing.stdout)
+
+        (self.tree / "b.py").write_text("Y = 1\n", encoding="utf-8")
+        whole = self._check_staged()
+        self.assertEqual(whole.returncode, 0, whole.stdout + whole.stderr)
+
+    def test_an_editable_install_does_not_supply_the_missing_module(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        checkout = Path(tmp.name).resolve()
+        venv.create(checkout / ".venv", symlinks=True)
+        (site,) = (checkout / ".venv").glob("lib/python*/site-packages")
+        (site / "installed.py").write_text("Z = 1\n", encoding="utf-8")
+        (site / "__editable__.pkg.pth").write_text(f"{checkout}/src\n", encoding="utf-8")
+        for root in (checkout, self.tree):
+            package = root / "src" / "pkg"
+            package.mkdir(parents=True)
+            (package / "__init__.py").touch()
+            (package / "a.py").write_text(
+                "from installed import Z\n\nfrom pkg.b import Y\n\nprint(Y, Z)\n", encoding="utf-8"
+            )
+        (checkout / "src" / "pkg" / "b.py").write_text("Y = 1\n", encoding="utf-8")
+
+        missing = self._check_staged(checkout)
+        self.assertNotEqual(missing.returncode, 0)
+        self.assertIn('Import "pkg.b" could not be resolved', missing.stdout)
+        self.assertNotIn('"installed"', missing.stdout)
+
+    def test_a_tree_with_no_python_files_passes(self) -> None:
+        result = self._check_staged()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
 
 if __name__ == "__main__":

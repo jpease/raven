@@ -125,14 +125,18 @@ build:
 # Fast static checks for the pre-commit hook (no build, no tests)
 check-fast: lint-format lint
 
-# Run by the pre-commit hook in an export of the staged files, so a partial
-# commit is judged without its unstaged half.
+# Run by the pre-commit hook in place of `check-fast`, in an export of the staged
+# files, so unstaged work neither hides a broken commit nor blocks a good one.
+# Anything you add to `check-fast` belongs here too.
 # Compiles SwiftPM packages only: an Xcode build from an export starts cold on
 # every commit and needs any generated project, so `check` covers it at push.
 check-staged:
     #!/usr/bin/env sh
     set -e
-    find . -name '*.swift' -not -path './.build/*' -print0 | xargs -0 xcrun swift-format lint --parallel --strict
+    if [ -n "$(find . -name '*.swift' | head -1)" ]; then
+        find . -name '*.swift' -print0 | xargs -0 xcrun swift-format lint --parallel --strict
+        swiftlint lint
+    fi
     if [ -f Package.swift ]; then
         swift build --scratch-path "${RAVEN_CHECKOUT_DIR:-.}/.build/check-staged"
     fi

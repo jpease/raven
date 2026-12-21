@@ -21,7 +21,7 @@ This repository is Raven itself: the reusable template library and installer for
 - Dogfooding and downstream validation happen in private repos. Refer to them by role, never by name: "a private iOS app repo", "the `#60` reporter", "a downstream Node consumer".
 - Do not commit local absolute paths. Write repro steps as `cd <downstream-repo> && raven doctor`, not `cd /Users/<name>/Developer/...`.
 - Agent plans and specs are working notes and stay out of the tree. Superpowers specs and plans go to `.raven/plans/` (gitignored) instead of `docs/superpowers/`, and are never committed. `scripts/check-prose.py` rejects a tracked file under either directory.
-- `just check-fast` (and so the pre-commit hook) runs `scripts/check-staged-hygiene.py`. It blocks a staged diff that adds a home-directory absolute path, or a private repository name listed in `.git/info/raven-private-names` or `RAVEN_HYGIENE_DENYLIST`, in added lines or staged paths. Removing a leak never blocks. The docstring lists the exact patterns and exemptions.
+- `just check-fast` and the pre-commit hook's `just check-staged` run `scripts/check-staged-hygiene.py`. It blocks a staged diff that adds a home-directory absolute path, or a private repository name listed in `.git/info/raven-private-names` or `RAVEN_HYGIENE_DENYLIST`, in added lines or staged paths. Removing a leak never blocks. The docstring lists the exact patterns and exemptions.
 - A legitimate flagged line (this rule's own prose, a fixture proving the detector works, docs about the pattern) carries a trailing `raven-hygiene: allow` comment. In a `.py` file, a marker on a closing-bracket line covers the whole bracketed construct, so a `ruff format` reflow keeps it attached. A path finding has no line to mark; rename the path. Keep the name list itself in `.git/info/` or local memory, never in a tracked file.
 
 ## Gate Relaxation
@@ -30,7 +30,7 @@ This repository is Raven itself: the reusable template library and installer for
   - adds a `.py` suppression with no rule code or no reason (`# noqa`, `# type: ignore`, `# pyright: ignore`, file-level `ruff: noqa`, `mypy: ignore-errors`);
   - edits `pyproject.toml`, `ruff.toml`, `pyrightconfig.json`, `mypy.ini`, `setup.cfg`, `tsconfig.json`, or `Cargo.toml` so it checks less;
   - switches a test off: an unconditional skip, or fewer test functions in a file than before, unless the file is deleted along with a `scripts/` module it imports;
-  - loosens one of Raven's own gate limits (`LIMIT_CONSTANTS` in the script), or drops a gate from `check-fast`.
+  - loosens one of Raven's own gate limits (`LIMIT_CONSTANTS` in the script), or drops a gate from `check-fast` or `check-staged`.
 - Tightening passes silently. A suppression the committed file already had is grandfathered, including one that moved or was renamed with its file.
 - `raven-hygiene: allow` suppresses a finding on its line. A test-count finding has no line, so a marker on any added line of that file suppresses it.
 - `raven assess` reports the same relaxations as standing state. The shipped `common/.raven/git-hooks/lib/check-gate-relaxation.py` blocks blanket suppressions in destination repos for all eight template languages. Each script's docstring holds its detection rules and the reasons for what it leaves out.

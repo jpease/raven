@@ -13,9 +13,13 @@ format:
 # Fast static checks for the pre-commit hook (no tests)
 check-fast: lint
 
-# Run by the pre-commit hook in an export of the staged files, so a partial
-# commit is judged without its unstaged half.
-check-staged: lint
+# Run by the pre-commit hook in place of `check-fast`, in an export of the staged
+# files, so unstaged work neither hides a broken commit nor blocks a good one.
+# Anything you add to `check-fast` belongs here too.
+#
+# Gems come from the real checkout, whose untracked `.bundle/` may say where they are.
+check-staged:
+    BUNDLE_GEMFILE="${RAVEN_CHECKOUT_DIR:-$PWD}/Gemfile" bundle exec rubocop
 
 # Record the commit `check` starts from, so its last line credits the pre-push
 # stamp only when the run ends on that same commit with a clean tree.
