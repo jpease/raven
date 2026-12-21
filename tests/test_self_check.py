@@ -1,6 +1,8 @@
 import contextlib
 import io
 import os
+import shutil
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -594,3 +596,50 @@ class ProseStyleValidationTests(unittest.TestCase):
 # raven-hygiene: allow -- doc-wording pins removed per owner decision
 if __name__ == "__main__":
     unittest.main()
+
+
+class ProseBudgetTest(unittest.TestCase):
+    """The prose gate reads the index; the self-check has to see unstaged edits too."""
+
+    def setUp(self) -> None:
+        self.module = load_script_module("self_check_prose_under_test", SELF_CHECK)
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.module.REPO_ROOT = self.root
+        shutil.copytree(
+            REPO_ROOT / "scripts",
+            self.root / "scripts",
+            ignore=shutil.ignore_patterns("__pycache__"),
+        )
+        self._git("init", "-q")
+        (self.root / "README.md").write_text("Short.\n", encoding="utf-8")
+        self._git("add", "README.md")
+
+    def _git(self, *args: str) -> str:
+        return subprocess.run(
+            ["git", *args],
+            cwd=self.root,
+            env={**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"},
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout
+
+    def _run(self) -> str:
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            self.module.validate_prose_budgets()
+        return buf.getvalue()
+
+    def test_an_unstaged_over_budget_paragraph_fails_and_the_index_is_untouched(self) -> None:
+        self.assertIn("prose budgets ok", self._run())
+        _write_words(self.root / "README.md", 200)
+        before = self._git("ls-files", "-s")
+
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf), self.assertRaises(SystemExit):
+            self.module.validate_prose_budgets()
+
+        self.assertIn("README.md:1: paragraph is 200 words", buf.getvalue())
+        self.assertEqual(self._git("ls-files", "-s"), before)

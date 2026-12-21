@@ -16,15 +16,18 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 RAVEN_SCRIPT = REPO_ROOT / "scripts" / "raven.py"
 
 
-def run(label: str, args: list[str]) -> subprocess.CompletedProcess[str]:
+def run(
+    label: str, args: list[str], extra_env: dict[str, str] | None = None
+) -> subprocess.CompletedProcess[str]:
     """Run a subprocess step, printing its output (and exiting) only on failure."""
-    env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}
+    env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1", **(extra_env or {})}
     result = subprocess.run(
         args,
         cwd=REPO_ROOT,
@@ -858,6 +861,28 @@ def validate_guidance_docs() -> None:
     )
 
 
+def validate_prose_budgets() -> None:
+    """Run `check-prose.py` over the working tree, unstaged and untracked files included.
+
+    That script reads the index, because the commit hook has to judge what is
+    committed. Here the edits may not be staged yet, so stage them into a
+    throwaway copy of the index and point the script at that.
+    """
+    index = subprocess.run(
+        ["git", "rev-parse", "--path-format=absolute", "--git-path", "index"],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
+    with tempfile.TemporaryDirectory() as tmp:
+        scratch_index = Path(tmp) / "index"
+        shutil.copyfile(index, scratch_index)
+        env = {"GIT_INDEX_FILE": str(scratch_index)}
+        run("collect the working tree for the prose budgets", ["git", "add", "-A"], env)
+        run("prose budgets", [sys.executable, "scripts/check-prose.py"], env)
+
+
 def run_type_check() -> None:
     """Run `pyright` when it's on PATH; otherwise skip with a loud, explicit notice.
 
@@ -891,6 +916,7 @@ def main() -> int:
     validate_rule_scoping()
     validate_skill_description_budget()
     validate_prose_style()
+    validate_prose_budgets()
     warn_stale_docs()
     validate_installed_shape()
     validate_guidance_docs()
