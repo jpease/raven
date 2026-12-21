@@ -1,0 +1,9 @@
+# Files Raven installs and upgrades. Reformatting one marks it as edited, and
+# `raven upgrade` then stops replacing it. Add your own ignores below.
+.agents/
+.claude/
+.codex/
+.raven/
+.mcp.json
+AGENTS.md
+CLAUDE.md

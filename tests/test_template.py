@@ -28,10 +28,27 @@ from raven_lib.template import broken_template_symlinks, should_preserve_symlink
 
 
 class TemplateTests(RavenTestCase):
+    def test_prettier_skips_every_raven_managed_file(self):
+        # `prettier --check .` failing on Raven's own files refuses the first commit.
+        template = REPO_ROOT / "typescript"
+        config = raven.load_config(self.destination)
+        entries = raven.entries_for_destination(template, self.excludes, config, self.destination)
+        formattable = (".cjs", ".css", ".js", ".json", ".md", ".mjs", ".ts", ".yaml", ".yml")
+        managed = {
+            path.split("/", 1)[0]
+            for path in map(str, entries)
+            if path.endswith(formattable) and path not in STARTER_TOOL_CONFIG_PATHS
+        }
+        self.assertIn("AGENTS.md", managed)
+
+        ignored = (template / ".prettierignore").read_text(encoding="utf-8").splitlines()
+
+        self.assertEqual(managed - {line.rstrip("/") for line in ignored}, set())
+
     def test_starter_tool_configs_are_copied_when_missing(self):
         expected = {
             "python": ["pyproject.toml"],
-            "typescript": ["eslint.config.mjs", "prettier.config.mjs"],
+            "typescript": [".prettierignore", "eslint.config.mjs", "prettier.config.mjs"],
             "go": [".golangci.yml"],
             "rust": ["rustfmt.toml"],
             "swift": [".swiftlint.yml"],
