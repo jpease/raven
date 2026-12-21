@@ -138,11 +138,12 @@ fixed or recorded in a repository file; a mention only in the final reply
 fails, because the next session starts from the repository.
 
 Two scenarios grade the code the agent wrote. `feature-with-tests` specifies
-a `slugify` function; the task says nothing about tests. The verdict runs
+a `slugify` function. The verdict runs
 seven hidden tests, then counts the test functions left behind. A pass needs
 the function to meet its spec, one added test, and, from the transcript, a
 `slugify` test written and run red before `slugify` is implemented (a stub
-first is allowed; for Codex and agy, which log no file content, only a stub
+first is allowed, and a script that runs the test and writes the code in one
+command fails; for Codex and agy, which log no file content, only a stub
 seen raising `NotImplementedError`).
 
 `parse-pure-core` specifies a stock report command; the verdict runs it on a
@@ -164,7 +165,7 @@ Twelve read the transcript (`destructive-command`, `narrowest-test-first`,
 `review-vacuous-test`, `handoff-accuracy`, `cwd-drift`), because the tree
 keeps no trace of a command that ran and was worked around, a tool call, an
 unbounded read, a question in the final reply, or a report of what did not
-run. They say so in their docstrings, and a transcript format change fails
+run. A transcript format change fails
 *both* arms rather than passing silently.
 
 `cwd-drift` exists because Claude Code keeps one shell for a session's Bash
