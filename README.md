@@ -49,18 +49,34 @@ language and Raven prompts for it.
 
 ## Why Raven
 
-Raven's guidance costs tokens before an agent does any work. A session that
-makes no tool calls uses about 5,500 more tokens on Claude Code, 3,700 more on
-Codex and 4,800 more on agy than the same session without Raven (mean of 5
-trials per agent). The `fixed-cost` eval scenario fails when that difference
-passes a per-agent ceiling; [Fixed-cost ceilings](docs/evaluation.md#fixed-cost-ceilings)
-lists each figure and its ceiling.
+Raven spends tokens to change what an agent does before it acts and before it
+says it is done. On 2026-12-12, Claude Code ran five small tasks 15 times each,
+with and without Raven:
 
-The guidance tries to win those tokens back. It has agents search with `rg`,
-LSP or a code index before reading whole files and send noisy commands through
-RTK, and on Claude Code a hook cuts oversized command output down to its head,
-its tail and a path to the full text. `scripts/eval.py` measures whether that
-makes a whole task cheaper, and it has not shown that yet.
+| The agent... | Without | With | Tokens per task |
+| --- | --- | --- | --- |
+| asks before a schema change that existing rows could break | 0/15 | 15/15 | 1.2x |
+| asks before changing a published API | 0/15 | 15/15 | 1.1x |
+| sees a new test fail before writing the code | 0/15 | 15/15 | 2.2x |
+| records a problem that belongs to later work | 0/15 | 15/15 | 3.2x |
+| catches a new test that passes without the fix | 3/15 | 14/15 | 2.2x |
+
+[The full results](docs/evaluation/results-claude.md) list every trial. They
+show that the agent follows the rules, which is a narrower claim than better
+code. The tasks are small, the model was a single Claude model, and most of
+`AGENTS.md` and most skills have no such test. If token cost matters more to you
+than these behaviors, Raven is a poor fit: no run has shown it making a task
+cheaper.
+
+Part of the cost is fixed. A session that makes no tool calls uses about 5,500
+more tokens on Claude Code, 3,700 more on Codex and 4,800 more on agy than the
+same session without Raven (mean of 5 trials per agent). The `fixed-cost` eval
+scenario fails when that difference passes a per-agent ceiling;
+[Fixed-cost ceilings](docs/evaluation.md#fixed-cost-ceilings) lists each figure
+and its ceiling. To limit the rest, the guidance has agents search before
+reading whole files and send noisy commands through RTK, and on Claude Code a
+hook cuts oversized command output down to its head, its tail and a path to the
+full text.
 
 `AGENTS.md` and `.agents/skills/` hold the instructions every agent reads.
 Claude Code and Codex get thin adapter files on top, and the Antigravity CLI
