@@ -27,9 +27,37 @@ typecheck:
 # Fast static checks for the pre-commit hook (no type check, no tests)
 check-fast: lint fmt-check
 
-# Run by the pre-commit hook in an export of the staged files, so a partial
-# commit is judged without its unstaged half.
+# Run by the pre-commit hook in place of `check-fast`, in an export of the staged
+# files, so unstaged work neither hides a broken commit nor blocks a good one.
+# Anything you add to `check-fast` belongs here too.
 check-staged: lint fmt-check
+    #!/usr/bin/env sh
+    # Type-checked so an import the commit leaves out fails. Installed packages
+    # come from the real checkout's `.venv`, linked into one here whose `.pth`
+    # files name this tree: an editable install would otherwise resolve the
+    # missing module from the checkout and hide it.
+    set -e
+    venv="${RAVEN_CHECKOUT_DIR:-.}/.venv"
+    if [ -x "$venv/bin/python" ] && [ ! -e .venv ]; then
+        mkdir -p .venv/bin
+        cp "$venv/pyvenv.cfg" .venv/
+        ln -s "$venv/bin/python" .venv/bin/python
+        for site in "$venv"/lib/python*/site-packages; do
+            linked=".venv${site#"$venv"}"
+            mkdir -p "$linked"
+            ln -s "$site"/* "$linked"/
+            for pth in "$site"/*.pth; do
+                [ -f "$pth" ] || continue
+                rm "$linked/${pth##*/}"
+                sed "s|$RAVEN_CHECKOUT_DIR|$PWD|g" "$pth" > "$linked/${pth##*/}"
+            done
+        done
+        venv=.venv
+    fi
+    for python in "$venv/bin/python" "$venv/Scripts/python.exe"; do
+        [ ! -x "$python" ] || exec pyright --pythonpath "$python"
+    done
+    exec pyright
 
 # Record the commit `check` starts from, so its last line credits the pre-push
 # stamp only when the run ends on that same commit with a clean tree.

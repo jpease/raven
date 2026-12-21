@@ -33,7 +33,7 @@ chose. Five detectors run over the staged index:
    budgets and which direction loosens each. A removed entry counts as
    loosened, except a `self-check.py` `THRESHOLDS` budget whose file the same
    change deletes.
-5. **A gate dropped from `check-fast`** in the root justfile.
+5. **A gate dropped from `check-fast` or `check-staged`** in the root justfile.
 
 A line carrying the literal marker `raven-hygiene: allow` is exempt, as in
 `check-staged-hygiene.py`. For a config file the marker is applied before
@@ -301,8 +301,9 @@ def _config_findings() -> list[Finding]:
     return findings
 
 
-#: The gates `check-fast` (the pre-commit hook) must keep running.
-_CHECK_FAST_RE = re.compile(r"^check-fast\s*:(?P<deps>[^#\n]*)", re.MULTILINE)
+#: The recipes whose gates must keep running: `check` reaches `check-fast`, and the
+#: pre-commit hook runs `check-staged`.
+_GATE_RECIPES = ("check-fast", "check-staged")
 
 _LIMIT_HINT = (
     "Keep the limit and fix what exceeds it, or mark the changed line with a trailing "
@@ -355,32 +356,36 @@ def _limit_findings() -> list[Finding]:
     return findings
 
 
-def _check_fast_deps(text: str) -> tuple[set[str], str]:
-    match = _CHECK_FAST_RE.search(text)
+def _recipe_deps(text: str, recipe: str) -> tuple[set[str], str]:
+    match = re.search(rf"^{recipe}\s*:(?P<deps>[^#\n]*)", text, re.MULTILINE)
     if match is None:
         return set(), ""
     line = text.splitlines()[text.count("\n", 0, match.start())]
     return set(match.group("deps").split()), line
 
 
-def _check_fast_findings() -> list[Finding]:
-    """Report a gate dropped from the root justfile's `check-fast` recipe."""
+def _gate_recipe_findings() -> list[Finding]:
+    """Report a gate dropped from one of the root justfile's `_GATE_RECIPES`."""
     if "justfile" not in set(iter_changed_paths()):
         return []
-    before, _ = _check_fast_deps(head_blob("justfile") or "")
-    after, line = _check_fast_deps(index_blob("justfile") or "")
-    dropped = sorted(before - after)
-    if not dropped or has_marker(line):
-        return []
-    return [
-        (
-            "justfile",
-            0,
-            f"check-fast: dropped {', '.join(dropped)}",
-            "staged edit removes a gate from the pre-commit hook",
-            _LIMIT_HINT,
-        )
-    ]
+    before_text = head_blob("justfile") or ""
+    after_text = index_blob("justfile") or ""
+    findings: list[Finding] = []
+    for recipe in _GATE_RECIPES:
+        before, _ = _recipe_deps(before_text, recipe)
+        after, line = _recipe_deps(after_text, recipe)
+        dropped = sorted(before - after)
+        if dropped and not has_marker(line):
+            findings.append(
+                (
+                    "justfile",
+                    0,
+                    f"{recipe}: dropped {', '.join(dropped)}",
+                    "staged edit removes a gate from the root justfile",
+                    _LIMIT_HINT,
+                )
+            )
+    return findings
 
 
 def _without_marked_lines(text: str) -> str:
@@ -514,7 +519,7 @@ def find_findings(diff_text: str) -> list[Finding]:
     findings.extend(_config_findings())
     findings.extend(_test_findings(diff_text))
     findings.extend(_limit_findings())
-    findings.extend(_check_fast_findings())
+    findings.extend(_gate_recipe_findings())
     return findings
 
 

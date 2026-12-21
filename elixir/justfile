@@ -21,8 +21,9 @@ typecheck:
 # Fast static checks for the pre-commit hook (no type check, no tests)
 check-fast: lint fmt-check
 
-# Run by the pre-commit hook in an export of the staged files, so a partial
-# commit is judged without its unstaged half.
+# Run by the pre-commit hook in place of `check-fast`, in an export of the staged
+# files, so unstaged work neither hides a broken commit nor blocks a good one.
+# Anything you add to `check-fast` belongs here too.
 # Dependencies come from the real checkout; build output stays separate.
 check-staged:
     #!/usr/bin/env sh
@@ -31,6 +32,7 @@ check-staged:
     export MIX_DEPS_PATH="$root/deps" MIX_BUILD_ROOT="$root/_build/check-staged"
     mix format --check-formatted
     mix compile
+    mix credo
 
 # Record the commit `check` starts from, so its last line credits the pre-push
 # stamp only when the run ends on that same commit with a clean tree.

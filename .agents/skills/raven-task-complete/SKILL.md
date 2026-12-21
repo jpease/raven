@@ -17,7 +17,7 @@ description: Use before declaring a unit of work done to verify correctness, dif
 - Do not generalize a narrow check into a broad claim. If you ran one test file, say that instead of "all tests pass". Name the exact scope you verified.
 - If a verification step fails, address it before proceeding.
 - An exit code is a claim. Pipes report the last stage, gate wrappers tally and exit zero, and empty output is no answer. Read the line that decides it; `raven-guardrails` lists the shapes.
-- The installed pre-commit hook runs `just check-fast` and the pre-push hook runs `just check`; the justfile says what each covers, and some templates' `check` runs no tests (Swift's builds instead). Do not run them by hand here.
+- The installed pre-commit hook runs `just check-staged` (`check-fast` where the justfile lacks it) and the pre-push hook runs `just check`; the justfile says what each covers, and some templates' `check` runs no tests (Swift's builds instead). Do not run them by hand here.
 - State design intent that is not derivable from the diff: the constraint that forced this design, the alternative rejected, or a non-obvious behavior. If nothing forced a decision, say so explicitly rather than padding. Tag each reason with its source: `user-stated`, `repo-derived` (cite the file or doc), or `inferred`. An inferred reason is a guess until the user confirms it.
 
 ## Terminal States

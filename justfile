@@ -84,9 +84,10 @@ typecheck:
 #
 # The pre-commit hook passes the commit's index as RAVEN_STAGED_INDEX (set
 # for `commit -a`, `-i` and pathspec commits); `hygiene`, `relaxation` and
-# `prose` read it through GIT_INDEX_FILE so they check what is committed.
+# `prose` read it through GIT_INDEX_FILE so they check what is committed. They
+# need git, so under `check-staged` they run in RAVEN_CHECKOUT_DIR.
 hygiene:
-    env ${RAVEN_STAGED_INDEX:+GIT_INDEX_FILE="$RAVEN_STAGED_INDEX"} ./scripts/check-staged-hygiene.py
+    cd "${RAVEN_CHECKOUT_DIR:-.}" && env ${RAVEN_STAGED_INDEX:+GIT_INDEX_FILE="$RAVEN_STAGED_INDEX"} ./scripts/check-staged-hygiene.py
 
 # Scan staged content for a change that relaxes a quality gate: an
 # unexplained suppression comment, a linter config edited to check less, or a
@@ -94,19 +95,47 @@ hygiene:
 # Repo-only for the same reason as `hygiene`: it enforces Raven's own policy
 # on Raven's own commits, and is not part of the shipped python/justfile.
 relaxation:
-    env ${RAVEN_STAGED_INDEX:+GIT_INDEX_FILE="$RAVEN_STAGED_INDEX"} ./scripts/check-staged-relaxation.py
+    cd "${RAVEN_CHECKOUT_DIR:-.}" && env ${RAVEN_STAGED_INDEX:+GIT_INDEX_FILE="$RAVEN_STAGED_INDEX"} ./scripts/check-staged-relaxation.py
 
 # Prose budgets for docs, shipped guidance, and comment blocks (see AGENTS.md's
 # "Prose Budget" section). Repo-only, like `hygiene` and `relaxation`.
 prose:
-    env ${RAVEN_STAGED_INDEX:+GIT_INDEX_FILE="$RAVEN_STAGED_INDEX"} ./scripts/check-prose.py
+    cd "${RAVEN_CHECKOUT_DIR:-.}" && env ${RAVEN_STAGED_INDEX:+GIT_INDEX_FILE="$RAVEN_STAGED_INDEX"} ./scripts/check-prose.py
 
 # Fast static checks for the pre-commit hook (no type check, no tests)
 check-fast: lint fmt-check hygiene relaxation prose
 
-# Run by the pre-commit hook in an export of the staged files, so a partial
-# commit is judged without its unstaged half.
-check-staged: lint fmt-check
+# Run by the pre-commit hook in place of `check-fast`, in an export of the staged
+# files, so unstaged work neither hides a broken commit nor blocks a good one.
+# Anything you add to `check-fast` belongs here too.
+check-staged: lint fmt-check hygiene relaxation prose
+    #!/usr/bin/env sh
+    # Type-checked so an import the commit leaves out fails. Installed packages
+    # come from the real checkout's `.venv`, linked into one here whose `.pth`
+    # files name this tree: an editable install would otherwise resolve the
+    # missing module from the checkout and hide it.
+    set -e
+    venv="${RAVEN_CHECKOUT_DIR:-.}/.venv"
+    if [ -x "$venv/bin/python" ] && [ ! -e .venv ]; then
+        mkdir -p .venv/bin
+        cp "$venv/pyvenv.cfg" .venv/
+        ln -s "$venv/bin/python" .venv/bin/python
+        for site in "$venv"/lib/python*/site-packages; do
+            linked=".venv${site#"$venv"}"
+            mkdir -p "$linked"
+            ln -s "$site"/* "$linked"/
+            for pth in "$site"/*.pth; do
+                [ -f "$pth" ] || continue
+                rm "$linked/${pth##*/}"
+                sed "s|$RAVEN_CHECKOUT_DIR|$PWD|g" "$pth" > "$linked/${pth##*/}"
+            done
+        done
+        venv=.venv
+    fi
+    for python in "$venv/bin/python" "$venv/Scripts/python.exe"; do
+        [ ! -x "$python" ] || exec pyright --pythonpath "$python"
+    done
+    exec pyright
 
 # Record the commit `check` starts from, so its last line credits the pre-push
 # stamp only when the run ends on that same commit with a clean tree.

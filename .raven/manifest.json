@@ -196,9 +196,9 @@
       "sourceSha256": "5cd58034c0e59e05e320ee9e2a9002f59870296b3c4e084c883d58de440704a5"
     },
     ".agents/skills/raven-task-complete/SKILL.md": {
-      "installedSha256": "95c1e8046dcdd754281368b13b6dc39429def4a2707c030bbc145c814070a36a",
+      "installedSha256": "2dbc0a760e80a5d4fb0fc3550297f37fde159f1cc6d3dbfc1cc48340ec69c9aa",
       "kind": "file",
-      "sourceSha256": "95c1e8046dcdd754281368b13b6dc39429def4a2707c030bbc145c814070a36a"
+      "sourceSha256": "2dbc0a760e80a5d4fb0fc3550297f37fde159f1cc6d3dbfc1cc48340ec69c9aa"
     },
     ".agents/skills/raven-tool-bootstrap/SKILL.md": {
       "installedSha256": "f383d7ec4e6f88cf313b7b21109f30c5a9591aee4af0d9e3756ef908a64673b3",
@@ -546,9 +546,9 @@
       "sourceSha256": "5cd58034c0e59e05e320ee9e2a9002f59870296b3c4e084c883d58de440704a5"
     },
     ".claude/skills/raven-task-complete/SKILL.md": {
-      "installedSha256": "95c1e8046dcdd754281368b13b6dc39429def4a2707c030bbc145c814070a36a",
+      "installedSha256": "2dbc0a760e80a5d4fb0fc3550297f37fde159f1cc6d3dbfc1cc48340ec69c9aa",
       "kind": "file",
-      "sourceSha256": "95c1e8046dcdd754281368b13b6dc39429def4a2707c030bbc145c814070a36a"
+      "sourceSha256": "2dbc0a760e80a5d4fb0fc3550297f37fde159f1cc6d3dbfc1cc48340ec69c9aa"
     },
     ".claude/skills/raven-tool-bootstrap/SKILL.md": {
       "installedSha256": "f383d7ec4e6f88cf313b7b21109f30c5a9591aee4af0d9e3756ef908a64673b3",
@@ -781,9 +781,9 @@
       "sourceSha256": "cfc7e533aecfa80565f98935ebda70f6d57d9fe5caf2575401b0781a2a8ce286"
     },
     ".raven/git-hooks/pre-commit": {
-      "installedSha256": "8bbe7afd87ac4215354284e54c84ea46c5cd0be36f57c97d9b929803e6e0b979",
+      "installedSha256": "07b6ddea4d1e8d8585db34c787e52755550a4789ad42446c96c2c7cf564cf976",
       "kind": "file",
-      "sourceSha256": "8bbe7afd87ac4215354284e54c84ea46c5cd0be36f57c97d9b929803e6e0b979"
+      "sourceSha256": "07b6ddea4d1e8d8585db34c787e52755550a4789ad42446c96c2c7cf564cf976"
     },
     ".raven/git-hooks/pre-push": {
       "installedSha256": "33bed4ca0902f76320b7fdf9541f8b23945bd30781134e3937335867a8cdd711",

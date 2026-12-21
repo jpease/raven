@@ -21,9 +21,10 @@ typecheck:
 # Fast static checks for the pre-commit hook (no type check, no tests)
 check-fast: lint fmt-check
 
-# Run by the pre-commit hook in an export of the staged files, so a partial
-# commit is judged without its unstaged half.
-check-staged: _link-node-modules typecheck fmt-check
+# Run by the pre-commit hook in place of `check-fast`, in an export of the staged
+# files, so unstaged work neither hides a broken commit nor blocks a good one.
+# Anything you add to `check-fast` belongs here too.
+check-staged: _link-node-modules lint typecheck fmt-check
 
 # The export has no installed packages; borrow the real checkout's.
 _link-node-modules:

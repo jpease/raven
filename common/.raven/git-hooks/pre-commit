@@ -98,15 +98,14 @@ raven_warn_old_python
 # RAVEN_STAGED_INDEX names the commit's index under a name git ignores, for a
 # recipe that reads staged content to opt into explicitly.
 #
-# `check-fast` reads the working tree, so a partial commit passes it whenever the
-# unstaged half makes the tree whole. A justfile with a `check-staged` recipe
-# gets it run in an export of the commit's index; unlike a stash, that leaves the
+# `check-fast` reads the working tree, so unstaged work can hide a broken commit or
+# block a good one. A justfile with a `check-staged` recipe gets that run instead,
+# in an export of the commit's index; unlike a stash, the export leaves the
 # working tree alone. RAVEN_CHECKOUT_DIR names the real checkout, for recipes
 # that reuse its installed dependencies or build cache. The export holds no
-# untracked files, submodule contents or git repository.
+# untracked files, submodule contents or git repository. `raven doctor` reports a
+# justfile without the recipe.
 if command -v just >/dev/null 2>&1 && { [ -n "$JUST_JUSTFILE" ] || [ -f justfile ] || [ -f Justfile ] || [ -f .justfile ]; }; then
-    RAVEN_STAGED_INDEX="$raven_index_file" just check-fast || exit 1
-
     raven_justfile=$JUST_JUSTFILE
     if [ -z "$raven_justfile" ]; then
         for raven_justfile in justfile Justfile .justfile; do
@@ -124,9 +123,12 @@ if command -v just >/dev/null 2>&1 && { [ -n "$JUST_JUSTFILE" ] || [ -f justfile
             trap 'exit 1' HUP INT TERM
             with_commit_index git checkout-index -a --prefix="$staged_tree/" || exit 1
             RAVEN_CHECKOUT_DIR=$repo_root
-            export RAVEN_CHECKOUT_DIR
+            RAVEN_STAGED_INDEX=$raven_index_file
+            export RAVEN_CHECKOUT_DIR RAVEN_STAGED_INDEX
             just --justfile "$raven_justfile" --working-directory "$staged_tree" check-staged
         ) || exit 1
+    else
+        RAVEN_STAGED_INDEX="$raven_index_file" just check-fast || exit 1
     fi
 fi
 

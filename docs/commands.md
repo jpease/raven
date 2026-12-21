@@ -84,11 +84,15 @@ index and reads its config. To remove Raven's hooks, delete the three shims.
 
 - `commit-msg` strips AI-agent attribution trailers such as `Co-Authored-By`
   from the message. It never blocks.
-- `pre-commit` runs `just check-fast` (lint and format) when `just` and a
-  justfile are present. If the justfile has a `check-staged` recipe, the hook
-  also exports the staged files to a temporary directory and runs it there, so a
-  partial commit cannot lean on unstaged changes. `upgrade` leaves your justfile
-  alone: copy the recipe from your language's template.
+- `pre-commit` runs `just check-staged` in a temporary export of the staged
+  files, so unstaged work can neither hide a broken commit nor block a good one.
+  The recipe covers lint and format, plus a type check or compile where the
+  language has one. Lua and Ruby have none, so an import the commit leaves out
+  passes there. The export has no untracked files or submodule contents.
+
+  A justfile without that recipe gets `just check-fast` on the working tree.
+  `upgrade` leaves your justfile alone, so `raven doctor` warns until you copy
+  the recipe from your language's template.
 
   With or without a justfile, the hook then blocks a commit
   whose staged content credits an AI tool as its author, edits text inside an
@@ -338,8 +342,8 @@ recipe wiring, tool-config signals, the pre-commit hook, and template fit.
 Static checks only unless you pass `--run`.
 
 A declared recipe is graded separately from a gated one. `pre-commit` runs
-`just check-fast` and `pre-push` runs `just check`, which includes
-`check-fast` in every template, so a recipe `check` never reaches is one no
+`just check-staged` or `just check-fast`, and `pre-push` runs `just check`,
+which includes `check-fast` in every template, so a recipe `check` never reaches is one no
 commit and no push can fail on, and `assess.wiring.check` reports how many
 declared gate recipes the push gate actually runs. A template that keeps
 `test` out of `check` deliberately — swift does, because an Xcode UI suite is
