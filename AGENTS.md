@@ -65,7 +65,7 @@ This repository is Raven itself: the reusable template library and installer for
 - This repository records `[mcp] optional = []` in `.raven/config.toml` and wires no code-index MCP server. Dogfooding the shipped guidance means `rg` and LSP first.
 - A maintainer who wants GitNexus or CodeGraph adds the server in `.claude/settings.local.json` or user-level MCP config. Keep `.gitnexusrc` at `{"skipContextFiles": true}` so `gitnexus analyze` does not write a MUST-style block into this file.
 
-<!-- RAVEN:BEGIN sha256=12c2c13b9e9787c0f31d1a8dc8c5e9d8bc2362f4c47f35014573e3074662eaf1 -->
+<!-- RAVEN:BEGIN sha256=556fd7328f0806763805ece47fc52057cae902ddbe499e1f6d8b27eb5f050ef7 -->
 # AGENTS.md
 
 ## Canonical Context
@@ -146,7 +146,7 @@ Otherwise keep going; do not stop to report status or offer to continue.
 - Record out-of-scope findings in a file per `raven-triage-discovery`; a reply-only mention is lost.
 - Before changing public APIs, check references with LSP, then confirm with `rg`.
 - Before large mechanical edits, use ast-grep or Semgrep.
-- For new behavior, write a test and see it fail before writing the implementation.
+- For new behavior, run the new test in its own command and read its failure before writing the implementation.
 - Run the narrowest relevant test first.
 - If tests fail, inspect only failing output first.
 

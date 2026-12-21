@@ -78,7 +78,7 @@ Otherwise keep going; do not stop to report status or offer to continue.
 - Record out-of-scope findings in a file per `raven-triage-discovery`; a reply-only mention is lost.
 - Before changing public APIs, check references with LSP, then confirm with `rg`.
 - Before large mechanical edits, use ast-grep or Semgrep.
-- For new behavior, write a test and see it fail before writing the implementation.
+- For new behavior, run the new test in its own command and read its failure before writing the implementation.
 - Run the narrowest relevant test first.
 - If tests fail, inspect only failing output first.
 

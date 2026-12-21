@@ -37,8 +37,8 @@ AGENTS.md Retrieval Discipline and Verification State already govern batching, v
    - when the change adds a command, flag, config key, or public function: the invocation a user types for the common case and what happens with no configuration, per Interfaces People Use in the same doc
    - what the change adds to maintain: new files, config keys, dependencies, generated or duplicated code, and what keeps each current
 6. Add or update tests for the behavior change before implementing, per `raven-write-tests`.
-7. Run them and confirm they fail for the behavior they assert, per `raven-write-tests`.
-8. Implement using existing conventions.
+7. End that command with the test run, and read the output: each test should fail for the behavior it asserts, per `raven-write-tests`. A stub may go in the same command; the implementation may not.
+8. In a later command, implement using existing conventions.
 9. Run narrow tests first, then broaden to relevant tests.
 10. Summarize user-visible behavior, touched files, what the change added to maintain, and whether the scope ceiling held or where it moved.
 
