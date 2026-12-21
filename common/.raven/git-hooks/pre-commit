@@ -83,7 +83,7 @@ fi
 . "$hook_lib/resolve-python.sh"
 raven_warn_old_python
 
-# Run the fast static checks (lint + format) when the task runner is available;
+# Run the justfile's fast static checks when the task runner is available;
 # a failure blocks the commit. The slower type-check and test suite run once in
 # pre-push, not here, to keep the commit loop quick. If `just` is not installed,
 # skip rather than hard-failing.
@@ -97,8 +97,37 @@ raven_warn_old_python
 # JUST_JUSTFILE wins when set, since that is how `just` itself resolves.
 # RAVEN_STAGED_INDEX names the commit's index under a name git ignores, for a
 # recipe that reads staged content to opt into explicitly.
+#
+# `check-fast` reads the working tree, so a partial commit passes it whenever the
+# unstaged half makes the tree whole. A justfile with a `check-staged` recipe
+# gets it run in an export of the commit's index; unlike a stash, that leaves the
+# working tree alone. RAVEN_CHECKOUT_DIR names the real checkout, for recipes
+# that reuse its installed dependencies or build cache. The export holds no
+# untracked files, submodule contents or git repository.
 if command -v just >/dev/null 2>&1 && { [ -n "$JUST_JUSTFILE" ] || [ -f justfile ] || [ -f Justfile ] || [ -f .justfile ]; }; then
     RAVEN_STAGED_INDEX="$raven_index_file" just check-fast || exit 1
+
+    raven_justfile=$JUST_JUSTFILE
+    if [ -z "$raven_justfile" ]; then
+        for raven_justfile in justfile Justfile .justfile; do
+            [ -f "$raven_justfile" ] && break
+        done
+    fi
+    case "$raven_justfile" in
+        /*) ;;
+        *) raven_justfile="$repo_root/$raven_justfile" ;;
+    esac
+    if just --justfile "$raven_justfile" --show check-staged >/dev/null 2>&1; then
+        (
+            staged_tree=$(mktemp -d) || exit 1
+            trap 'rm -rf "$staged_tree"' EXIT
+            trap 'exit 1' HUP INT TERM
+            with_commit_index git checkout-index -a --prefix="$staged_tree/" || exit 1
+            RAVEN_CHECKOUT_DIR=$repo_root
+            export RAVEN_CHECKOUT_DIR
+            just --justfile "$raven_justfile" --working-directory "$staged_tree" check-staged
+        ) || exit 1
+    fi
 fi
 
 # Block AI-authorship credits (e.g. an AI tool named as the generator) from

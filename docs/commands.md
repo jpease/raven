@@ -85,7 +85,12 @@ index and reads its config. To remove Raven's hooks, delete the three shims.
 - `commit-msg` strips AI-agent attribution trailers such as `Co-Authored-By`
   from the message. It never blocks.
 - `pre-commit` runs `just check-fast` (lint and format) when `just` and a
-  justfile are present. With or without a justfile, it then blocks a commit
+  justfile are present. If the justfile has a `check-staged` recipe, the hook
+  also exports the staged files to a temporary directory and runs it there, so a
+  partial commit cannot lean on unstaged changes. `upgrade` leaves your justfile
+  alone: copy the recipe from your language's template.
+
+  With or without a justfile, the hook then blocks a commit
   whose staged content credits an AI tool as its author, edits text inside an
   `AGENTS.md` managed block, adds a blanket lint suppression, names a
   `raven-precedent:` slug the precedent log lacks, or adds an `X, not Y`

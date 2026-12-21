@@ -21,6 +21,17 @@ typecheck:
 # Fast static checks for the pre-commit hook (no type check, no tests)
 check-fast: lint fmt-check
 
+# Run by the pre-commit hook in an export of the staged files, so a partial
+# commit is judged without its unstaged half.
+# Dependencies come from the real checkout; build output stays separate.
+check-staged:
+    #!/usr/bin/env sh
+    set -e
+    root="${RAVEN_CHECKOUT_DIR:-$PWD}"
+    export MIX_DEPS_PATH="$root/deps" MIX_BUILD_ROOT="$root/_build/check-staged"
+    mix format --check-formatted
+    mix compile
+
 # Record the commit `check` starts from, so its last line credits the pre-push
 # stamp only when the run ends on that same commit with a clean tree.
 _verify-begin:
