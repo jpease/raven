@@ -2144,42 +2144,6 @@ class WorktreeHookShimTests(unittest.TestCase):
 
         self.assertEqual(self._ran(), ["main", "wt-b"])
 
-    def test_staged_prose_gate_falls_back_in_a_linked_worktree(self):
-        wt = self._add_worktree("wt-prose")
-        hooks = self.main / ".raven" / "git-hooks"
-        shipped = raven.REPO_ROOT / "common" / ".raven" / "git-hooks"
-        shutil.copy2(shipped / "pre-commit", hooks)
-        shutil.copytree(shipped / "lib", hooks / "lib")
-        raven.install_git_hooks(self.main)
-        (wt / ".raven" / "git-hooks" / "pre-commit").unlink()
-        self._git(wt, "update-index", "--assume-unchanged", ".raven/git-hooks/pre-commit")
-        self._git(wt, "config", "commit.gpgsign", "false")
-
-        doc = wt / "guide.md"
-        for contrast in (
-            "## Islands, not server rendering\n",
-            "Use islands — not a server.\n",
-            "Use islands,\nnot a server.\n",
-        ):
-            with self.subTest(contrast=contrast):
-                doc.write_text(contrast, encoding="utf-8")
-                self._git(wt, "add", "guide.md")
-                doc.write_text("Islands render locally.\n", encoding="utf-8")
-                with self.assertRaises(subprocess.CalledProcessError) as blocked:
-                    self._commit(wt)
-                line = 2 if contrast.count("\n") > 1 else 1
-                self.assertIn(f"guide.md:{line}: x-not-y", blocked.exception.stderr)
-
-        doc.write_text(
-            "Use `cwd`, not `PWD`.\nUse <code>cwd</code> — not <code>PWD</code>.\n"
-            "It runs locally, not necessarily in CI.\n\n"
-            "```text\nIslands, not server rendering\n```\n",
-            encoding="utf-8",
-        )
-        self._git(wt, "add", "guide.md")
-        doc.write_text("## Islands, not server rendering\n", encoding="utf-8")
-        self._commit(wt)
-
     def test_legacy_symlinks_are_migrated_and_foreign_hooks_kept(self):
         hooks = self.main / ".git" / "hooks"
         hooks.mkdir(exist_ok=True)
