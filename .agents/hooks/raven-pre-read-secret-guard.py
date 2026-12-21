@@ -19,9 +19,12 @@ about, so it can refuse ``.env`` while saying nothing about a directory scan
 that might contain one.
 
 The hook covers Claude ``Read`` and Antigravity ``read_file``, which
-``.agents/hooks/raven-agy-hook.py`` hands it as a ``Read``. It does not cover
-Bash (``cat .env``), which belongs to ``raven-pre-bash-guard.py``. Codex has
-no Read tool, so it is not wired there.
+``.agents/hooks/raven-agy-hook.py`` hands it as a ``Read``. No hook covers a
+read through Bash (``cat .env``). Codex has no Read tool, so it is not wired
+there.
+
+A source file that only has a secret's name, such as ``pkg/secrets.py``, is
+allowed unless git ignores it; see ``is_committable_source``.
 
 ``[hooks] block_secret_reads = false`` in ``.raven/config.toml`` turns this off,
 the same shape ``block_gate_relaxation`` uses: a repository-level decision made
@@ -107,6 +110,23 @@ def matches(file_path: str) -> str | None:
         if folded in _SECRET_DIRS:
             return f"{folded}/**"
     return None
+
+
+#: Rules that ordinary modules also match by name (`secrets.py`, `id_map.go`).
+_MODULE_NAME_RULES = frozenset({"secret.*", "secrets.*", "credential.*", "credentials.*", "id_*"})
+
+
+def _is_source_module(file_path: str, rule: str, start: Path) -> bool:
+    """Whether a name rule caught source code that git would carry, outside a secrets directory."""
+    path = start / file_path
+    if rule not in _MODULE_NAME_RULES or any(
+        _fold(segment) in _SECRET_DIRS for segment in Path(file_path).parts[:-1]
+    ):
+        return False
+    try:
+        return _raven_config_module().is_committable_source(path)
+    except (ImportError, OSError):
+        return False
 
 
 def is_token_file(file_path: str) -> bool:
@@ -222,8 +242,11 @@ def main() -> int:
     if not _enabled(start):
         return 0
 
-    if token_file:
+    if rule is None:
         return _token_file(file_path, _decision(start))
+
+    if _is_source_module(file_path, rule, start):
+        return 0
 
     return _deny(
         f"{file_path} matches the secret-file rule `{rule}`. Raven blocks reading credential "

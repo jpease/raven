@@ -46,6 +46,7 @@ _INTERPRETERS = frozenset(
         "python3.12",
         "python3.13",
         "python3.14",
+        "python3.15",
         "py",
     }
 )
@@ -53,6 +54,7 @@ _INTERPRETERS = frozenset(
 # (runner tokens) -> whole-suite when nothing narrowing follows them.
 _RUNNERS: tuple[tuple[str, ...], ...] = (
     ("pytest",),
+    ("unittest",),
     ("just", "test"),
     ("just", "check"),
     ("cargo", "test"),
@@ -154,6 +156,21 @@ def _normalize(tokens: list[str]) -> list[str]:
     return tokens
 
 
+_UNITTEST_WHOLE_PATTERN = re.compile(r"test_?\*(\.py)?")
+
+
+def _classify_unittest_discover(options: list[str]) -> str:
+    """Scope of ``unittest discover``, whose ``-s`` and ``-t`` say where to look, not what to run."""
+    for index, option in enumerate(options):
+        if option == "-k":
+            return "narrow"
+        if option in {"-p", "--pattern"}:
+            pattern = "".join(options[index + 1 : index + 2])
+            if not _UNITTEST_WHOLE_PATTERN.fullmatch(pattern):
+                return "narrow"
+    return "whole"
+
+
 def classify(command: str) -> str | None:
     """``"whole"``, ``"narrow"``, or None when this is not a test command."""
     for segment in _segments(command):
@@ -167,6 +184,8 @@ def classify(command: str) -> str | None:
         break
     else:
         return None
+    if runner == ("unittest",) and rest[:1] == ["discover"]:
+        return _classify_unittest_discover(rest[1:])
     if any(
         flag in _NARROWING_FLAGS or flag.startswith(("-k=", "--filter=", "-run=")) for flag in rest
     ):

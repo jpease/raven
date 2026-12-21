@@ -21,6 +21,7 @@ import os
 import re
 import shlex
 import sys
+from contextlib import suppress
 
 # Tokens made up solely of these characters are top-level shell operators that
 # separate one simple command from the next.
@@ -113,33 +114,52 @@ def _deny_message(command: str) -> str:
 
 
 def _command_segments(command: str) -> list[list[str]]:
+    """The simple-command segments of `command`; see `_segments_with_stdin`."""
+    return [segment for segment, _ in _segments_with_stdin(command)]
+
+
+def _segments_with_stdin(command: str) -> list[tuple[list[str], bool]]:
     """Split a command into simple-command segments of tokens.
+
+    Each segment comes with whether its command reads stdin from its own `<` or
+    `<<` redirect, in which case nothing piped to it is read. A redirect from a
+    process substitution, `< <(...)`, does not count: that is another command's
+    output.
 
     Splits on top-level shell operators (``;`` ``|`` ``&`` ``(`` ``)`` ``<``
     ``>`` and newlines) while respecting quotes. On a lexer error such as
     unbalanced quotes, that line falls back to a whitespace split so the
     remaining checks still run (best effort -- err toward more checking).
     """
-    segments: list[list[str]] = []
+    segments: list[tuple[list[str], bool]] = []
     for line in command.splitlines():
         try:
             lexer = shlex.shlex(line, posix=True, punctuation_chars=True)
             lexer.whitespace_split = True
             tokens = list(lexer)
         except ValueError:
-            segments.append(line.split())
+            segments.append((line.split(), False))
             continue
 
-        current: list[str] = []
+        # A redirect ends a segment without ending its command, so `owner`
+        # stays on the segment holding the command's name.
+        parts: list[list[str]] = [[]]
+        own_stdin: set[int] = set()
+        owner = 0
         for token in tokens:
-            if token and all(ch in _OPERATOR_CHARS for ch in token):
-                segments.append(current)
-                current = []
-            else:
-                current.append(token)
-        segments.append(current)
+            if not (token and all(ch in _OPERATOR_CHARS for ch in token)):
+                parts[-1].append(token)
+                continue
+            parts.append([])
+            if token in {"<", "<<"}:
+                own_stdin.add(owner)
+            elif token.startswith("<("):
+                own_stdin.discard(owner)
+            if not set(token) <= {"<", ">"} and token not in {">&", "<&", "&>", "&>>", ">|"}:
+                owner = len(parts) - 1
+        segments.extend((part, index in own_stdin) for index, part in enumerate(parts))
 
-    return [segment for segment in segments if segment]
+    return [(segment, stdin) for segment, stdin in segments if segment]
 
 
 def _line_program(line: str) -> str | None:
@@ -149,6 +169,26 @@ def _line_program(line: str) -> str | None:
         if parsed is not None:
             return parsed[0].rsplit("/", 1)[-1].lower()
     return None
+
+
+def _heredoc_body_may_run(line: str) -> bool:
+    """Whether a heredoc introduced on `line` can reach a shell that executes it.
+
+    True when the line's first program is a shell or cannot be read, and when
+    any later command on it is a shell reading stdin: `cd x && bash <<EOF` and
+    `cat <<EOF | bash` both run the body.
+    """
+    program = _line_program(line)
+    if program is None or program in _SHELL_PROGRAMS:
+        return True
+    for segment in _command_segments(line):
+        parsed = _program_and_args(segment)
+        if parsed is None:
+            continue
+        name = parsed[0].rsplit("/", 1)[-1].lower()
+        if name in _SHELL_PROGRAMS and _is_bare_interpreter(name, parsed[1]):
+            return True
+    return False
 
 
 def _strip_heredoc_bodies(command: str) -> str:
@@ -185,8 +225,7 @@ def _strip_heredoc_bodies(command: str) -> str:
         if not delimiters:
             continue
 
-        program = _line_program(line)
-        drop_body = program is not None and program not in _SHELL_PROGRAMS
+        drop_body = not _heredoc_body_may_run(line)
 
         for delimiter in delimiters:
             body: list[str] = []
@@ -214,11 +253,10 @@ def _strip_heredoc_bodies(command: str) -> str:
 _WRAPPER_OPERAND = re.compile(r"\A\d+(\.\d+)?[smhd]?\Z")
 
 # Programs that run their argument as the real command, so a rule written for
-# the inner command should still see it. This mirrors the wrapper set Claude
-# Code strips before matching its own Bash permission rules -- adopted rather
-# than invented so the guard and the harness agree on what "the command" means.
-# `command -v` is deliberately absent: it looks a command up instead of running
-# it.
+# the inner command should still see it. This is the wrapper set Claude Code
+# strips before matching its own Bash permission rules, plus `sudo`, `env` and
+# `exec`. `command -v` is deliberately absent: it looks a command up instead of
+# running it.
 _TRANSPARENT_WRAPPERS = frozenset(
     {
         "sudo",
@@ -230,27 +268,47 @@ _TRANSPARENT_WRAPPERS = frozenset(
         "command",
         "builtin",
         "noglob",
+        "env",
+        "exec",
     }
 )
 
+#: Wrapper options whose value is a separate token. Unskipped, that value reads
+#: as the program: `sudo -u root git clean -fdx` would run something called "root".
+_WRAPPER_VALUE_OPTIONS = {
+    "sudo": frozenset({"-u", "-g", "-h", "-p", "-C", "-D", "-R", "-T", "-r", "-t", "-U"}),
+    "env": frozenset({"-u", "-C", "-P", "--unset", "--chdir"}),
+    "timeout": frozenset({"-s", "-k", "--signal", "--kill-after"}),
+    "exec": frozenset({"-a"}),
+}
+
+#: Shell words that can stand before a command without being one, so the command
+#: after `then` or `{` is judged like any other.
+_SHELL_KEYWORDS = frozenset({"if", "then", "elif", "else", "while", "until", "do", "{", "!"})
+
 
 def _program_and_args(segment: list[str]) -> tuple[str, list[str]] | None:
-    """Return (program, remaining tokens), skipping leading env-assignments and
-    wrappers that run their argument as the real command, so the checks below
-    reason about what actually executes.
+    """Return (program, remaining tokens), skipping leading shell keywords,
+    env-assignments and wrappers that run their argument as the real command,
+    so the checks below reason about what actually executes.
     """
     index = 0
     while index < len(segment):
         token = segment[index]
-        if token.rsplit("/", 1)[-1] in _TRANSPARENT_WRAPPERS:
+        if token in _SHELL_KEYWORDS:
+            index += 1
+            continue
+        wrapper = token.rsplit("/", 1)[-1]
+        if wrapper in _TRANSPARENT_WRAPPERS:
             # `command -v foo` queries rather than runs; do not step over it.
             if token == "command" and segment[index + 1 : index + 2] == ["-v"]:
                 break
             index += 1
             # Step over the wrapper's own options and duration operand so the
             # next token really is the command it runs.
+            value_options = _WRAPPER_VALUE_OPTIONS.get(wrapper, frozenset())
             while index < len(segment) and segment[index].startswith("-"):
-                index += 1
+                index += 2 if segment[index] in value_options else 1
             if index < len(segment) and _WRAPPER_OPERAND.match(segment[index]):
                 index += 1
             continue
@@ -388,11 +446,13 @@ def _first_operand_index(args: list[str], value_options: frozenset = frozenset()
     return index
 
 
-# Programs that execute a payload argument as a fresh command. Without stepping
-# into these, `bash -c "kubectl delete pod"` reads as a single `bash` call whose
-# arguments happen to contain words, and the destructive command inside it is
-# invisible to every rule below.
-_NESTED_PAYLOAD_FLAG = {"bash": "-c", "sh": "-c", "zsh": "-c", "dash": "-c", "ksh": "-c"}
+# Shells that execute the argument after `-c` as a fresh command. Without
+# stepping into these, `bash -c "kubectl delete pod"` reads as a single `bash`
+# call whose arguments happen to contain words, and the destructive command
+# inside it is invisible to every rule below. The `c` may sit in a cluster:
+# `bash -lc` is the usual spelling for a login shell.
+_PAYLOAD_SHELLS = frozenset({"bash", "sh", "zsh", "dash", "ksh"})
+_PAYLOAD_FLAG = re.compile(r"\A-[A-Za-z]*c[A-Za-z]*\Z")
 
 #: Database clients whose arguments can carry SQL. `DROP DATABASE` has no
 #: program position of its own -- it is always an argument -- so it is scoped to
@@ -412,10 +472,14 @@ _MAX_NESTING_DEPTH = 2
 
 def _nested_payloads(program: str, args: list[str]) -> list[str]:
     """Command strings this invocation hands to another interpreter."""
-    flag = _NESTED_PAYLOAD_FLAG.get(program)
-    if flag is not None and flag in args:
-        index = args.index(flag)
-        return args[index + 1 : index + 2]
+    if program in _PAYLOAD_SHELLS:
+        for index, token in enumerate(args):
+            if _PAYLOAD_FLAG.match(token):
+                return args[index + 1 : index + 2]
+        return []
+    if program == "eval":
+        # The shell joins the arguments with spaces and runs the result.
+        return [" ".join(args)]
     if program == "ssh":
         # The first operand is the destination; everything after it is the remote
         # command, sliced verbatim so it keeps its own flags (rebuilding from
@@ -439,6 +503,15 @@ def _nested_payloads(program: str, args: list[str]) -> list[str]:
     return []
 
 
+def _names_whole_tree(pathspecs: list[str]) -> bool:
+    """Whether a pathspec covers the current directory, a parent, or the whole repository."""
+    return any(
+        spec in {":", ":/", "*", "./*", ":/*"}
+        or all(part in {".", ".."} for part in os.path.normpath(spec).split("/"))
+        for spec in pathspecs
+    )
+
+
 def _is_destructive_git(args: list[str], flags: set[str], positionals: list[str]) -> bool:
     """Whether a git invocation destroys uncommitted work, a ref, or published history.
 
@@ -447,6 +520,10 @@ def _is_destructive_git(args: list[str], flags: set[str], positionals: list[str]
     checkout main`, `git restore --source=HEAD~1 file.ts`, `git stash`, `git
     branch -d merged` and `git push origin main` are ordinary work and stay
     allowed; only their forcing spellings are denied.
+
+    A pathspec counts as a flag here when it names the whole tree: `git restore
+    .` and `git checkout -- .` discard every uncommitted change, while undoing
+    one named file is routine.
 
     `--force-with-lease` is deliberately left allowed. Refusing to overwrite
     work it has not seen is the entire point of that spelling, so denying it
@@ -462,11 +539,18 @@ def _is_destructive_git(args: list[str], flags: set[str], positionals: list[str]
     verb = positionals[0]
     operands = positionals[1:]
     force = "f" in flags
-    if verb in {"checkout", "restore"}:
-        # `-f` on either always means "discard whatever is in the worktree",
-        # with or without a pathspec, so no operand is required. `--worktree` is
-        # restore's own spelling for the same thing and carries no short letter.
-        return force or "--worktree" in args
+    if verb == "checkout":
+        # `-f` always means "discard whatever is in the worktree", with or
+        # without a pathspec, so no operand is required.
+        return force or _names_whole_tree(operands)
+    if verb == "restore":
+        # `--worktree` is restore's own spelling for discarding, and what it does
+        # unless `--staged` limits it to the index.
+        if force or "--worktree" in args or "W" in flags:
+            return True
+        return not ("--staged" in args or "S" in flags) and _names_whole_tree(operands)
+    if verb == "switch":
+        return force or "--discard-changes" in args
     if verb == "clean":
         return _is_destructive_git_clean(flags, positionals)
     if verb == "reset":
@@ -476,7 +560,9 @@ def _is_destructive_git(args: list[str], flags: set[str], positionals: list[str]
     if verb == "branch":
         return "D" in flags or ("d" in flags and force)
     if verb == "push":
-        return force
+        # A leading `+` forces that one refspec; `--mirror` forces every ref and
+        # deletes the ones missing locally.
+        return force or "--mirror" in args or any(spec.startswith("+") for spec in operands)
     if verb == "filter-branch":
         # Unconditional: rewriting every commit is the only thing it does.
         return True
@@ -560,14 +646,15 @@ def _is_bare_interpreter(program: str, args: list[str]) -> bool:
     return True
 
 
-def _fetches_into_an_interpreter(segments: list[list[str]]) -> bool:
+def _fetches_into_an_interpreter(segments: list[tuple[list[str], bool]]) -> bool:
     """Whether one segment fetches a URL while another runs an interpreter on stdin.
 
-    `_command_segments` drops the operator that joined two segments, so this
-    cannot literally require a pipe; the bare-interpreter test does that work
-    instead. It is also what keeps the two-step form allowed -- `curl -o x.sh
-    URL; sh ./x.sh` names its script -- because fetching is not the problem and
-    a shell with an operand is ordinary.
+    Segments do not keep the operator that joined them, so this cannot literally
+    require a pipe; the bare-interpreter test does that work instead. It is also
+    what keeps the two-step form allowed -- `curl -o x.sh URL; sh ./x.sh` names
+    its script -- because fetching is not the problem and a shell with an
+    operand is ordinary. So is an interpreter with its own stdin redirect, such
+    as `curl -o a.json URL && python3 - <<'PY'`: it never reads the download.
 
     This is a speed bump, not a boundary: fetching to a file and running it in
     two steps is still possible, and that is fine. The value is that the
@@ -575,7 +662,7 @@ def _fetches_into_an_interpreter(segments: list[list[str]]) -> bool:
     """
     fetches = False
     interprets = False
-    for segment in segments:
+    for segment, own_stdin in segments:
         parsed = _program_and_args(segment)
         if parsed is None:
             continue
@@ -583,7 +670,7 @@ def _fetches_into_an_interpreter(segments: list[list[str]]) -> bool:
         program = program.rsplit("/", 1)[-1].lower()
         if program in _FETCH_PROGRAMS:
             fetches = True
-        if _is_bare_interpreter(program, args):
+        if _is_bare_interpreter(program, args) and not own_stdin:
             interprets = True
     return fetches and interprets
 
@@ -636,10 +723,10 @@ def _find_destructive_rule(command: str, depth: int = 0) -> str | None:
         rule = _find_destructive_rule(payload, depth + 1)
         if rule is not None:
             return rule
-    segments = _command_segments(command)
+    segments = _segments_with_stdin(command)
     if _fetches_into_an_interpreter(segments):
         return _PIPE_TO_SHELL
-    for segment in segments:
+    for segment, _ in segments:
         parsed = _program_and_args(segment)
         if parsed is None:
             continue
@@ -651,7 +738,9 @@ def _find_destructive_rule(command: str, depth: int = 0) -> str | None:
         for payload in _nested_payloads(program, args):
             if not payload:
                 continue
-            if program in _STDIN_INTERPRETERS and _substitution_fetches(payload):
+            if (program == "eval" or program in _STDIN_INTERPRETERS) and _substitution_fetches(
+                payload
+            ):
                 return _PIPE_TO_SHELL
             rule = _find_destructive_rule(payload, depth + 1)
             if rule is not None:
@@ -704,8 +793,37 @@ def _is_within(path: str, base: str) -> bool:
     return path == base or path.startswith(base.rstrip("/") + "/")
 
 
+def _project_directories() -> list[str]:
+    """Where the session is working: the hook's cwd and the project Claude Code names."""
+    candidates = [os.environ.get("CLAUDE_PROJECT_DIR", "")]
+    # A deleted cwd has nothing left in it to protect.
+    with suppress(OSError):
+        candidates.append(os.getcwd())
+    return [_normalize_target(path) for path in candidates if os.path.isabs(path)]
+
+
+#: Deleting one of these, or a directory that holds one, takes the user's work.
+_WORK_DIRECTORIES = [
+    path for path in (_REAL_HOME, *_project_directories()) if path is not None and path != "/"
+]
+
+#: Directories holding other users' homes and mounted disks.
+_MOUNT_PARENTS = frozenset({"/users", "/home", "/volumes", "/mnt", "/media"})
+
+
+def _holds_work(path: str) -> bool:
+    """Whether `path` is a mount point, a home, or a directory containing the user's work.
+
+    Compared without case, since macOS and Windows filesystems ignore it.
+    """
+    folded = path.casefold()
+    if folded in _MOUNT_PARENTS or os.path.dirname(folded) in _MOUNT_PARENTS:
+        return True
+    return any(_is_within(work.casefold(), folded) for work in _WORK_DIRECTORIES)
+
+
 def _is_catastrophic_target(arg: str) -> bool:
-    """Whether an `rm` operand names the filesystem root or the user's home.
+    """Whether an `rm` operand names the filesystem root, the user's home, or a parent of work.
 
     Three spellings reach here, and the same deletion must be denied in all of
     them. Nothing expands an operand before this point -- shlex does not glob,
@@ -726,7 +844,14 @@ def _is_catastrophic_target(arg: str) -> bool:
     normalized = _normalize_target(arg)
     if normalized == "/":
         return True
-    return _REAL_HOME is not None and _is_within(normalized, _REAL_HOME)
+    if _REAL_HOME is not None and _is_within(normalized, _REAL_HOME):
+        return True
+    # Left to the unverifiable-target rule, whose message explains the glob.
+    if _is_unverifiable_target(arg):
+        return False
+    # `<dir>/*` empties the directory.
+    normalized = normalized.removesuffix("/*")
+    return os.path.isabs(normalized) and _holds_work(normalized)
 
 
 def _is_destructive_rm(program: str, flags: set[str], positionals: list[str]) -> bool:

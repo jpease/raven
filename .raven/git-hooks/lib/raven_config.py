@@ -41,6 +41,8 @@ environ)`` prefers the root a git hook names in ``RAVEN_REPO_ROOT``.
 
 from __future__ import annotations
 
+import os
+import subprocess
 from collections.abc import Mapping
 from pathlib import Path
 
@@ -166,6 +168,45 @@ def parse_bool(value: str) -> bool | None:
     if stripped == "false":
         return False
     return None
+
+
+#: Extensions that hold program source. Shell, Elixir script and config formats
+#: are left out: `secrets.sh` and `config/secrets.exs` conventionally hold values.
+_SOURCE_SUFFIXES = frozenset(
+    {
+        *(".c", ".cc", ".cpp", ".cs", ".ex", ".go", ".java", ".kt", ".lua"),
+        *(".cjs", ".cts", ".js", ".jsx", ".mjs", ".mts", ".ts", ".tsx"),
+        *(".py", ".pyi", ".rb", ".rs", ".swift"),
+    }
+)
+
+
+def is_committable_source(path: Path) -> bool:
+    """Whether ``path`` is a source file that git would carry.
+
+    The secret guards match names, and ``secrets.py`` is both an ordinary module
+    and a common place to keep credentials. Git tells the two apart: a file that
+    holds credentials is ignored. Anything this cannot establish (no repository,
+    no git, a symbolic link) answers False, so the guard still refuses it.
+    """
+    if path.suffix.lower() not in _SOURCE_SUFFIXES or path.is_symlink():
+        return False
+    directory = path.parent
+    while not directory.is_dir() and directory != directory.parent:
+        directory = directory.parent
+    env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+    try:
+        result = subprocess.run(
+            ["git", "-C", str(directory), "check-ignore", "-q", "--", str(path)],
+            capture_output=True,
+            check=False,
+            env=env,
+            timeout=5,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    # 0 is ignored, 1 is not ignored, and 128 is an error such as no repository.
+    return result.returncode == 1
 
 
 def resolve_repo_root(start: Path) -> Path:

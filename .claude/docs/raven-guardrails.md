@@ -58,9 +58,9 @@ What it leaves alone, and where each is caught instead:
 1. **Codex has no `permissions` equivalent.** Its hook coverage (Bash, `apply_patch`, MCP calls) is the *only* enforcement it gets.
 2. **The hooks are more precise than a glob.** `raven-pre-bash-guard.py` normalizes option clusters (`-rf`, `-fr`, `--recursive --force`), skips an option's value operand (`git -c core.pager=cat clean -fdx` reads as `clean`), and matches at the program position.
 
-The bash guard follows nested payloads (`sh -c …`, herestrings, `ssh`, `xargs`) and applies every rule at every level, so `sh -c 'rm -rf ~'` is denied like `rm -rf ~`.
+The bash guard follows nested payloads (`sh -c …`, `bash -lc …`, `eval`, herestrings, `ssh`, `xargs`), looks past `env`, `sudo` and shell keywords such as `then` and `do`, and applies every rule at every level, so `sh -c 'rm -rf ~'` is denied like `rm -rf ~`. A forced recursive `rm` is also denied on a mount point, on another user's home, and on any directory that contains the project.
 
-The destructive-git set (`reset --hard`, `clean -fdx`, forced `checkout`/`restore`, `stash clear`/`drop`, `branch -D`, forced `push`, `filter-branch`, `update-ref -d`, `reflog expire`) is matched on the subcommand **plus the flag that makes it destructive**: `git checkout main`, `git stash`, `git branch -d merged` and `git push origin main` are ordinary work. `--force-with-lease` stays allowed on purpose. It refuses to overwrite unseen work, and denying it would push people toward plain `--force`.
+The destructive-git set (`reset --hard`, `clean -fdx`, forced `checkout`/`restore`/`switch`, `stash clear`/`drop`, `branch -D`, forced `push` including `+refspec` and `--mirror`, `filter-branch`, `update-ref -d`, `reflog expire`) is matched on the subcommand **plus the flag that makes it destructive**: `git checkout main`, `git stash`, `git branch -d merged` and `git push origin main` are ordinary work. `git restore .` and `git checkout -- .` are denied because they discard every change; undoing one named file stays allowed. `--force-with-lease` stays allowed on purpose. It refuses to overwrite unseen work, and denying it would push people toward plain `--force`.
 
 ### What the native layer cannot catch
 
@@ -81,8 +81,9 @@ These gaps come from glob/prefix matching. Broadening a native rule to close one
 
 The hook matches basenames and directory segments, as the deny rules did. Read and Edit rules use gitignore syntax, where a **bare filename with no slash matches at any depth** (`Read(.env)` equals `Read(**/.env)`), so `packages/api/.env` was covered without a `**/` entry ([Claude Code permissions](https://code.claude.com/docs/en/permissions.md)). A directory segment like `secrets/**` also matches at any depth *in a deny rule*; an allow rule anchors it.
 
-Three decisions behind the secret-path entries:
+Four decisions behind the secret-path entries:
 
+- **A module named like a secret is allowed when git would carry it.** `pkg/secrets.py`, `credentials.ts` and `id_map.go` are readable and editable unless git ignores them or they sit in a `secrets/` directory. An ignored `secrets.py`, a link, a data or shell file, and any file outside a repository stay denied, in both guards.
 - **`.env.*` deliberately catches `.env.example` too.** Exempting the template would mean listing secret-bearing variants and missing an unlisted one (`.env.prod`). The cost is small: the guard covers file-read tools only, so `cat .env.example` through Bash still works.
 - **Keys and dotfiles.** `id_*` (not `*.pub`), `.netrc`, `.git-credentials`, `.pypirc` are denied for reads and edits. `.npmrc` follows `[edit_guard] protected_paths_decision` (`ask`, or `warn`).
 - **`.envrc` is in scope.** direnv's file is a shell script that commonly exports the same secrets.

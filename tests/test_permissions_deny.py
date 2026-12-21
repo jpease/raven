@@ -354,6 +354,10 @@ OPTION_BEARING_CASES: list[tuple[str, str, bool]] = [
     # hook denies it regardless of operand, because `-f` on checkout always
     # means "discard whatever is in the worktree" (issue #210).
     ("git checkout -f (no pathspec)", "git checkout -f", False),
+    # NOT mitigated: a `+refspec` behind a git global option. The rule that
+    # reaches it, `Bash(git * push * +*)`, also denies a commit whose message
+    # mentions a push and a `+`.
+    ("git -C ... push +refspec", "git -C /tmp push origin +main", False),
     # NOT mitigated: the SQL "drop database" check is a raw, case-
     # insensitive substring match with no program-position/subcommand shape
     # to anchor a Bash prefix/wildcard rule on. Only the literal upper- and
