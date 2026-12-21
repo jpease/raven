@@ -195,11 +195,8 @@ and prose checks, validates the installed shape, runs a self-upgrade dry run
 and apply, then ruff, pyright (if installed) and the unit tests. It needs Raven
 already installed here (`.raven/config.toml` and the `AGENTS.md` managed block);
 on a fresh clone run `python scripts/raven.py install <language>` first. It is
-safe from a linked worktree: the Git hooks prefer that checkout's scripts and
-fall back to the main checkout's installed hooks when needed. The pre-commit
-hook checks added Markdown and plain-text prose for rhetorical contrasts such
-as `X, not Y`. It exempts inline code corrections and unchanged Raven guidance
-so installs and upgrades can be committed.
+safe from a linked worktree, since the git hooks are shims that run each
+checkout's own scripts.
 
 `scripts/eval.py` runs task scenarios through the local `claude`, `codex` or
 `agy` CLI, with and without Raven, and grades what each run left behind. It

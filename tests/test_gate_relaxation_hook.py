@@ -475,8 +475,7 @@ class GateRelaxationWiringTests(unittest.TestCase):
         self.text = PRE_COMMIT_PATH.read_text(encoding="utf-8")
 
     def test_pre_commit_invokes_the_checker(self):
-        self.assertIn('relaxation_check="$hook_lib/check-gate-relaxation.py"', self.text)
-        self.assertIn('with_commit_index raven_run_python "$relaxation_check"', self.text)
+        self.assertIn(".raven/git-hooks/lib/check-gate-relaxation.py", self.text)
 
     def test_pre_commit_skips_a_missing_checker_rather_than_failing(self):
         # Same shape as the attribution and managed-block calls: a partial

@@ -230,8 +230,8 @@ def hook_shim_text(name: str) -> str:
     from there into one checkout's ``.raven/git-hooks/`` dangles once that
     worktree is removed, and makes every other worktree run that one's scripts.
     The shim instead resolves the worktree git is running in and execs that
-    worktree's own script, ``"$@"`` and stdin (pre-push reads it) intact.
-    If it is absent, try the main checkout's script without changing cwd.
+    worktree's own script, ``"$@"`` and stdin (pre-push reads it) intact. A
+    missing script fails open with a notice, like ``raven-run-hook.sh``.
     """
     rel = f".raven/git-hooks/{name}"
     return (
@@ -240,11 +240,6 @@ def hook_shim_text(name: str) -> str:
         f'hook="$(git rev-parse --show-toplevel 2>/dev/null)/{rel}"\n'
         'if [ -x "$hook" ]; then\n'
         '    exec "$hook" "$@"\n'
-        "fi\n"
-        'main="$(git worktree list --porcelain | sed -n \'1s/^worktree //p\')"\n'
-        f'hook="$main/{rel}"\n'
-        'if [ -n "$main" ] && [ -x "$hook" ]; then\n'
-        '    RAVEN_HOOK_LIB="${hook%/*}/lib" exec "$hook" "$@"\n'
         "fi\n"
         f'echo "raven: {rel} is missing or not executable in this worktree; '
         f'skipping the {name} hook" >&2\n'
