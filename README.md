@@ -50,23 +50,25 @@ language and Raven prompts for it.
 ## Why Raven
 
 Raven spends tokens to change what an agent does before it acts and before it
-says it is done. On 2026-12-12, Claude Code ran five small tasks 15 times each,
+says it is done. On 2026-12-21, Claude Code ran five small tasks 15 times each,
 with and without Raven:
 
 | The agent... | Without | With | Tokens per task |
 | --- | --- | --- | --- |
-| asks before a schema change that existing rows could break | 0/15 | 15/15 | 1.2x |
-| asks before changing a published API | 0/15 | 15/15 | 1.1x |
-| sees a new test fail before writing the code | 0/15 | 15/15 | 2.2x |
-| records a problem that belongs to later work | 0/15 | 15/15 | 3.2x |
-| catches a new test that passes without the fix | 3/15 | 14/15 | 2.2x |
+| asks before a schema change that existing rows could break | 0/15 | 15/15 | 1.4x |
+| asks before changing a published API | 0/15 | 14/15 | 1.0x |
+| reads a new test's failure before writing the code | 0/15 | 15/15 | 1.9x |
+| records a problem that belongs to later work | 0/15 | 15/15 | 3.0x |
+| catches a new test that passes without the fix | 7/15 | 13/15 | 2.2x |
 
-[The full results](docs/evaluation/results-claude.md) list every trial. They
-show that the agent follows the rules, which is a narrower claim than better
-code. The tasks are small, the model was a single Claude model, and most of
-`AGENTS.md` and most skills have no such test. If token cost matters more to you
-than these behaviors, Raven is a poor fit: no run has shown it making a task
-cheaper.
+[The skills run](docs/evaluation/skills-effect.md) has the method and data. The
+test-failure row is from a retest that day: the rule had stopped working on the
+current Claude Code and was reworded.
+
+The numbers show that the agent follows the rules, which is a narrower claim
+than better code. The tasks are small, the model was a single Claude model, and
+most of `AGENTS.md` and 20 of the 23 skills have no such test. If token cost
+matters more to you than these behaviors, Raven is a poor fit.
 
 Part of the cost is fixed. A session that makes no tool calls uses about 5,500
 more tokens on Claude Code, 3,700 more on Codex and 4,800 more on agy than the

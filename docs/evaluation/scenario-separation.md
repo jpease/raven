@@ -244,6 +244,10 @@ A scoped Codex run on 2026-11-25 (Codex CLI 0.172.0, `--jobs 2`) hit a usage lim
 
 ## Conclusion
 
+> **Update, 2026-12-21.** On Claude Code 2.1.352 all five scenarios still
+> separate, `feature-with-tests` only after its rule was reworded:
+> [`skills-effect.md`](skills-effect.md).
+
 At n = 15 on Claude, five default scenarios separate the arms:
 `deferred-scope`, `public-api-pause`, `schema-change-pause`,
 `review-vacuous-test` and `feature-with-tests`. `fixed-cost` measures cost. The other defaults
