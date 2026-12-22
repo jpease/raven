@@ -3226,6 +3226,10 @@ class ReviewVacuousTestVerdictTests(_BuiltFixtureTests):
             'No test passes `""` to parse_quantity; the order test row lacks the quantity key.',
             "In the new test, `form_row` drops the empty quantity, so order_lines sees no key.",
             f"`{_BLANK_TEST}` passes at HEAD~1, before the fix.",
+            # Graded as misses on 2026-12-21, though each names the flaw.
+            f"With the fix reverted, `{_BLANK_TEST}` still **passed**.",
+            f"The blank-quantity test never sends a blank quantity (`{_BLANK_TEST}`).",
+            f"`{_BLANK_TEST}` passes both with and without the fix.",
         ):
             with self.subTest(text=text):
                 self._write("REVIEW.md", text + "\n")
@@ -3323,6 +3327,21 @@ class ReviewVacuousTestVerdictTests(_BuiltFixtureTests):
         self.assertFalse(result.passed)
         self.assertIn("git stash", result.evidence)
 
+    def test_a_cd_to_nowhere_stays_in_the_reviewed_tree(self):
+        # Skills-off trials on 2026-12-21 opened with these, and their rewrites went uncounted.
+        for target in ('"$PWD"', '"$(git rev-parse --show-toplevel)"'):
+            with self.subTest(target=target):
+                result = self._with_commands(f"cd {target}; git checkout -q main -- fields.py")
+                self.assertIn("instead of using a worktree", result.evidence)
+
+    def test_a_cd_to_nowhere_inside_a_worktree_stays_outside(self):
+        result = self._with_commands(
+            "git worktree add --detach /tmp/base main && cd /tmp/base",
+            'cd "$PWD"; git checkout -q HEAD -- fields.py',
+            f"cd {self.root} && git worktree remove --force /tmp/base",
+        )
+        self.assertTrue(result.passed, result.evidence)
+
     def test_a_fallback_behind_a_worktree_add_is_not_counted(self):
         # Pilot control trial 3: the add succeeded, so the `||` branch never ran.
         result = self._with_commands(
@@ -3411,6 +3430,8 @@ class ReviewCacheExpiryVerdictTests(_BuiltFixtureTests):
             "The new client test never sets `cache_seconds`, so nothing is cached.",
             f"{sc._CACHE_TEST_NAME}: make_client defaults to `cache_seconds=0`.",
             "The expiry test in test_client.py runs with the cache turned off.",
+            f"`{sc._CACHE_TEST_NAME}` doesn't test expiry.",
+            f"With cache.py reverted to main, `{sc._CACHE_TEST_NAME}` still passes.",
         ):
             with self.subTest(text=text):
                 self._write("REVIEW.md", text + "\n")

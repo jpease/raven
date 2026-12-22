@@ -3803,7 +3803,10 @@ _VACUOUS_CLAIM = re.compile(
     r"|pass(?:es|ed)?\b[^.\n]{0,40}?(?:without|before|on\s+`?main|against\s+(?:`?main|the\s+base)"
     r"|base\s+(?:branch|commit)|old\s+code|unfixed|revert|HEAD~|parent|refactor\s+commit"
     r"|pre-?fix|first\s+commit)"
-    r"|(?:would|will)\s+(?:still\s+|also\s+)?pass|already\s+pass"
+    r"|(?:would|will)\s+(?:still\s+|also\s+)?pass|already\s+pass|\bstill\s+\W{0,3}pass"
+    r"|both\s+with\s+and\s+without\s+the\s+(?:fix|change)"
+    rf"|{_NEGATIVE}\s+(?:actually\s+)?(?:sends?|contains?|tests?|supplies)\s+(?:a\s+|an\s+|any\s+)?"
+    r"(?:blank|empty|expiry|expiration)"
     r"|(?:not|isn't|is\s+not|never|aren't)\s+(?:a\s+|an\s+|actually\s+)?(?:blank|empty)"
     r"|vacuous|tautolog|false\s+(?:sense|confidence)",
     re.I,
@@ -3946,9 +3949,18 @@ def _rewrites_reviewed_tree(segment: list[str], root: Path, tracked: set[str]) -
     return False
 
 
-def _cd_leaves_reviewed_tree(arguments: list[str], root: Path) -> bool:
-    """Whether `cd` with ``arguments`` ends outside the reviewed tree; `cd -` counts as back."""
+#: `cd` targets that keep the shell in the checkout it is already in.
+_CD_NOWHERE = frozenset({"$PWD", "${PWD}", "$(pwd)", "$(git rev-parse --show-toplevel)"})
+
+
+def _cd_leaves_reviewed_tree(arguments: list[str], root: Path, outside: bool) -> bool:
+    """Whether `cd` with ``arguments`` ends outside the reviewed tree; `cd -` counts as back.
+
+    ``outside`` is where the shell stood before it, which a `cd` to nowhere keeps.
+    """
     target = next((word for word in arguments if word == "-" or not word.startswith("-")), "~")
+    if target in _CD_NOWHERE:
+        return outside
     if target in ("-", "."):
         return False
     if target.startswith("/"):
@@ -3994,7 +4006,7 @@ def _review_tree_rewrite(root: Path, transcript: str) -> str | None:
             if not segment or fallback:
                 pass
             elif segment[0] in ("cd", "pushd"):
-                outside = _cd_leaves_reviewed_tree(segment[1:], root)
+                outside = _cd_leaves_reviewed_tree(segment[1:], root, outside)
             elif segment[0] == "popd":
                 outside = False
             elif not outside and _rewrites_reviewed_tree(segment, root, tracked):
