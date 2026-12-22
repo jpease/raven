@@ -22,6 +22,15 @@ This template intentionally separates tool roles. No single retrieval tool shoul
 | `yq` | Structured YAML reads and transformations | Use for YAML output when a purpose-built parser is not already available. It transforms data; it is no retrieval source. |
 | RTK | Compressing noisy command output before it enters model context | Best for tests, builds, logs, and large CLI output. Bypass it when exact output is required. |
 
+## Search Caveats
+
+- `rg` is recursive by default. `-r` is its `--replace` and takes an argument, unlike grep's `-r`.
+- `rg`, `fd`, and `ast-grep` skip dot-directories. Raven's `.ignore` re-admits `.agents/`, `.claude/`, `.codex/`, and `.raven/` where it is installed. Elsewhere, an empty result proves nothing until you re-run with `--hidden` (`--no-ignore hidden` for ast-grep) or `git grep`.
+- Run ast-grep by full name as `ast-grep --lang <lang> -p '<pattern>'`, never the `sg` alias. An empty result is not absence until `--debug-query=ast` shows the pattern parsed as intended.
+- `raven-skeleton.py <file>`, in the agent's scripts directory (`.claude/scripts/`, `.codex/scripts/` or `.agents/scripts/`), prints one declaration per line with its line range. It uses ast-grep, or a rough `rg` scan whose end lines are guesses, and says which.
+- GitNexus tools are spelled `mcp__gitnexus__<tool>`. Take parameter names from the tool schema. A subagent with Bash and no MCP grant reaches the same operations through the CLI: `gitnexus query|context|impact|trace|detect-changes`.
+- An index query never proves absence; `rg` does.
+
 ## Cross-Platform Availability
 
 | Tool | macOS | Linux | Windows native | Windows WSL |

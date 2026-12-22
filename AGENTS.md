@@ -65,7 +65,7 @@ This repository is Raven itself: the reusable template library and installer for
 - This repository records `[mcp] optional = []` in `.raven/config.toml` and wires no code-index MCP server. Dogfooding the shipped guidance means `rg` and LSP first.
 - A maintainer who wants GitNexus or CodeGraph adds the server in `.claude/settings.local.json` or user-level MCP config. Keep `.gitnexusrc` at `{"skipContextFiles": true}` so `gitnexus analyze` does not write a MUST-style block into this file.
 
-<!-- RAVEN:BEGIN sha256=556fd7328f0806763805ece47fc52057cae902ddbe499e1f6d8b27eb5f050ef7 -->
+<!-- RAVEN:BEGIN sha256=b36a16b420426e0d3369c7abc6a0f235416936573a5e0152f0eef1da7238678c -->
 # AGENTS.md
 
 ## Canonical Context
@@ -84,6 +84,8 @@ This repository is Raven itself: the reusable template library and installer for
   - `lsp-mcp`, `semgrep`: tool setup.
   - `tool-assessment`: choosing retrieval tools.
   - `antipatterns`: working where a repeat failure is recorded.
+  - `ci-failures`: a check is red in CI.
+  - `delegation`: briefing a subagent.
   - `precedents`: before asking something a past decision settles.
 - A managed block from another tool is authoritative for that tool's commands, syntax, and resource names. These workflow guardrails still apply.
 
@@ -105,14 +107,14 @@ Use the cheapest adequate source before reading full files.
 - Batch independent reads, searches, and inspections per turn.
 - Skeleton-first: for a large or unfamiliar file, get a symbol map (LSP document symbols, or `ast-grep`/`rg`), then read only the needed ranges.
 - Return concise findings before editing.
-- When two literal `rg` guesses miss, switch tools rather than iterating term variations. An index query is discovery only, so verify with `rg`, LSP, or tests before changing code. Tool spellings, flags, and dot-directory caveats live in `raven-codebase-discovery`.
+- When two literal `rg` guesses miss, switch tools rather than iterating term variations. An index query is discovery only, so verify with `rg`, LSP, or tests before changing code. Tool spellings, flags, and dot-directory caveats live in the `tool-assessment` doc.
 - Stop when two or more appropriate tools have failed to locate a credible file, symbol, or integration point. Summarize what was tried, then delegate or ask.
 - Tool availability comes from the session capability roster. If no roster is present, probe before relying on a non-baseline tool. A listed MCP server may still be unapproved or unconnected; treat a failed call as information about the session.
 - A listed code index is an optional aid whose results are discovery only; say so if it is stale. A configured MCP server is not an index.
 
 ## Delegation
 
-Delegate or ask when the scope of a task exceeds what targeted retrieval can resolve in the main context. Use the `raven-delegate-or-inline` skill for the decision criteria, delegation mechanics, and anti-habit checks. Raven ships `raven-security-reviewer`, `raven-refactor-reviewer`, `raven-code-reviewer`, `raven-test-debugger`, `raven-codebase-cartographer`, and `raven-prose-reviewer` as subagents across Claude Code, Codex, and Antigravity CLI for common audits. Sub-agent returns end with `## Out Of Scope Findings`, recorded per Editing Rules.
+Delegate or ask when the scope of a task exceeds what targeted retrieval can resolve in the main context. Work inline by default, and read `.claude/docs/raven-delegation.md` before briefing a subagent. Raven ships `raven-security-reviewer`, `raven-refactor-reviewer`, `raven-code-reviewer`, `raven-test-debugger`, `raven-codebase-cartographer`, and `raven-prose-reviewer` as subagents across Claude Code, Codex, and Antigravity CLI for common audits. Sub-agent returns end with `## Out Of Scope Findings`, recorded per Editing Rules.
 
 ## Shell Command Policy
 
@@ -162,7 +164,7 @@ Otherwise keep going; do not stop to report status or offer to continue.
 - A task ends in success, progression (one blocker removed, the next isolated with evidence), or stop. Progression is an acceptable end state; report it plainly.
 - Stop and report when the same test has failed after three consecutive fixes aimed at it, when a fix needs code the task did not scope, or when the diff grows while the failing signal does not change.
 - Do not keep patching once the work stops converging; hand off through `raven-plan` to a fresh session.
-- `raven-task-complete` states the test for each of the three states; `raven-debug-failure`'s `When To Stop` covers the narrower case where ownership was never found.
+- `raven-task-complete` states the test for each of the three states.
 
 ## Asking And Agreeing
 

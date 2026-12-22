@@ -205,8 +205,8 @@ COMPONENT_PATHS = {
 }
 STARTER_TOOL_CONFIG_PATHS = set(COMPONENT_PATHS["tool_configs"])
 # Adapter helper scripts get their own switch rather than riding along with
-# `hooks`: skills call them directly (see raven-skeleton, raven-project-
-# lifecycle, raven-tool-bootstrap), so a repo that declines hook enforcement
+# `hooks`: skills call them directly (see raven-project-lifecycle,
+# raven-tool-bootstrap), so a repo that declines hook enforcement
 # still needs the scripts those skills invoke.
 CLAUDE_COMPONENT_PATHS = {
     "settings": [".claude/settings.json"],
@@ -316,8 +316,8 @@ class LaneClaim(NamedTuple):
 # Lanes claimed by both a Raven skill and a skill from a declared source.
 #
 # Declared, never inferred. Name and description similarity would miss the
-# cases that matter -- the strongest real pair, `raven-debug-failure` and
-# `systematic-debugging`, shares no tokens -- and invent ones that do not. A
+# cases that matter -- `raven-task-complete` and `verification-before-completion`
+# share no tokens -- and invent ones that do not. A
 # row here is an opinion Raven is willing to state and a test can check.
 #
 # This is data: adding a row requires no code change. A row is evaluated only
@@ -341,14 +341,6 @@ LANE_CLAIMS = (
         "repo guards and duplicate-check funnel",
     ),
     LaneClaim(
-        "debugging",
-        "raven-debug-failure",
-        "superpowers",
-        "systematic-debugging",
-        "raven",
-        "CI-failure handling upstream lacks",
-    ),
-    LaneClaim(
         "completion",
         "raven-task-complete",
         "superpowers",
@@ -363,14 +355,6 @@ LANE_CLAIMS = (
         "requesting-code-review",
         "raven",
         "antipattern registry and Semgrep promotion",
-    ),
-    LaneClaim(
-        "delegation",
-        "raven-delegate-or-inline",
-        "superpowers",
-        "dispatching-parallel-agents",
-        "raven",
-        "inline-vs-delegate decision upstream does not make",
     ),
 )
 
