@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 import venv
@@ -158,6 +159,71 @@ class PythonCheckStagedTest(unittest.TestCase):
     def test_a_tree_with_no_python_files_passes(self) -> None:
         result = self._check_staged()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+
+@unittest.skipUnless(
+    all(shutil.which(tool) for tool in ("just", "ruff", "pyright")),
+    "needs just, ruff and pyright",
+)
+class PythonInstallCommitTest(unittest.TestCase):
+    """The first commits after installing into a project with its own `pyproject.toml`."""
+
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.repo = Path(tmp.name) / "repo"
+        self.repo.mkdir()
+        self.env = {
+            **{key: value for key, value in os.environ.items() if not key.startswith("GIT_")},
+            "GIT_CONFIG_GLOBAL": os.devnull,
+            "GIT_CONFIG_NOSYSTEM": "1",
+            "GIT_AUTHOR_NAME": "t",
+            "GIT_AUTHOR_EMAIL": "t@example.com",
+            "GIT_COMMITTER_NAME": "t",
+            "GIT_COMMITTER_EMAIL": "t@example.com",
+        }
+        self._run("git", "init", "-q")
+
+    def _run(self, *argv: str) -> subprocess.CompletedProcess:
+        return subprocess.run(argv, cwd=self.repo, env=self.env, capture_output=True, text=True)
+
+    def _install(self, pyproject: str) -> None:
+        (self.repo / "pyproject.toml").write_text(pyproject, encoding="utf-8")
+        config = self.repo / ".raven" / "config.toml"
+        config.parent.mkdir()
+        config.write_text(
+            'schema = 1\ntemplate = "python"\n\n'
+            "[components.antigravity]\nhooks = true\nscripts = true\n",
+            encoding="utf-8",
+        )
+        script = str(raven.REPO_ROOT / "scripts" / "raven.py")
+        installed = self._run(sys.executable, script, "install", "python")
+        self.assertEqual(installed.returncode, 0, installed.stdout + installed.stderr)
+
+    def _commit(self, name: str, text: str) -> subprocess.CompletedProcess:
+        (self.repo / name).write_text(text, encoding="utf-8")
+        self._run("git", "add", "-A")
+        return self._run("git", "commit", "-m", f"feat: add {name}")
+
+    def test_only_the_projects_own_files_can_fail_the_hook(self) -> None:
+        for label, pyproject in {
+            "no ruff table": '[tool.pytest.ini_options]\npythonpath = ["."]\n',
+            "ruff table without the exclude": '[tool.ruff.lint]\nselect = ["F", "PLW1510"]\n',
+        }.items():
+            with self.subTest(label):
+                if (self.repo / ".raven").exists():
+                    self.setUp()
+                self._install(pyproject)
+
+                clean = self._commit("app.py", "VALUE = 1\n")
+                self.assertEqual(clean.returncode, 0, clean.stdout + clean.stderr)
+                self.assertTrue((self.repo / ".agents" / "hooks").is_dir())
+                kept = (self.repo / "pyproject.toml").read_text(encoding="utf-8")
+                self.assertEqual(kept, pyproject)
+
+                broken = self._commit("bad.py", "import os\n")
+                self.assertNotEqual(broken.returncode, 0)
+                self.assertIn("bad.py", broken.stdout + broken.stderr)
 
 
 if __name__ == "__main__":

@@ -45,6 +45,26 @@ class TemplateTests(RavenTestCase):
 
         self.assertEqual(managed - {line.rstrip("/") for line in ignored}, set())
 
+    def test_nested_ruff_config_ships_only_beside_other_raven_files(self):
+        config_path = self.destination / ".raven" / "config.toml"
+        config_path.parent.mkdir()
+
+        def nested(codex: str) -> set[str]:
+            keys = ("config", "hooks", "scripts", "subagents", "rules")
+            lines = "".join(f"{key} = {codex}\n" for key in keys)
+            config_path.write_text(
+                f'schema = 1\ntemplate = "python"\n\n[components.codex]\n{lines}', encoding="utf-8"
+            )
+            config = raven.load_config(self.destination)
+            entries = raven.entries_for_destination(
+                self.template, self.excludes, config, self.destination
+            )
+            return {path for path in entries if path.endswith("/ruff.toml")}
+
+        always = {".agents/ruff.toml", ".claude/ruff.toml", ".raven/ruff.toml"}
+        self.assertEqual(nested("true"), always | {".codex/ruff.toml"})
+        self.assertEqual(nested("false"), always)
+
     def test_starter_tool_configs_are_copied_when_missing(self):
         expected = {
             "python": ["pyproject.toml"],

@@ -1,0 +1,4 @@
+# Raven installs the Python under `.codex/` and lints it at its source. Ruff
+# reads the config nearest each file, so this keeps the project's own ruff
+# settings from failing on code the project did not write.
+exclude = ["*"]

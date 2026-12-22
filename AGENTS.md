@@ -28,7 +28,7 @@ This repository is Raven itself: the reusable template library and installer for
 
 - `just check-fast` runs `scripts/check-staged-relaxation.py`, which enforces Raven's rule against weakening a gate. It blocks a staged change that:
   - adds a `.py` suppression with no rule code or no reason (`# noqa`, `# type: ignore`, `# pyright: ignore`, file-level `ruff: noqa`, `mypy: ignore-errors`);
-  - edits `pyproject.toml`, `ruff.toml`, `pyrightconfig.json`, `mypy.ini`, `setup.cfg`, `tsconfig.json`, or `Cargo.toml` so it checks less;
+  - edits `pyproject.toml`, `ruff.toml`, `pyrightconfig.json`, `mypy.ini`, `setup.cfg`, `tsconfig.json`, or `Cargo.toml` so it checks less, apart from the `ruff.toml` shipped inside Raven's own dot-directories;
   - switches a test off: an unconditional skip, or fewer test functions in a file than before, unless the file is deleted along with a `scripts/` module it imports;
   - loosens one of Raven's own gate limits (`LIMIT_CONSTANTS` in the script), or drops a gate from `check-fast` or `check-staged`.
 - Tightening passes silently. A suppression the committed file already had is grandfathered, including one that moved or was renamed with its file.

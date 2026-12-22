@@ -16,7 +16,9 @@ chose. Five detectors run over the staged index:
    widening ruff's `ignore`, adding a `per-file-ignores` entry, dropping a
    rule from `select`, lowering pyright's `typeCheckingMode`, setting mypy's
    `ignore_errors`. Tightening never reports. Only config files `gate_config`
-   can read are compared.
+   can read are compared. The `ruff.toml` Raven ships directly inside its own
+   dot-directories is skipped: it covers installed copies, and a rule there
+   never loosens a check on their sources under `common/`.
 3. **A test removed or switched off.** An added unconditional skip
    (`@pytest.mark.skip`, `@unittest.skip`, `self.skipTest`) reports;
    `skipif`/`skipIf`/`skipUnless` never does, because it states when the test
@@ -282,11 +284,15 @@ def _changed_python_paths():
         yield path, old_path
 
 
+#: The shipped nested ruff configs and this repository's installed copies of them.
+_INSTALLED_COPY_CONFIG_RE = re.compile(r"(?:python/)?\.(?:agents|claude|codex|raven)/ruff\.toml")
+
+
 def _config_findings() -> list[Finding]:
     """Compare each staged config file against its committed self."""
     findings: list[Finding] = []
     for path in sorted(iter_changed_paths()):
-        if not is_known_config(path):
+        if not is_known_config(path) or _INSTALLED_COPY_CONFIG_RE.fullmatch(path):
             continue
         after_text = index_blob(path)
         if after_text is None:
