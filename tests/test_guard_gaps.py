@@ -110,6 +110,52 @@ class BashGuardGapTests(RavenTestCase):
             ),
         )
 
+    def test_a_command_runner_does_not_hide_the_command(self):
+        """One case per runner that raven-guardrails.md says the hook follows."""
+        self._check(
+            "deny",
+            (
+                "docker exec ctr rm -rf /",
+                "docker exec -it -u root -w /srv ctr rm -rf /",
+                "docker exec ctr sh -c 'rm -rf /'",
+                "docker --context prod exec ctr rm -rf /",
+                "docker compose -f dev.yml exec web rm -rf /",
+                "podman exec ctr rm -rf /",
+                "watch -n 5 git reset --hard",
+                "watch 'git reset --hard'",
+                "setsid git reset --hard",
+                "ionice -c 3 git reset --hard",
+                "flock -w 5 /tmp/x.lock git reset --hard",
+                "flock /tmp/x.lock -c 'git reset --hard'",
+                "direnv exec . git reset --hard",
+                "devbox run -- git reset --hard",
+                "mise exec node@22 -- git reset --hard",
+                "mise x -c 'git reset --hard'",
+                "npx -c 'git reset --hard'",
+                "npx -y rm -rf /",
+                "find . -name .git -execdir git reset --hard ';'",
+            ),
+        )
+
+    def test_an_ordinary_command_behind_a_runner_is_allowed(self):
+        self._check(
+            "allow",
+            (
+                "docker exec ctr rm -rf /srv/app/cache",
+                "docker exec ctr git status",
+                "docker run --rm image git reset --hard",
+                "docker ps",
+                "watch -n 5 git status",
+                "flock /tmp/x.lock make",
+                "direnv allow",
+                "mise install",
+                "mise exec -- npm test",
+                "npx prettier --write .",
+                "find . -name '*.pyc' -exec rm -f {} +",
+                "find . -type d -name dist -exec rm -rf {} +",
+            ),
+        )
+
     def test_a_shell_heredoc_after_another_command_is_scanned(self):
         body = "\ngit reset --hard\nEOF"
         self._check(

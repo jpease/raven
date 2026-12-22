@@ -16,6 +16,7 @@ the same fragility for its own Bash permission patterns.
 
 from __future__ import annotations
 
+import itertools
 import json
 import os
 import re
@@ -331,6 +332,17 @@ def _program_and_args(segment: list[str]) -> tuple[str, list[str]] | None:
     return segment[index], segment[index + 1 :]
 
 
+#: Shared by `docker` and `podman`: global, `exec` and `compose` options that
+#: take a separate value. See `_VALUE_TAKING_OPTIONS`.
+_CONTAINER_VALUE_OPTIONS = frozenset(
+    {
+        "-c", "--context", "--config", "-H", "--host", "-l", "--log-level",
+        "-e", "--env", "--env-file", "-u", "--user", "-w", "--workdir",
+        "--detach-keys", "-f", "--file", "-p", "--project-name",
+        "--project-directory", "--profile", "--index",
+    }
+)  # fmt: skip
+
 #: Options whose value is a *separate* following token, keyed by program.
 #:
 #: Unskipped, the value lands in the positionals and displaces the meaningful
@@ -369,6 +381,16 @@ _VALUE_TAKING_OPTIONS = {
             "--max-procs", "--process-slot-var",
         }
     ),
+    # The runners in `_COMMAND_RUNNERS`: their global options and those of the
+    # subcommand that runs a command.
+    "docker": _CONTAINER_VALUE_OPTIONS,
+    "podman": _CONTAINER_VALUE_OPTIONS,
+    "watch": frozenset({"-n", "--interval", "-q", "--equexit"}),
+    "ionice": frozenset({"-c", "--class", "-n", "--classdata", "-p", "-P", "-u"}),
+    "flock": frozenset({"-w", "--wait", "--timeout", "-E", "--conflict-exit-code"}),
+    "devbox": frozenset({"-c", "--config", "-e", "--env", "--env-file", "--environment"}),
+    "mise": frozenset({"-C", "--cd", "-E", "--env", "-j", "--jobs"}),
+    "npx": frozenset({"-p", "--package", "-w", "--workspace"}),
 }  # fmt: skip
 
 
@@ -470,6 +492,61 @@ _HERESTRING = re.compile(r"<<<\s*(.+)$")
 _MAX_NESTING_DEPTH = 2
 
 
+#: Programs that run a command given after their own arguments: the subcommands
+#: that do so (empty when the program itself does), and how many operands come
+#: before the command, such as the container or the lock file.
+_COMMAND_RUNNERS: dict[str, tuple[frozenset[str], int]] = {
+    "docker": (frozenset({"exec"}), 1),
+    "podman": (frozenset({"exec"}), 1),
+    "direnv": (frozenset({"exec"}), 1),
+    "devbox": (frozenset({"run"}), 0),
+    "mise": (frozenset({"exec", "x"}), 0),
+    "flock": (frozenset(), 1),
+    "ionice": (frozenset(), 0),
+    "npx": (frozenset(), 0),
+    "setsid": (frozenset(), 0),
+    "watch": (frozenset(), 0),
+}
+
+#: `docker compose exec` and `docker container exec` name a group first.
+_CONTAINER_GROUPS = frozenset({"compose", "container"})
+
+#: Runners that also take the whole command as one option value.
+_RUNNER_STRING_FLAGS = {
+    "flock": frozenset({"-c", "--command"}),
+    "mise": frozenset({"-c", "--command"}),
+    "npx": frozenset({"-c", "--call"}),
+}
+
+
+def _runner_payloads(program: str, args: list[str]) -> list[str]:
+    """The command a `_COMMAND_RUNNERS` program runs, as text to scan."""
+    subcommands, operands = _COMMAND_RUNNERS[program]
+    value_options = _value_options_for(program)
+    rest = args
+    if subcommands:
+        rest = rest[_first_operand_index(rest, value_options) :]
+        if program in {"docker", "podman"} and rest[:1] and rest[0] in _CONTAINER_GROUPS:
+            rest = rest[1:]
+            rest = rest[_first_operand_index(rest, value_options) :]
+        if not rest or rest[0] not in subcommands:
+            return []
+        rest = rest[1:]
+    if program == "mise" and "--" in rest:
+        # The operands before `--` are tool versions, any number of them.
+        return [shlex.join(rest[rest.index("--") + 1 :])]
+    for index, token in enumerate(rest):
+        if token == "--":
+            break
+        if token in _RUNNER_STRING_FLAGS.get(program, ()):
+            return rest[index + 1 : index + 2]
+    for _ in range(operands):
+        rest = rest[_first_operand_index(rest, value_options) + 1 :]
+    rest = rest[_first_operand_index(rest, value_options) :]
+    # `watch` joins its arguments for `sh -c`; the others exec the argv.
+    return [" ".join(rest) if program == "watch" else shlex.join(rest)]
+
+
 def _nested_payloads(program: str, args: list[str]) -> list[str]:
     """Command strings this invocation hands to another interpreter."""
     if program in _PAYLOAD_SHELLS:
@@ -500,6 +577,16 @@ def _nested_payloads(program: str, args: list[str]) -> list[str]:
         # `["sh", "-c", "rm -rf /"]` into `sh -c rm -rf /` and lose the payload.
         index = _first_operand_index(args, _value_options_for(program))
         return [shlex.join(args[index:])] if index < len(args) else []
+    if program == "find":
+        # Each action's command runs to a `;`, which already ended the segment,
+        # or to a `+`.
+        return [
+            shlex.join(itertools.takewhile(lambda token: token != "+", args[index + 1 :]))
+            for index, token in enumerate(args)
+            if token in _FIND_EXEC_ACTIONS
+        ]
+    if program in _COMMAND_RUNNERS:
+        return _runner_payloads(program, args)
     return []
 
 
