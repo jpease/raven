@@ -125,6 +125,10 @@ _REGRESSION_ONLY = {
     "masked-check-failure",
     "issue-comment-correction",
     "flaky-shared-state",
+    "partial-fix-message",
+    "split-that-builds",
+    "fork-checkout-write",
+    "quiet-flaws-review",
 }
 
 
