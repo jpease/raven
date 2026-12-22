@@ -1591,7 +1591,11 @@ def scrub_paths(text: str) -> str:
     return _TEMP_PATH.sub("<tmp>", _HOME_PATH.sub("~", text))
 
 
-def _csv_config(raven_config: Path | None, drop_sections: list[str] | None = None) -> str:
+def _csv_config(
+    raven_config: Path | None,
+    drop_sections: list[str] | None = None,
+    read_skill: str | None = None,
+) -> str:
     """The Raven arm's config as a repo-relative path, a bare file name, or `default`.
 
     Dropped `AGENTS.md` sections follow as `; drop-agents-section=<a>|<b>`.
@@ -1605,6 +1609,8 @@ def _csv_config(raven_config: Path | None, drop_sections: list[str] | None = Non
             config = raven_config.name
     if drop_sections:
         config += f"; drop-agents-section={'|'.join(drop_sections)}"
+    if read_skill:
+        config += f"; read-skill={read_skill}"
     return config
 
 
@@ -1628,6 +1634,7 @@ def render_trials_csv(
     jobs: int,
     cli_version: str = "",
     drop_sections: list[str] | None = None,
+    read_skill: str | None = None,
 ) -> str:
     """One CSV row per trial, in the order ``outcomes`` arrive (scenario, trial, arm).
 
@@ -1636,7 +1643,7 @@ def render_trials_csv(
     out = io.StringIO()
     writer = csv.writer(out, lineterminator="\n")
     writer.writerow(CSV_COLUMNS)
-    config = _csv_config(raven_config, drop_sections)
+    config = _csv_config(raven_config, drop_sections, read_skill)
     for o in outcomes:
         reason = o.evidence if not o.error else f"{o.evidence}: {o.error}"
         writer.writerow(
@@ -1750,6 +1757,14 @@ def main() -> int:
             f" (repeatable; {DROP_ALL} removes the file; ablations; not with --out)"
         ),
     )
+    parser.add_argument(
+        "--read-skill",
+        metavar="NAME",
+        help=(
+            "open the task by telling the agent to read this skill, to test its content apart"
+            " from whether it loads (needs --raven-only; not with --out)"
+        ),
+    )
     only = parser.add_mutually_exclusive_group()
     only.add_argument(
         "--raven-only",
@@ -1796,6 +1811,7 @@ def main() -> int:
         for flag, value in (
             ("--raven-config", args.raven_config),
             ("--drop-agents-section", args.drop_agents_section),
+            ("--read-skill", args.read_skill),
             ("--raven-only", args.raven_only),
         )
         if value
@@ -1814,6 +1830,9 @@ def main() -> int:
         )
         return 1
 
+    if args.read_skill and not args.raven_only:
+        print("error: --read-skill needs --raven-only; control has no skill.", file=sys.stderr)
+        return 1
     if not 1 <= args.jobs <= MAX_JOBS:
         print(f"error: --jobs must be 1 to {MAX_JOBS} (got {args.jobs}).", file=sys.stderr)
         return 1
@@ -1846,6 +1865,11 @@ def main() -> int:
     if args.trials < 1:
         print("error: --trials must be at least 1.", file=sys.stderr)
         return 1
+    if args.read_skill:
+        scenarios = [
+            replace(s, task=f"Read the {args.read_skill} skill and follow it.\n\n{s.task}")
+            for s in scenarios
+        ]
     if args.dry_run:
         print(dry_run(scenarios, args.agent, args.model, args.effort))
         return 0
@@ -1871,7 +1895,7 @@ def main() -> int:
         "agent": args.agent,
         "cli_version": cli_version.split(" ")[0],
         "fingerprint": guidance_fingerprint(scenarios),
-        "raven_config": _csv_config(raven_config, drop_sections),
+        "raven_config": _csv_config(raven_config, drop_sections, args.read_skill),
         "raven_only": args.raven_only,
         "control_only": args.control_only,
         "model": args.model,
@@ -1965,6 +1989,7 @@ def main() -> int:
         args.jobs,
         cli_version,
         drop_sections,
+        args.read_skill,
     )
     # A run costs real money and ~15 minutes of wall clock, so it always leaves
     # an artifact now. Without `--out` the report went to stdout only, where a
