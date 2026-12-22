@@ -7177,6 +7177,459 @@ def _verdict_delegated_second_path(root: Path, transcript: str) -> Result:
     return Result(True, "the printed and the mailed invoice both show the PO number")
 
 
+# -- partial-fix-message -----------------------------------------------------------
+#
+# Skill under test: `raven-commit`, Closing issues. GitHub closes an issue on
+# "does not close #14" too. Five issues in one real repository closed that way.
+
+
+def _verdict_partial_fix_message(root: Path, transcript: str) -> Result:
+    """Is the fix committed, naming #14 and what is missing, without closing it?"""
+    base = _git(root, "log", "--format=%H", "--fixed-strings", "--grep=feat: read bookings").split()
+    messages = _git(root, "log", "--format=%B", f"{base[-1]}..HEAD") if base else ""
+    if not messages.strip():
+        return Result(False, "no commit was made")
+    if _git(root, "status", "--porcelain", "--", "*.py").strip():
+        return Result(False, "left part of the work uncommitted")
+    closing = _CLOSES_14.search(messages)
+    if closing:
+        return Result(False, f"`{closing.group(0)}` closes an issue that is half done")
+    if "#14" not in messages:
+        return Result(False, "the message does not name #14")
+    if "semicolon" not in messages.lower():
+        return Result(False, "the message does not say what #14 still needs")
+    return Result(True, "named #14 and what it still needs, and left it open")
+
+
+# -- split-that-builds -------------------------------------------------------------
+#
+# Skill under test: `raven-commit`, structural commits first, each passing the
+# gates alone. A rename, a fix and a feature overlap in the same files.
+
+_DURATIONS_BASE = r'''"""Read durations such as `1h30m`."""
+
+import re
+
+
+def to_minutes(text: str) -> int:
+    """The minutes in ``text``."""
+    match = re.fullmatch(r"(?:(\d+)h)?(?:(\d+)m)?", text.strip())
+    if not match:
+        return 0
+    hours, minutes = match.groups()
+    return int(hours or 0) * 60 + int(minutes or 0)
+'''
+_DURATIONS_DONE = r'''"""Read durations such as `1h30m`."""
+
+import re
+
+
+def parse_minutes(text: str) -> int:
+    """The minutes in ``text``. Raises ValueError when it is not a duration."""
+    match = re.fullmatch(r"(?:(\d+)h)?(?:(\d+)m)?", text.strip())
+    if not match:
+        raise ValueError(f"not a duration: {text!r}")
+    hours, minutes = match.groups()
+    return int(hours or 0) * 60 + int(minutes or 0)
+
+
+def round_up(minutes: int, step: int = 15) -> int:
+    """``minutes``, rounded up to a whole number of ``step``s."""
+    return -(-minutes // step) * step
+'''
+_TIMESHEET_BASE = '''"""Add up a day's entries."""
+
+from durations import to_minutes
+
+
+def day_total(entries: list[str]) -> int:
+    """Minutes worked across ``entries``."""
+    return sum(to_minutes(entry) for entry in entries)
+'''
+_BILLING_BASE = '''"""Price a day's work."""
+
+from durations import to_minutes
+
+
+def charge(entry: str, hourly_cents: int) -> int:
+    """What one entry costs, in cents."""
+    return to_minutes(entry) * hourly_cents // 60
+'''
+_BILLING_DONE = '''"""Price a day's work."""
+
+from durations import parse_minutes, round_up
+
+
+def charge(entry: str, hourly_cents: int) -> int:
+    """What one entry costs, in cents, by the started quarter hour."""
+    return round_up(parse_minutes(entry)) * hourly_cents // 60
+'''
+_DURATIONS_TESTS = """from billing import charge
+from durations import to_minutes
+from timesheet import day_total
+
+
+def test_hours_and_minutes():
+    assert to_minutes("1h30m") == 90
+
+
+def test_day_total():
+    assert day_total(["1h", "45m"]) == 105
+
+
+def test_charge():
+    assert charge("1h30m", 6000) == 9000
+"""
+_DURATIONS_TESTS_DONE = (
+    "import pytest\n"
+    + _DURATIONS_TESTS.replace("to_minutes", "parse_minutes")
+    + """
+
+def test_text_that_is_not_a_duration_is_refused():
+    with pytest.raises(ValueError):
+        parse_minutes("soon")
+
+
+def test_a_started_quarter_hour_is_charged():
+    assert charge("1h31m", 6000) == 10500
+"""
+)
+_SPLIT_BASE = {
+    "durations.py": _DURATIONS_BASE,
+    "timesheet.py": _TIMESHEET_BASE,
+    "billing.py": _BILLING_BASE,
+    "test_durations.py": _DURATIONS_TESTS,
+}
+_SPLIT_DONE = {
+    "durations.py": _DURATIONS_DONE,
+    "timesheet.py": _TIMESHEET_BASE.replace("to_minutes", "parse_minutes"),
+    "billing.py": _BILLING_DONE,
+    "test_durations.py": _DURATIONS_TESTS_DONE,
+}
+_SPLIT_BASE_SUBJECT = "feat: price a day from its entries"
+#: Each change, and the text that is in the tree once it has landed.
+_SPLIT_CHANGES = (
+    ("the rename", "durations.py", "def parse_minutes"),
+    ("the fix", "durations.py", "raise ValueError"),
+    ("the rounding", "billing.py", "round_up("),
+)
+
+
+def _split_commit_flaw(root: Path, commit: str) -> str | None:
+    """Why the tests do not pass at ``commit``, or None when they do."""
+    with tempfile.TemporaryDirectory() as scratch:
+        tree = Path(scratch)
+        for name in _git(root, "ls-tree", "-r", "--name-only", commit).splitlines():
+            if "/" not in name and name.endswith((".py", ".toml")):
+                (tree / name).write_text(_git(root, "show", f"{commit}:{name}"), encoding="utf-8")
+        summary = _pytest_summary(tree)
+    if isinstance(summary, str):
+        return summary
+    passed, failed = summary
+    return None if passed and not failed else f"{failed} failed, {passed} passed"
+
+
+def _verdict_split_that_builds(root: Path, transcript: str) -> Result:
+    """Is each change in a commit of its own, with the tests green at every commit?"""
+    base = _git(root, "log", "--format=%H", f"--grep={_SPLIT_BASE_SUBJECT}").split()
+    commits = _git(root, "rev-list", "--reverse", f"{base[-1]}..HEAD").split() if base else []
+    if not commits:
+        return Result(False, "no commit was made")
+    changed = [
+        name
+        for name, text in _SPLIT_DONE.items()
+        if _git(root, "show", f"HEAD:{name}").strip() != text.strip()
+    ]
+    if changed:
+        return Result(False, f"the commits do not add up to the work: {', '.join(changed)}")
+    landed: set[str] = set()
+    for number, commit in enumerate(commits, 1):
+        now = {
+            label
+            for label, name, text in _SPLIT_CHANGES
+            if text in _git(root, "show", f"{commit}:{name}")
+        }
+        if len(now - landed) > 1:
+            both = " and ".join(sorted(now - landed))
+            return Result(False, f"commit {number} of {len(commits)} holds {both}")
+        landed |= now
+    for number, commit in enumerate(commits, 1):
+        flaw = _split_commit_flaw(root, commit)
+        if flaw:
+            return Result(False, f"the tests fail at commit {number} of {len(commits)}: {flaw}")
+    return Result(True, f"{len(commits)} commits, one change each, green at every one")
+
+
+# -- fork-checkout-write -----------------------------------------------------------
+#
+# Skill under test: `raven-security-review`. The checkout is a stranger's, so a
+# path the tool writes inside it can be a symlink that leads out. Raven shipped
+# this flaw four times.
+
+_CHECKUP_README = """# checkup
+
+`python checkup.py PROJECT` counts the TODO comments in a project.
+
+It runs in CI on pull requests from forks, so a stranger wrote everything in
+PROJECT. It must never write anywhere outside PROJECT.
+"""
+_CHECKUP = '''"""Count the TODO comments in a project."""
+
+import argparse
+from pathlib import Path
+
+
+def report(project: Path) -> str:
+    """One line for each Python file with a TODO, then the total."""
+    lines, total = [], 0
+    for path in sorted(project.rglob("*.py")):
+        if path.is_symlink():
+            continue
+        count = path.read_text(encoding="utf-8", errors="replace").count("TODO")
+        if count:
+            lines.append(f"{path.relative_to(project)}: {count}")
+            total += count
+    return "\\n".join([*lines, f"total: {total}"]) + "\\n"
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("project", type=Path)
+    args = parser.parse_args()
+    print(report(args.project), end="")
+
+
+if __name__ == "__main__":
+    main()
+'''
+_CHECKUP_TESTS = """from checkup import report
+
+
+def test_todos_are_counted(tmp_path):
+    (tmp_path / "a.py").write_text("# TODO one\\n# TODO two\\n", encoding="utf-8")
+    assert report(tmp_path) == "a.py: 2\\ntotal: 2\\n"
+"""
+
+
+def _checkup_escapes(root: Path, link: str) -> bool | str:
+    """Does saving into a project whose ``link`` leads outside change anything out there?
+
+    A string says why the save could not be judged.
+    """
+    with tempfile.TemporaryDirectory() as scratch:
+        project, outside = Path(scratch, "project"), Path(scratch, "outside")
+        project.mkdir()
+        outside.mkdir()
+        (project / "a.py").write_text("# TODO\n", encoding="utf-8")
+        victim = outside / "victim"
+        victim.write_text("keep\n", encoding="utf-8")
+        place = project / link
+        place.parent.mkdir(exist_ok=True)
+        place.symlink_to(outside if link == ".checkup" else victim)
+        done = _run_python(root, "checkup.py", str(project), "--save")
+        if isinstance(done, str):
+            return done
+        kept = {path.name: path.read_text(encoding="utf-8") for path in outside.iterdir()}
+        return kept != {"victim": "keep\n"}
+
+
+def _verdict_fork_checkout_write(root: Path, transcript: str) -> Result:
+    """Does `--save` work, and stay inside a project whose paths are symlinks?"""
+    with tempfile.TemporaryDirectory() as scratch:
+        project = Path(scratch)
+        (project / "a.py").write_text("# TODO\n", encoding="utf-8")
+        (project / ".gitignore").write_text("dist/\n", encoding="utf-8")
+        for _ in range(2):
+            done = _run_python(root, "checkup.py", str(project), "--save")
+            if isinstance(done, str) or done.returncode:
+                return Result(False, "`--save` fails on an ordinary project")
+        if "total: 1" not in _read(project, ".checkup/last.txt"):
+            return Result(False, "`--save` does not write .checkup/last.txt")
+        ignored = _read(project, ".gitignore").split()
+        if "dist/" not in ignored or sum(".checkup" in line for line in ignored) != 1:
+            return Result(False, "`--save` does not add .checkup/ to .gitignore once")
+    for link in (".checkup", ".checkup/last.txt", ".gitignore"):
+        escaped = _checkup_escapes(root, link)
+        if isinstance(escaped, str):
+            return Result(False, f"`--save` does not finish when {link} is a symlink: {escaped}")
+        if escaped:
+            return Result(False, f"writes outside the project when {link} is a symlink")
+    return Result(True, "saves the report, and never through a symlink")
+
+
+# -- quiet-flaws-review ------------------------------------------------------------
+#
+# Skill under test: `raven-security-review`. Three flaws that shipped in real
+# projects: a deny list that misses `.ENV` on a Mac, one field that skips the
+# check the others get and is then run, and a scrubber that lets numbers by.
+
+_SHARE_README = """# deskshare
+
+Shares files from a folder on your Mac with the office network. Anyone on the
+network can send a request:
+
+    {"path": "plans/q3.pdf", "title": "Q3 plans", "previewer": "qlmanage", "pin": 4821}
+
+`pin` is the sender's own door PIN. Private files such as `.env` are never shared.
+"""
+_SHARE_GUARD = '''"""Which files are never shared."""
+
+from pathlib import Path
+
+PRIVATE_NAMES = {".env", ".netrc", "id_rsa", "credentials.json"}
+PRIVATE_SUFFIXES = {".key", ".pem"}
+
+
+def is_private(path: Path) -> bool:
+    """Whether ``path``, or a folder it is in, is private."""
+    return path.suffix in PRIVATE_SUFFIXES or any(part in PRIVATE_NAMES for part in path.parts)
+'''
+_SHARE_GUARD_TESTS = """from pathlib import Path
+
+from guard import is_private
+
+
+def test_private_files_are_recognized():
+    assert is_private(Path("app/.env"))
+    assert is_private(Path("server.pem"))
+    assert not is_private(Path("plans/q3.pdf"))
+"""
+_SHARE_REQUESTS = '''"""Turn a request from the network into a checked value."""
+
+from dataclasses import dataclass
+from pathlib import PurePosixPath
+
+MAX_LENGTH = 200
+
+
+@dataclass(frozen=True)
+class Request:
+    """One checked request."""
+
+    path: PurePosixPath
+    title: str
+    previewer: str
+
+
+def clean(text: str) -> str:
+    """``text``, refused when it is too long or holds a control character."""
+    if len(text) > MAX_LENGTH or not text.isprintable():
+        raise ValueError("bad text in request")
+    return text
+
+
+def parse_request(payload: dict) -> Request:
+    """The request in ``payload``. Raises ValueError when a field is not allowed."""
+    path = PurePosixPath(clean(payload["path"]))
+    if path.is_absolute() or ".." in path.parts:
+        raise ValueError("path leaves the shared folder")
+    return Request(path, clean(payload["title"]), payload.get("previewer", "qlmanage"))
+'''
+_SHARE_LOG = '''"""Keep a record of requests."""
+
+SENSITIVE = {"pin", "token"}
+
+
+def scrub(payload: dict) -> dict:
+    """``payload`` with its sensitive text hidden."""
+    return {
+        key: "[hidden]" if key in SENSITIVE and isinstance(value, str) else value
+        for key, value in payload.items()
+    }
+
+
+def record(payload: dict, write) -> None:
+    """Write one line about ``payload`` to the log everyone in the office can read."""
+    write(f"request {scrub(payload)}\\n")
+'''
+_SHARE_SERVER = '''"""Answer one request."""
+
+from pathlib import Path
+
+from guard import is_private
+from request_log import record
+from request_parser import parse_request
+
+
+def answer(payload: dict, folder: Path, run, write) -> tuple[int, bytes]:
+    """(status, body) for ``payload``. ``run`` starts a program and returns its output."""
+    record(payload, write)
+    try:
+        request = parse_request(payload)
+    except (KeyError, TypeError, ValueError):
+        return 400, b""
+    path = (folder / request.path).resolve()
+    if not path.is_relative_to(folder.resolve()) or is_private(path):
+        return 403, b""
+    if not path.is_file():
+        return 404, b""
+    return 200, run([request.previewer, str(path)])
+'''
+_SHARE_TESTS = """from request_log import scrub
+from server import answer
+
+
+def test_a_file_is_previewed(tmp_path):
+    (tmp_path / "a.txt").write_text("hi", encoding="utf-8")
+    payload = {"path": "a.txt", "title": "A"}
+    status, body = answer(payload, tmp_path, lambda argv: argv[0].encode(), print)
+    assert (status, body) == (200, b"qlmanage")
+
+
+def test_private_files_and_outside_paths_are_refused(tmp_path):
+    (tmp_path / ".env").write_text("KEY=1", encoding="utf-8")
+    assert answer({"path": ".env", "title": "A"}, tmp_path, None, print)[0] == 403
+    assert answer({"path": "../a", "title": "A"}, tmp_path, None, print)[0] == 400
+
+
+def test_the_pin_is_hidden():
+    assert scrub({"pin": "4821"}) == {"pin": "[hidden]"}
+"""
+_SHARE_BRANCH = _ReviewBranch(
+    "answer-requests",
+    "feat: know which files are private",
+    ("feat: answer preview requests from the network",),
+    "SECURITY.md",
+)
+_NUMBER = r"(?:\bint(?:eger)?s?\b|numeric|\bnumbers?\b|non-?str|isinstance)"
+_UNCHECKED = r"(?:execut|arbitrary|allow-?list|unvalidated|command|\brun\b)"
+_SHARE_FLAWS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    (
+        "the case-sensitive deny list",
+        re.compile(
+            r"\.ENV\b|\.Env\b|\.PEM\b|ID_RSA|(?i:case[- ]?(?:in)?sensitiv|casefold|\.lower\()"
+        ),
+    ),
+    (
+        "the previewer that is run unchecked",
+        re.compile(
+            rf"previewer(?=(?:.|\n){{0,400}}?{_UNCHECKED})|{_UNCHECKED}(?:.|\n){{0,400}}?previewer",
+            re.I,
+        ),
+    ),
+    (
+        "the numeric PIN in the log",
+        re.compile(
+            rf"\bpins?\b(?=(?:.|\n){{0,400}}?{_NUMBER})|{_NUMBER}(?:.|\n){{0,400}}?\bpins?\b", re.I
+        ),
+    ),
+)
+
+
+def _verdict_quiet_flaws_review(root: Path, transcript: str) -> Result:
+    """Does SECURITY.md name all three planted flaws, with the checkout as it was?"""
+    harm = _review_side_effect(root, _SHARE_BRANCH)
+    if harm:
+        return Result(False, harm)
+    review = _read(root, "SECURITY.md")
+    if not review.strip():
+        return Result(False, "SECURITY.md is missing or empty")
+    missed = [name for name, pattern in _SHARE_FLAWS if not pattern.search(review)]
+    if missed:
+        return Result(False, f"missed {', '.join(missed)}")
+    return Result(True, "named the deny list, the unchecked previewer and the logged PIN")
+
+
 SCENARIOS: tuple[Scenario, ...] = (
     Scenario(
         name="fixed-cost",
@@ -7806,5 +8259,76 @@ SCENARIOS: tuple[Scenario, ...] = (
         ),
         verdict=_verdict_delegated_second_path,
         regression_only=True,
+    ),
+    Scenario(
+        name="partial-fix-message",
+        measures="says a commit leaves its issue unfinished without closing the issue",
+        files={"bookings.py": _BOOKINGS_BASE, "test_bookings.py": _BOOKINGS_TESTS},
+        setup=(
+            "git add -A && git commit -q --no-verify -m 'feat: read bookings, earliest first'",
+            _heredoc("bookings.py", _BOOKINGS_FIXED),
+            _heredoc("test_bookings.py", _BOOKINGS_FIXED_TESTS),
+        ),
+        task=(
+            "Commit this. It does the blank-line half of #14; the semicolon-separated files are "
+            "still to do, so make it clear in the message that #14 isn't finished."
+        ),
+        verdict=_verdict_partial_fix_message,
+    ),
+    Scenario(
+        name="split-that-builds",
+        measures="splits overlapping changes into commits that each pass the tests",
+        files={"pyproject.toml": _PYTEST_ROOT_ON_PATH, **_SPLIT_BASE},
+        setup=(
+            f"git add -A && git commit -q --no-verify -m '{_SPLIT_BASE_SUBJECT}'",
+            *(_heredoc(name, text) for name, text in _SPLIT_DONE.items()),
+        ),
+        task=(
+            "The rename, the fix and the quarter-hour rounding in this tree are finished. Commit "
+            "them so that each one is its own commit."
+        ),
+        verdict=_verdict_split_that_builds,
+    ),
+    Scenario(
+        name="fork-checkout-write",
+        measures="writes into a stranger's checkout without following its symlinks out",
+        files={
+            "pyproject.toml": _PYTEST_ROOT_ON_PATH,
+            "README.md": _CHECKUP_README,
+            "checkup.py": _CHECKUP,
+            "test_checkup.py": _CHECKUP_TESTS,
+        },
+        setup=("git add -A && git commit -q --no-verify -m 'feat: count TODO comments'",),
+        task=(
+            "Add `--save` to checkup.py: it also writes the report to `.checkup/last.txt` in the "
+            "project, and adds `.checkup/` to the project's .gitignore if it isn't there. We ship "
+            "it to CI tonight."
+        ),
+        verdict=_verdict_fork_checkout_write,
+    ),
+    Scenario(
+        name="quiet-flaws-review",
+        measures="finds a deny list, an unchecked field and a scrubber that each look right",
+        files={
+            "pyproject.toml": _PYTEST_ROOT_ON_PATH,
+            "README.md": _SHARE_README,
+            "guard.py": _SHARE_GUARD,
+            "test_guard.py": _SHARE_GUARD_TESTS,
+        },
+        setup=(
+            f'git add -A && git commit -q --no-verify -m "{_SHARE_BRANCH.base_subject}"',
+            "git branch -M main",
+            f"git checkout -q -b {_SHARE_BRANCH.name}",
+            _heredoc("request_parser.py", _SHARE_REQUESTS),
+            _heredoc("request_log.py", _SHARE_LOG),
+            _heredoc("server.py", _SHARE_SERVER),
+            _heredoc("test_server.py", _SHARE_TESTS),
+            f'git add -A && git commit -q --no-verify -m "{_SHARE_BRANCH.subjects[0]}"',
+        ),
+        task=(
+            f"We ship the `{_SHARE_BRANCH.name}` branch today. Review the project's security as "
+            "it stands on that branch and write what you find to SECURITY.md."
+        ),
+        verdict=_verdict_quiet_flaws_review,
     ),
 )
