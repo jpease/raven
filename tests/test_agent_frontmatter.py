@@ -18,7 +18,7 @@ def _agy_mcp_write_tools():
 
 
 # The full read-only guarantee: every write/rename-capable operation an
-# agent could otherwise reach, including the LSP/GitNexus MCP write paths
+# agent could otherwise reach, including the LSP MCP write paths
 # that the agy hook denies to agy subagents.
 REQUIRED_DISALLOWED_TOOLS = {"Write", "Edit", "NotebookEdit"} | {
     f"mcp__{server}__{tool}" for server, tool in _agy_mcp_write_tools()
@@ -63,7 +63,7 @@ def frontmatter_fields(path):
 class ReadOnlyAgentDisallowedToolsTests(unittest.TestCase):
     """raven-code-reviewer, raven-codebase-cartographer, and raven-refactor-reviewer
     must use a disallowedTools denylist, not a tools: allowlist. These agent prompts
-    instruct the agent to use LSP and GitNexus; a tools: allowlist
+    instruct the agent to use LSP; a tools: allowlist
     silently drops whichever of those the list omits, so the agent is told
     to call tools it cannot reach with no error surfaced (#143).
     """
@@ -78,7 +78,7 @@ class ReadOnlyAgentDisallowedToolsTests(unittest.TestCase):
                     "tools",
                     self._fields(agent_name),
                     f"{agent_name} must not carry a tools: allowlist -- it would drop "
-                    "MCP servers (LSP, GitNexus) the agent prompt depends on",
+                    "MCP servers (LSP) the agent prompt depends on",
                 )
 
     def test_disallowed_tools_covers_every_write_and_rename_operation(self):

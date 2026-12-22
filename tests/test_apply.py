@@ -1420,7 +1420,6 @@ class McpAndCodexConfigRendererTests(RavenTestCase):
 
         servers = run1["mcpServers"]
         self.assertIn("semgrep", servers)
-        self.assertNotIn("gitnexus", servers)  # opt-in via `[mcp] optional`
         # self.template is "python", which ships an official Claude Code
         # pyright-lsp plugin -- the bridge must not duplicate it (#271).
         self.assertNotIn("lsp", servers)
@@ -1435,7 +1434,6 @@ class McpAndCodexConfigRendererTests(RavenTestCase):
         servers = config["mcp_servers"]
         assert isinstance(servers, dict)
         self.assertIn("semgrep", servers)
-        self.assertNotIn("gitnexus", servers)  # opt-in via `[mcp] optional`
         # Unlike .mcp.json, Codex has no plugin alternative and always wants
         # the bridge, even for python (#271).
         lsp = servers["lsp"]
@@ -1481,47 +1479,61 @@ class McpAndCodexConfigRendererTests(RavenTestCase):
         'args = ["--workspace", ".", "--lsp", "pyright-langserver", "--", "--stdio"]\n'
     )
 
-    def test_upgrade_of_a_pre_271_install_reports_no_spurious_change(self) -> None:
-        # Simulate a repository that installed before #271: fresh-install to
-        # get the rest of the tree, then force `.mcp.json`/`.codex/config.toml`
-        # -- on disk and in the manifest baseline -- back to the exact old
-        # checked-in bytes, as if this Raven version had never rendered them.
-        # If the renderer this issue adds is not byte-identical to what it
-        # replaces, this reproduces a real user's upgrade seeing a spurious
-        # merge prompt on every Raven-managed repository at once.
-        rc = self._install()
-        self.assertEqual(rc, 0)
-
-        mcp_path = self.destination / ".mcp.json"
-        codex_path = self.destination / ".codex" / "config.toml"
-        mcp_path.write_text(self._PRE_271_MCP_JSON, encoding="utf-8")
-        codex_path.write_text(self._PRE_271_CODEX_CONFIG, encoding="utf-8")
-
-        old_mcp_sha = raven.sha256_bytes(self._PRE_271_MCP_JSON.encode("utf-8"))
-        old_codex_sha = raven.sha256_bytes(self._PRE_271_CODEX_CONFIG.encode("utf-8"))
+    def _install_with_retired_server(self) -> tuple[Path, Path]:
+        """An install as an older Raven left it: unedited files with a GitNexus server."""
+        self.assertEqual(self._install(), 0)
         mpath = self.destination / ".raven" / "manifest.json"
         manifest = json.loads(mpath.read_text(encoding="utf-8"))
-        for relative, sha in ((".mcp.json", old_mcp_sha), (".codex/config.toml", old_codex_sha)):
+        paths = []
+        for relative, text in (
+            (".mcp.json", self._PRE_271_MCP_JSON),
+            (".codex/config.toml", self._PRE_271_CODEX_CONFIG),
+        ):
+            path = self.destination / relative
+            path.write_text(text, encoding="utf-8")
+            sha = raven.sha256_bytes(text.encode("utf-8"))
             manifest["files"][relative]["installedSha256"] = sha
             manifest["files"][relative]["sourceSha256"] = sha
+            paths.append(path)
         mpath.write_text(json.dumps(manifest), encoding="utf-8")
-
-        rc, dry_run_out = self._upgrade(dry_run=True)
-        self.assertEqual(rc, 0)
-        self.assertIn("Already up to date; will not copy:", dry_run_out)
-        self.assertIn(".mcp.json", dry_run_out)
-        self.assertIn(".codex/config.toml", dry_run_out)
-        self.assertIn(
-            "Manual merge required (locally modified Raven-managed files; will be left untouched):\n  (none)",
-            dry_run_out,
+        config = self.destination / ".raven" / "config.toml"
+        config.write_text(
+            config.read_text(encoding="utf-8") + '\n[mcp]\noptional = ["gitnexus"]\n',
+            encoding="utf-8",
         )
+        return paths[0], paths[1]
 
-        rc, output = self._upgrade()
+    def test_upgrade_removes_only_the_retired_server_from_unedited_files(self) -> None:
+        mcp_path, codex_path = self._install_with_retired_server()
+        rc, _ = self._upgrade()
         self.assertEqual(rc, 0)
-        self.assertNotIn("Upgraded", output)
-        self.assertEqual(mcp_path.read_text(encoding="utf-8"), self._PRE_271_MCP_JSON)
-        self.assertEqual(codex_path.read_text(encoding="utf-8"), self._PRE_271_CODEX_CONFIG)
+        self.assertEqual(
+            json.loads(mcp_path.read_text(encoding="utf-8")),
+            {"mcpServers": {"semgrep": {"command": "semgrep", "args": ["mcp"]}}},
+        )
+        # Everything else stays byte-identical, so no install sees a spurious change (#271).
+        retired = '[mcp_servers.gitnexus]\ncommand = "gitnexus"\nargs = ["mcp"]\n\n'
+        self.assertEqual(
+            codex_path.read_text(encoding="utf-8"),
+            self._PRE_271_CODEX_CONFIG.replace(retired, ""),
+        )
         self.assertFalse((self.destination / ".raven" / "merge").exists())
+
+    def test_upgrade_leaves_a_file_the_user_edited_alone(self) -> None:
+        mcp_path, _ = self._install_with_retired_server()
+        edited = json.loads(mcp_path.read_text(encoding="utf-8"))
+        edited["mcpServers"]["mine"] = {"command": "mine"}
+        mcp_path.write_text(json.dumps(edited), encoding="utf-8")
+        self._upgrade()
+        self.assertEqual(json.loads(mcp_path.read_text(encoding="utf-8")), edited)
+
+    def test_merge_instructions_warn_that_local_additions_look_like_removals(self) -> None:
+        from raven_lib.blocks import guided_merge_instructions
+
+        body = guided_merge_instructions(
+            ".mcp.json", ".raven/merge/.mcp.json.raven", None, ".raven/merge/.mcp.json.diff"
+        )
+        self.assertIn("shows up as a removal", body)
 
 
 class AntigravityTemplateShipmentTests(RavenTestCase):

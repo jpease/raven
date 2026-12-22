@@ -220,41 +220,20 @@ preference in `settings.local.json` or `~/.claude/settings.json`.
 - Once adopted or freshly installed, it is tracked in the manifest and
   upgrades like any other managed file.
 
-## Optional MCP servers
+## MCP servers
 
-GitNexus is no longer a default MCP server. `.raven/config.toml` accepts:
+Raven no longer supports GitNexus. An upgrade takes its server out of
+`.mcp.json`, `.codex/config.toml` and `.agents/plugins/raven/mcp_config.json`
+when you have not edited those files. A `[mcp]` section in
+`.raven/config.toml` no longer does anything, so you can delete it.
 
-```toml
-[mcp]
-optional = ["gitnexus"]
-```
+In a file you have edited, the guided merge shows your own additions as
+removals, because the diff runs from your file to the template. A server you
+added yourself appears as a deleted line. Remove only what you no longer want,
+then run `raven accept <file>`.
 
-A missing key means undecided; an empty list means none.
-
-On `raven upgrade`, when a GitNexus server is configured in `.mcp.json`,
-`.codex/config.toml`, or `.agents/plugins/raven/mcp_config.json` and no decision is recorded:
-
-- An interactive terminal prompts keep-or-remove and records the answer.
-- A non-interactive run (CI, pipe) keeps the server, records that, and prints
-  a notice with how to remove it.
-- `--keep-mcp NAME` and `--drop-mcp NAME` (both repeatable) decide without a
-  prompt.
-- `--dry-run` never prompts or writes, and prints a "decision needed" section.
-- A repo with no GitNexus server configured is never asked.
-
-If you keep it and had edited `.mcp.json`, no merge artifact is produced for
-that entry. If you remove it and had edited `.mcp.json`, the guided-merge
-artifact shows the removal.
-
-`raven doctor` reports three states. It notes a configured server with no recorded
-decision, and an index directory (`.gitnexus/`) with no `[mcp] optional` key and
-no configured server. It warns when `[mcp] optional` names a server that none of
-the MCP files declares, usually a pending guided merge. An explicit
-`optional = []` stays silent.
-
-For each code-intelligence tool (GitNexus, CodeGraph), `raven doctor` also says which of
-four things is true, from whether the command is installed and whether an MCP file in the
-repository declares it:
+For a code-intelligence index such as CodeGraph, `raven doctor` says which of
+four things is true:
 
 | Installed | Configured | Reported as | Level |
 | --- | --- | --- | --- |
@@ -263,27 +242,8 @@ repository declares it:
 | no | yes | missing (configured but not installed) | warning |
 | no | no | not used | info |
 
-Any other missing tool that has an "optional when" note is still reported as a warning,
-now labelled `[optional]`. An index you removed on purpose (`optional = []`) reads
-`installed, not configured (removed by choice)` and carries no hint to wire it up.
-
-`raven doctor` also notes when `AGENTS.md` carries GitNexus's own generated block (between
-`gitnexus:start` and `gitnexus:end`). That block says to run impact analysis before every
-edit and `detect_changes` before every commit, which contradicts the guidance above it.
-Add `{"skipContextFiles": true}` to `.gitnexusrc` so `gitnexus analyze` stops writing it,
-then delete the block.
-
-### Merging or keeping an optional server
-
-- **A guided merge can show your own additions as removals.** The diff runs from your file
-  to the template, so a server or setting you added yourself (a `semble` entry in
-  `.mcp.json`, `max_depth` in `.codex/config.toml`) appears as a deleted line. Remove only
-  the server you dropped, keep your additions, then run `raven accept <file>`.
-- **A kept GitNexus loses its permission pre-approvals.** Raven's shipped
-  `.claude/settings.json` no longer pre-allows `mcp__gitnexus__impact` and
-  `mcp__gitnexus__detect_changes`, because the file is the same for every repository.
-  Claude Code asks the first time it calls them. To pre-approve them for yourself, add
-  both to `permissions.allow` in `.claude/settings.local.json`.
+Any other missing tool that has an "optional when" note is still reported as a
+warning, labelled `[optional]`.
 
 ## Adopting a file Raven owns
 

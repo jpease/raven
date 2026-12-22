@@ -950,8 +950,6 @@ class AgySubagentMcpGuardTests(unittest.TestCase):
             ("raven_lsp", "edit_file"),
             ("lsp", "rename_symbol"),
             ("lsp", "edit_file"),
-            ("raven_gitnexus", "rename"),
-            ("gitnexus", "rename"),
         ):
             with self.subTest(server=server, tool=tool):
                 answer = self._call(server, tool)

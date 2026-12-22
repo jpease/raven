@@ -26,24 +26,11 @@ TODO.md
 .raven/plans/
 docs/superpowers/
 
-# Tool-installed local agent skills; regenerate with GitNexus when needed.
-# GitNexus writes one directory per skill (gitnexus-cli/, gitnexus-guide/,
-# etc.), not a single gitnexus/ directory, so the pattern must match both
-# the current per-skill shape and the older single-directory one.
-.agents/skills/gitnexus/
-.agents/skills/gitnexus-*/
-
 # Machine-local just recipes, pulled in by `import? 'private.just'`
 private.just
 
 # Raven: mirrors of untracked .agents/skills entries (.claude/skills is what Claude Code reads)
 .claude/skills/.remember/
-.claude/skills/gitnexus-cli/
-.claude/skills/gitnexus-debugging/
-.claude/skills/gitnexus-exploring/
-.claude/skills/gitnexus-guide/
-.claude/skills/gitnexus-impact-analysis/
-.claude/skills/gitnexus-refactoring/
 
 # Per-trial transcripts kept by scripts/eval.py when RAVEN_EVAL_DATA_DIR is unset
 evals/transcripts/

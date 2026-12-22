@@ -39,7 +39,6 @@ from .config import (
     migrate_gemini_config,
     sync_config_sections,
     template_excluded,
-    update_config_optional_mcp,
 )
 from .constants import (
     ADOPTABLE_BY_PATH,
@@ -77,7 +76,6 @@ from .git_hooks import (
 )
 from .manifest import load_manifest, refuse_unusable_manifest, update_manifest
 from .models import ApplyPlan, Classification, RavenConfig, TemplateEntry
-from .optional_mcp import OptionalMcpDecision, decide_optional_mcp, unknown_names
 from .orphans import classify_orphans, shipped_relatives
 from .plan import (
     adoption_conflict,
@@ -88,7 +86,6 @@ from .plan import (
     print_dry_run_plan,
     print_section,
 )
-from .render import optional_mcp_catalog
 from .report import render_human, render_json, supports_unicode_marks
 from .template import (
     broken_template_symlinks,
@@ -916,26 +913,6 @@ def cmd_upgrade(args: argparse.Namespace) -> int:
     gemini_form = gemini_section_form(destination)
     migrate_gemini = gemini_form is not None
 
-    keep_mcp = list(getattr(args, "keep_mcp", None) or [])
-    drop_mcp = list(getattr(args, "drop_mcp", None) or [])
-    catalog = list(optional_mcp_catalog(REPO_ROOT / template_name))
-    bad = unknown_names([*keep_mcp, *drop_mcp], catalog)
-    if bad or set(keep_mcp) & set(drop_mcp):
-        if bad:
-            print(
-                f"error: unknown optional MCP server(s) {bad}; known: {sorted(catalog)}",
-                file=sys.stderr,
-            )
-        else:
-            both = sorted(set(keep_mcp) & set(drop_mcp))
-            print(f"error: {both} passed to both --keep-mcp and --drop-mcp", file=sys.stderr)
-        return 2
-    mcp = decide_optional_mcp(
-        destination, config, catalog, keep=keep_mcp, drop=drop_mcp, dry_run=args.dry_run
-    )
-    if mcp.names != (config.optional_mcp or []):
-        config = replace(config, optional_mcp=mcp.names)
-    _report_optional_mcp(mcp, dry_run=args.dry_run)
     if args.dry_run and gemini_form == "header":
         print(
             "Would replace [components.gemini] with [components.antigravity] in "
@@ -968,8 +945,6 @@ def cmd_upgrade(args: argparse.Namespace) -> int:
                         [f"{k} = {str(v).lower()}" for k, v in sorted(migrated.items())]
                         or ["no Gemini setting has an Antigravity counterpart"],
                     )
-        if mcp.write:
-            update_config_optional_mcp(destination / CONFIG_PATH, mcp.names)
         if sync_config:
             appended = sync_config_sections(destination, template_name)
             print()
@@ -991,34 +966,11 @@ def cmd_upgrade(args: argparse.Namespace) -> int:
         confirm_template_switch_requested=getattr(args, "confirm_template_switch", False),
         platform_override=platform,
         write_config=(
-            write_config
-            if (platform is not None or sync_config or mcp.write or migrate_gemini)
-            else None
+            write_config if (platform is not None or sync_config or migrate_gemini) else None
         ),
     )
     _register_for_fleet(destination, rc, args.dry_run)
     return rc
-
-
-def _report_optional_mcp(mcp: OptionalMcpDecision, *, dry_run: bool) -> None:
-    """Tell the user about any optional MCP server this run kept without being asked."""
-    if dry_run and mcp.pending:
-        print_section(
-            "Decision needed: these MCP servers are configured here but are now optional in "
-            "Raven. A real `raven upgrade` asks whether to keep each one (it keeps them when "
-            "there is no terminal). Pass --keep-mcp NAME or --drop-mcp NAME to decide ahead "
-            "of time:",
-            mcp.pending,
-        )
-        print()
-    elif mcp.kept_unasked:
-        print_section(
-            "Kept without asking (no terminal): these MCP servers are now optional in Raven. "
-            'Recorded as `[mcp] optional` in .raven/config.toml. To remove one, run '
-            "`raven upgrade --drop-mcp NAME`:",
-            mcp.kept_unasked,
-        )
-        print()
 
 
 @dataclass
@@ -1527,26 +1479,6 @@ Adoption:
         metavar="PATH",
         default=[],
         help=adopt_flag_help,
-    )
-    upgrade_parser.add_argument(
-        "--keep-mcp",
-        action="append",
-        metavar="NAME",
-        default=[],
-        help=(
-            "keep an optional MCP server (for example gitnexus) in the rendered MCP files and "
-            "record it in `[mcp] optional`; repeatable; skips the interactive question"
-        ),
-    )
-    upgrade_parser.add_argument(
-        "--drop-mcp",
-        action="append",
-        metavar="NAME",
-        default=[],
-        help=(
-            "remove an optional MCP server from `[mcp] optional` and from the rendered MCP "
-            "files; repeatable; skips the interactive question"
-        ),
     )
     upgrade_parser.add_argument(
         "--confirm-template-switch",

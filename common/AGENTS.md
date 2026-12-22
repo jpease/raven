@@ -30,7 +30,7 @@ Use the cheapest adequate source before reading full files.
 | Exact string, symbol, config key, or error | `rg` |
 | File discovery by name, type, or extension | `fd` |
 | Definition, references, type info, diagnostics | LSP |
-| "How does X work?" / conceptual flow discovery | Listed code index, else `rg` and LSP |
+| "How does X work?" / conceptual flow discovery | Configured code index, else `rg` and LSP |
 | Blast-radius before editing a symbol | LSP references, else `rg` |
 | Syntax-aware pattern or mechanical rewrite | ast-grep or Semgrep |
 | Large diff before commit | `git diff --stat`, then targeted hunks |
@@ -42,7 +42,6 @@ Use the cheapest adequate source before reading full files.
 - When two literal `rg` guesses miss, switch tools rather than iterating term variations. An index query is discovery only, so verify with `rg`, LSP, or tests before changing code. Tool spellings, flags, and dot-directory caveats live in the `tool-assessment` doc.
 - Stop when two or more appropriate tools have failed to locate a credible file, symbol, or integration point. Summarize what was tried, then delegate or ask.
 - Tool availability comes from the session capability roster. If no roster is present, probe before relying on a non-baseline tool. A listed MCP server may still be unapproved or unconnected; treat a failed call as information about the session.
-- Say so when a listed code index is stale. A configured MCP server is not an index.
 
 ## Delegation
 

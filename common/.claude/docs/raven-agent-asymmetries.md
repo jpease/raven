@@ -84,8 +84,8 @@ re-flag them:
   `.agents/hooks.json`) is Antigravity-only. Claude keeps its subagents off the MCP write
   tools with `disallowedTools` frontmatter in `.claude/agents/raven-*.md`. agy has no
   per-agent tool denylist, and an agent with `inheritMcp: true` receives the write tools
-  along with the read tools it needs. The guard therefore denies LSP `edit_file`, LSP
-  `rename_symbol`, and GitNexus `rename` to every subagent call, recognized by a
+  along with the read tools it needs. The guard therefore denies LSP `edit_file` and
+  LSP `rename_symbol` to every subagent call, recognized by a
   `conversationId` that differs from the payload's `rootConversationId`.
 
   agy's payload does not say which subagent is calling, so the guard cannot limit itself to

@@ -154,15 +154,12 @@ recorded at install time. Anything you edited is reported and left in place.
 removal of files the template no longer ships and switching templates.
 
 `upgrade` takes the `--platform`, `--adopt`, `--confirm-template-switch`,
-`--wire-hooks` and `--include-readme` flags `install` takes. Three flags are
+`--wire-hooks` and `--include-readme` flags `install` takes. One flag is
 upgrade-only:
 
 - `--sync-config` appends config sections this install predates to
   `.raven/config.toml`, with their documented defaults. It never changes a
   value the config already sets.
-- `--keep-mcp NAME` and `--drop-mcp NAME` answer the question about an
-  optional MCP server such as `gitnexus` without a prompt; see
-  [Optional MCP servers](upgrading.md#optional-mcp-servers).
 
 An upgrade rewrites a `[components.gemini]` table left by the retired Gemini
 CLI adapter as `[components.antigravity]`, and `--dry-run` prints the line it

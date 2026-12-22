@@ -7,12 +7,10 @@ Renders `.mcp.json`, `.codex/config.toml`, and the Antigravity plugin's
 from __future__ import annotations
 
 import json
-from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
-from .config import ConfigError
-from .constants import MCP_DEFINITION_PATH, MCP_OPTIONAL_DEFINITION_PATH, REPO_ROOT
+from .constants import MCP_DEFINITION_PATH, REPO_ROOT
 
 
 def resolve_common_root(template: Path, common_root: Path | None = None) -> Path:
@@ -42,24 +40,12 @@ def _extract_mcp_servers(path: Path) -> dict[str, Any]:
     return {}
 
 
-def optional_mcp_catalog(template: Path, common_root: Path | None = None) -> dict[str, Any]:
-    """The opt-in MCP servers a config may name in `[mcp] optional`, keyed by server name."""
-    common = resolve_common_root(template, common_root)
-    return _extract_mcp_servers(common / MCP_OPTIONAL_DEFINITION_PATH)
-
-
-def load_mcp_servers(
-    template: Path,
-    common_root: Path | None = None,
-    optional: Sequence[str] = (),
-) -> dict[str, Any]:
+def load_mcp_servers(template: Path, common_root: Path | None = None) -> dict[str, Any]:
     """Load per-language MCP servers, merging baseline common servers with template servers.
 
     Resolution order:
     1. Common baseline: `common/.raven/mcp.json` or fallback `common/.mcp.json`.
-    2. Opt-in servers named in `optional` (from `[mcp] optional` in `.raven/config.toml`),
-       looked up in `common/.raven/mcp-optional.json`. An unknown name raises `ConfigError`.
-    3. Template overrides/additions: `template/.raven/mcp.json` or fallback `template/.mcp.json`.
+    2. Template overrides/additions: `template/.raven/mcp.json` or fallback `template/.mcp.json`.
     """
     common = resolve_common_root(template, common_root)
     common_servers: dict[str, Any] = {}
@@ -86,16 +72,6 @@ def load_mcp_servers(
                 break
 
     merged = dict(common_servers)
-    if optional:
-        catalog = _extract_mcp_servers(common / MCP_OPTIONAL_DEFINITION_PATH)
-        unknown = sorted(set(optional) - set(catalog))
-        if unknown:
-            raise ConfigError(
-                f"[mcp].optional names unknown server(s) {unknown}; "
-                f"known optional servers: {sorted(catalog)}"
-            )
-        # Catalog order, not config order, so the same set always renders the same bytes.
-        merged.update({name: server for name, server in catalog.items() if name in optional})
     merged.update(template_servers)
     return merged
 
@@ -116,9 +92,7 @@ def _drop_plugin_covered_lsp(servers: dict[str, Any], template_name: str) -> dic
     return {name: value for name, value in servers.items() if name != "lsp"}
 
 
-def render_antigravity_mcp_config(
-    template: Path, common_root: Path | None = None, optional: Sequence[str] = ()
-) -> str:
+def render_antigravity_mcp_config(template: Path, common_root: Path | None = None) -> str:
     """Render the Raven plugin's `mcp_config.json` for Antigravity CLI (`agy`).
 
     Every MCP server, always -- agy has no LSP plugin to avoid duplicating,
@@ -137,7 +111,7 @@ def render_antigravity_mcp_config(
             if isinstance(server.get("args"), list)
             else server
         )
-        for name, server in load_mcp_servers(template, common_root, optional).items()
+        for name, server in load_mcp_servers(template, common_root).items()
     }
     return json.dumps({"mcpServers": servers}, indent=2, sort_keys=True) + "\n"
 
@@ -146,32 +120,22 @@ def render_antigravity_mcp_config(
 _ANTIGRAVITY_REPO_ROOT = "../../.."
 
 
-def render_mcp_json(
-    template: Path, common_root: Path | None = None, optional: Sequence[str] = ()
-) -> str:
+def render_mcp_json(template: Path, common_root: Path | None = None) -> str:
     """Render `.mcp.json` deterministically, preserving common-then-template key order.
 
     `json.dumps` without `sort_keys` walks a dict in insertion order, which is
     also what `load_mcp_servers` produces: every common baseline server (in
     the order `common/.raven/mcp.json` declares them), then every per-language
-    addition not already present, with any opted-in optional servers between the two.
-    That is what keeps a repository that opts in byte-identical to the file Raven wrote
-    before those servers became optional (#271) -- sorting keys would reorder them
-    alphabetically and break that.
+    addition not already present. Sorting keys would rewrite the file in every
+    existing install (#271).
     """
-    servers = _drop_plugin_covered_lsp(
-        load_mcp_servers(template, common_root, optional), template.name
-    )
+    servers = _drop_plugin_covered_lsp(load_mcp_servers(template, common_root), template.name)
     return json.dumps({"mcpServers": servers}, indent=2) + "\n"
 
 
-def can_render_mcp_json(
-    template: Path, common_root: Path | None = None, optional: Sequence[str] = ()
-) -> bool:
+def can_render_mcp_json(template: Path, common_root: Path | None = None) -> bool:
     """Whether inputs exist to render `.mcp.json` for `template`."""
-    return bool(
-        _drop_plugin_covered_lsp(load_mcp_servers(template, common_root, optional), template.name)
-    )
+    return bool(_drop_plugin_covered_lsp(load_mcp_servers(template, common_root), template.name))
 
 
 #: Templates with a Claude Code marketplace LSP plugin (`raven-lsp-mcp.md`'s
@@ -221,9 +185,7 @@ def _toml_mcp_server_table(name: str, server: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
-def render_codex_config_toml(
-    template: Path, common_root: Path | None = None, optional: Sequence[str] = ()
-) -> str:
+def render_codex_config_toml(template: Path, common_root: Path | None = None) -> str:
     """Render `.codex/config.toml` deterministically: every MCP server, always.
 
     Unlike `.mcp.json`, this never drops the `lsp`
@@ -232,7 +194,7 @@ def render_codex_config_toml(
     server` entry always lands (#271).
     """
     description = CODEX_CONFIG_DESCRIPTIONS.get(template.name, f"{template.name} repositories.")
-    servers = load_mcp_servers(template, common_root, optional)
+    servers = load_mcp_servers(template, common_root)
     sections = [_toml_mcp_server_table(name, server) for name, server in servers.items()]
     body = "\n\n".join(sections)
     header = (
@@ -245,10 +207,8 @@ def render_codex_config_toml(
     return f"{header}\n\n{body}\n" if body else f"{header}\n"
 
 
-def can_render_codex_config_toml(
-    template: Path, common_root: Path | None = None, optional: Sequence[str] = ()
-) -> bool:
+def can_render_codex_config_toml(template: Path, common_root: Path | None = None) -> bool:
     """Whether inputs exist to render `.codex/config.toml` for `template`."""
-    return bool(load_mcp_servers(template, common_root, optional)) or template.name in (
+    return bool(load_mcp_servers(template, common_root)) or template.name in (
         CODEX_CONFIG_DESCRIPTIONS
     )

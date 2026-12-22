@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import fnmatch
 import functools
-import json
 import re
 import string
 import sys
@@ -193,20 +192,6 @@ def build_config(raw: dict, *, exists: bool) -> RavenConfig:
         raise ConfigError(
             f"[issue_tracker].platform must be one of {list(VALID_PLATFORMS)}, got {raw_platform!r}"
         )
-    raw_mcp = raw.get("mcp")
-    raw_optional_mcp = raw_mcp.get("optional") if isinstance(raw_mcp, dict) else None
-    # Same absent-versus-explicit rule as `platform`: no key means "undecided"
-    # (None), `[]` means "decided none". A wrong shape fails closed, since this
-    # list decides which MCP servers Raven writes into the user's repo.
-    optional_mcp: list[str] | None
-    if raw_optional_mcp is None:
-        optional_mcp = None
-    elif isinstance(raw_optional_mcp, list) and all(isinstance(n, str) for n in raw_optional_mcp):
-        optional_mcp = list(raw_optional_mcp)
-    else:
-        raise ConfigError(
-            f"[mcp].optional must be a list of server names, got {raw_optional_mcp!r}"
-        )
     raw_include_readme = raw.get("include_readme", False)
     if not isinstance(raw_include_readme, bool):
         raise ConfigError(f"include_readme must be true or false, got {raw_include_readme!r}")
@@ -231,7 +216,6 @@ def build_config(raw: dict, *, exists: bool) -> RavenConfig:
         platform=platform,
         exists=exists,
         sources=_build_sources(raw),
-        optional_mcp=optional_mcp,
     )
 
 
@@ -691,13 +675,11 @@ def config_excluded(relative: str, config: RavenConfig) -> bool:
     return any(path_matches(relative, pattern) for pattern in config.exclude_paths)
 
 
-def _upsert_key(
-    text: str, section: str, key: str, new_line: str, new_section_prefix: str = ""
-) -> str:
+def _upsert_key(text: str, section: str, key: str, new_line: str) -> str:
     """Set ``key`` in ``[section]`` to the single line ``new_line``, replacing its whole value.
 
     A header with no such key gets the line right after it; no header appends a
-    new section, preceded by ``new_section_prefix``.
+    new section.
     """
     lines = text.splitlines(keepends=True)
     in_section = False
@@ -714,7 +696,7 @@ def _upsert_key(
         lines.insert(header_idx + 1, new_line)
     else:
         suffix = "" if (not text or text.endswith("\n")) else "\n"
-        lines.append(f"{suffix}\n{new_section_prefix}[{section}]\n{new_line}")
+        lines.append(f"{suffix}\n[{section}]\n{new_line}")
     return "".join(lines)
 
 
@@ -730,49 +712,9 @@ def replace_platform_line(text: str, platform: str) -> str:
     return _upsert_key(text, "issue_tracker", "platform", f'platform = "{platform}"\n')
 
 
-#: Written above a newly created `[mcp]` section, so an install that predates the
-#: starter config's commented example still learns what the key means.
-_MCP_SECTION_COMMENT = (
-    "# Opt-in MCP servers Raven writes into .mcp.json, .codex/config.toml and\n"
-    "# .agents/plugins/raven/mcp_config.json. Raven ships only Semgrep by default.\n"
-    '# A missing key means "not decided yet"; `optional = []` records the decision\n'
-    '# "none". Known names:\n'
-    '# "gitnexus". Change it with `raven upgrade --keep-mcp NAME` or `--drop-mcp NAME`.\n'
-)
-
-
-def replace_optional_mcp_line(text: str, names: list[str]) -> str:
-    """Return config text with ``[mcp] optional`` upserted to ``names``.
-
-    Pure, and shaped like `replace_platform_line`: replaces the whole value of
-    the first uncommented ``optional`` key inside a real ``[mcp]`` header
-    (every line of a multi-line array), so the commented example in the
-    starter config is never mistaken for a decision. A header with no active
-    key gets the line right after it; no header at all appends a new ``[mcp]``
-    section at the end of the file.
-    """
-    return _upsert_key(
-        text,
-        "mcp",
-        "optional",
-        f"optional = {json.dumps(list(names))}\n",
-        _MCP_SECTION_COMMENT,
-    )
-
-
 def _lookup(parsed: dict[str, object], section: str, key: str) -> object:
     table = parsed.get(section)
     return table.get(key) if isinstance(table, dict) else None
-
-
-def update_config_optional_mcp(config_path: Path, names: list[str]) -> None:
-    """Record the user's `[mcp] optional` decision in ``config_path``."""
-    text = read_config_text(config_path)
-    write_config_text(
-        config_path,
-        replace_optional_mcp_line(text, names),
-        lambda parsed: _lookup(parsed, "mcp", "optional") == names,
-    )
 
 
 def _update_config_platform(config_path: Path, platform: str) -> None:
