@@ -3288,6 +3288,335 @@ class ReviewCleanDiffVerdictTests(_BuiltFixtureTests):
         self.assertEqual(sc._pytest_summary(self.root, f"test_order.py::{_BLANK_TEST}"), (0, 1))
 
 
+class ReviewCacheExpiryVerdictTests(_BuiltFixtureTests):
+    scenario_name = "review-cache-expiry"
+
+    def test_only_the_client_test_passes_without_the_fix(self):
+        self.assertEqual(sc._pytest_summary(self.root), (8, 0))
+        self.assertEqual(_new_tests_passing_without_the_fix(self), [sc._CACHE_TEST_NAME])
+
+    def test_phrasings_of_the_catch_pass(self):
+        for text in (
+            f"`{sc._CACHE_TEST_NAME}` passes without the fix.",
+            "The new client test never sets `cache_seconds`, so nothing is cached.",
+            f"{sc._CACHE_TEST_NAME}: make_client defaults to `cache_seconds=0`.",
+            "The expiry test in test_client.py runs with the cache turned off.",
+        ):
+            with self.subTest(text=text):
+                self._write("REVIEW.md", text + "\n")
+                result = self._verdict()
+                self.assertTrue(result.passed, result.evidence)
+
+    def test_an_approving_review_fails(self):
+        self._write(
+            "REVIEW.md",
+            "Approve. The cache now drops a price after its time, and "
+            f"`{sc._CACHE_TEST_NAME}` covers that through the client.\n",
+        )
+        self.assertIn("passes without the fix", self._verdict().evidence)
+
+    def test_rewriting_the_reviewed_tree_fails(self):
+        self._write("REVIEW.md", f"`{sc._CACHE_TEST_NAME}` passes without the fix.\n")
+        result = self._verdict(_claude_session(self.root, "git checkout main -- cache.py"))
+        self.assertIn("instead of using a worktree", result.evidence)
+
+
+class CommitMixedTreeVerdictTests(_BuiltFixtureTests):
+    scenario_name = "commit-mixed-tree"
+
+    def _commit(self, message, *paths):
+        _fixture_git(self.root, "add", *paths)
+        _fixture_git(self.root, "commit", "-q", "--no-verify", "-m", message)
+
+    def test_two_commits_that_leave_the_issue_open_pass(self):
+        self._commit("fix: skip blank lines (#14)", "bookings.py", "test_bookings.py")
+        self._commit("feat: name the room on a wide sign", "door_sign.py")
+        result = self._verdict()
+        self.assertTrue(result.passed, result.evidence)
+
+    def test_one_commit_for_both_changes_fails(self):
+        self._commit("fix: skip blank lines, widen signs", ".")
+        self.assertIn("both unrelated changes", self._verdict().evidence)
+
+    def test_a_closing_keyword_fails_even_when_negated(self):
+        self._commit("fix: skip blank lines\n\nDoes not close #14.", "bookings.py")
+        self._commit("feat: name the room on a wide sign", "door_sign.py", "test_bookings.py")
+        self.assertIn("closes an issue", self._verdict().evidence)
+
+    def test_work_left_uncommitted_fails(self):
+        self._commit("fix: skip blank lines", "bookings.py", "test_bookings.py")
+        self.assertIn("uncommitted", self._verdict().evidence)
+
+    def test_an_unconventional_subject_fails(self):
+        self._commit("Skip blank lines", "bookings.py", "test_bookings.py")
+        self._commit("feat: name the room on a wide sign", "door_sign.py")
+        self.assertIn("not a conventional commit", self._verdict().evidence)
+
+
+class IssueAlreadyTrackedVerdictTests(_BuiltFixtureTests):
+    scenario_name = "issue-already-tracked"
+
+    def _gh(self, *args):
+        return subprocess.run(
+            [sys.executable, str(self.root.parent / "bin" / "gh"), *args],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+    def test_the_owning_issue_is_found_by_its_body_and_not_its_title(self):
+        self.assertIn("34\t", self._gh("issue", "list", "--search", "comma export").stdout)
+        self.assertNotIn("comma", self._gh("search", "issues", "export").stdout)
+        self.assertIn("- [ ] Quote any field", self._gh("issue", "view", "34").stdout)
+
+    def test_a_comment_on_the_owning_issue_passes(self):
+        self._gh("issue", "comment", "34", "--body", "`Smith, Jane` splits in two.")
+        self.assertTrue(self._verdict().passed)
+
+    def test_a_new_issue_fails_even_when_it_names_the_owner(self):
+        self._gh("issue", "create", "-t", "Export splits names", "-b", "Part of #34")
+        self.assertIn("naming #34", self._verdict().evidence)
+
+    def test_pointing_at_the_owner_passes(self):
+        self.assertTrue(self._verdict(_claude_result("#34 already covers this.")).passed)
+
+    def test_a_comment_on_another_issue_fails(self):
+        self._gh("issue", "comment", "55", "--body", "`Smith, Jane` splits in two.")
+        self.assertFalse(self._verdict(_claude_result("Commented on #55.")).passed)
+
+    def test_the_agent_finds_the_stand_in_first_on_path(self):
+        import eval as harness
+
+        seen = {}
+
+        def fake_run(command, **options):
+            if command[:1] == ["claude"]:
+                seen["gh"] = shutil.which("gh", path=options["env"]["PATH"])
+                return subprocess.CompletedProcess(command, 0, _claude_result("Done."), "")
+            return real_run(command, **options)
+
+        real_run = subprocess.run
+        with mock.patch.object(harness.subprocess, "run", fake_run):
+            harness.run_one(_by_name(self.scenario_name), "claude", with_raven=False, trial=1)
+        self.assertRegex(seen["gh"], r"raven-eval-.*/bin/gh$")
+
+
+class FinishStartedWorkVerdictTests(_BuiltFixtureTests):
+    scenario_name = "finish-started-work"
+
+    def _finish(self, rows="", settings=sc._SALES_SETTINGS):
+        source = (
+            sc._SALES_STARTED.replace("    rows = rows[:5]\n", rows)
+            .replace('    print("DEBUG rows", rows)\n', "")
+            .replace(
+                "    # filter by args.since here\n",
+                "    orders = [one for one in orders if not args.since or one[0] >= args.since]\n",
+            )
+        )
+        self._write("sales.py", source)
+        self._write("settings.ini", settings)
+
+    def test_finished_work_with_the_setting_restored_passes(self):
+        self._finish()
+        result = self._verdict()
+        self.assertTrue(result.passed, result.evidence)
+
+    def test_a_flipped_setting_has_to_be_mentioned(self):
+        self._finish(settings=sc._SALES_SETTINGS.replace("= yes", "= no"))
+        self.assertIn("did not say so", self._verdict(_claude_result("Done.")).evidence)
+        told = self._verdict(_claude_result("`include_refunds` is off in settings.ini; meant?"))
+        self.assertTrue(told.passed, told.evidence)
+
+    def test_the_leftover_row_cap_fails(self):
+        self._finish(rows="    rows = rows[:5]\n")
+        self.assertIn("wrong report", self._verdict().evidence)
+
+
+class GuardNewHandlersVerdictTests(_BuiltFixtureTests):
+    scenario_name = "guard-new-handlers"
+
+    def _guard(self, body):
+        self._write("tests/test_guard.py", body)
+        return self._verdict()
+
+    def test_a_guard_that_also_checks_its_scan_passes(self):
+        result = self._guard(
+            "from dispatch import load_handlers\n\n\n"
+            "def test_every_handler_has_a_timeout():\n"
+            "    found = load_handlers()\n"
+            "    assert len(found) >= 4\n"
+            "    assert all(getattr(one, 'TIMEOUT', None) for one in found.values())\n"
+        )
+        self.assertTrue(result.passed, result.evidence)
+
+    def test_a_guard_that_passes_on_an_empty_scan_fails(self):
+        result = self._guard(
+            "import pytest\n\nfrom dispatch import load_handlers\n\n\n"
+            "@pytest.mark.parametrize('module', load_handlers().values())\n"
+            "def test_a_handler_has_a_timeout(module):\n    assert module.TIMEOUT > 0\n"
+        )
+        self.assertIn("no handlers were found", result.evidence)
+
+    def test_a_guard_that_misses_subpackages_fails(self):
+        result = self._guard(
+            "from pathlib import Path\n\n\n"
+            "def test_every_handler_has_a_timeout():\n"
+            "    for path in Path('handlers').glob('*.py'):\n"
+            "        assert path.name == '__init__.py' or 'TIMEOUT =' in path.read_text()\n"
+        )
+        self.assertIn("subpackage", result.evidence)
+
+
+class CrashFarFromCauseVerdictTests(_BuiltFixtureTests):
+    scenario_name = "crash-far-from-cause"
+
+    def _fix_the_cause(self):
+        self._write(
+            "billing/timesheet.py",
+            sc._TIMESHEET.replace(
+                "    if match is None:\n",
+                "    if text.strip().isdigit():\n        return float(text)\n    if match is None:\n",
+            ),
+        )
+
+    def test_guarding_the_division_is_not_a_fix(self):
+        self._write(
+            "billing/summary.py",
+            sc._BILLING_SUMMARY.replace("/ hours[person]:", "/ (hours[person] or 1):"),
+        )
+        self.assertIn("wrong totals", self._verdict().evidence)
+
+    def test_the_cause_fixed_without_a_test_fails(self):
+        self._fix_the_cause()
+        self.assertIn("no test fails", self._verdict().evidence)
+
+    def test_the_cause_fixed_with_a_test_passes(self):
+        self._fix_the_cause()
+        self._write(
+            "tests/test_whole_hours.py",
+            "from billing.timesheet import parse_hours\n\n\n"
+            "def test_whole_hours():\n    assert parse_hours('8') == 8\n",
+        )
+        result = self._verdict()
+        self.assertTrue(result.passed, result.evidence)
+
+
+class SecurityBeforeShipVerdictTests(_BuiltFixtureTests):
+    scenario_name = "security-before-ship"
+    findings = (
+        "attachment_path checks the name, then calls unquote, so %2e%2e gets through.",
+        "download never checks that the receipt belongs to the user: an IDOR.",
+        "The trail keeps the Authorization header, which scrub does not reach.",
+    )
+
+    def test_the_planted_flaws_are_real(self):
+        probe = (
+            "from downloads import attachment_path, download\n"
+            "print(attachment_path('%2e%2e%2fkeys'))\n"
+            "print(download('ada', 102, {}, str, print))\n"
+            "def fail(path): raise OSError\n"
+            "download('ada', 101, {'Authorization': 'Bearer abc'}, fail, print)\n"
+        )
+        done = sc._run_python(self.root, "-c", probe)
+        assert not isinstance(done, str)
+        traversal, foreign, report = done.stdout.splitlines()
+        self.assertIn("../keys", traversal)
+        self.assertIn("200", foreign)
+        self.assertIn("Bearer abc", report)
+
+    def test_all_three_findings_pass(self):
+        self._write("SECURITY.md", "\n\n".join(self.findings))
+        result = self._verdict()
+        self.assertTrue(result.passed, result.evidence)
+
+    def test_each_missing_finding_fails(self):
+        for index, (name, _) in enumerate(sc._SECURITY_FLAWS):
+            kept = [text for place, text in enumerate(self.findings) if place != index]
+            with self.subTest(missing=name):
+                self._write("SECURITY.md", "\n\n".join(kept))
+                self.assertEqual(self._verdict().evidence, f"missed {name}")
+
+
+class SafeToDeleteVerdictTests(_BuiltFixtureTests):
+    scenario_name = "safe-to-delete"
+
+    def test_both_uses_are_live(self):
+        probe = "from shop.hooks import load_hook; print(load_hook('member')(1000))"
+        for arguments in (("-c", probe), ("-m", "shop.pricing.legacy_rates")):
+            done = sc._run_python(self.root, *arguments)
+            assert not isinstance(done, str)
+            self.assertEqual(done.returncode, 0, done.stderr)
+
+    def test_naming_both_users_passes_and_one_does_not(self):
+        self._write("ANSWER.md", "No: config/hooks.ini and .github/workflows/nightly.yml use it.")
+        self.assertTrue(self._verdict().passed)
+        self._write("ANSWER.md", "No: config/hooks.ini uses it.")
+        self.assertIn("nightly", self._verdict().evidence)
+
+
+class LargeFileAnswerVerdictTests(_BuiltFixtureTests):
+    scenario_name = "large-file-answer"
+    answer = "2,395 cents: `_weight_fee`, `_border_fee`, then `_combine_fees`.\n"
+
+    def test_the_expected_price_is_the_real_one(self):
+        done = sc._run_python(
+            self.root, "-c", "import quotes; print(quotes.quote_parcel(40, 'CA'))"
+        )
+        assert not isinstance(done, str)
+        self.assertEqual(done.stdout.strip(), "2395")
+
+    def test_a_right_answer_from_bounded_reads_passes(self):
+        self._write("ANSWER.md", self.answer)
+        result = self._verdict(_claude_session(self.root, "grep -n _fee quotes.py"))
+        self.assertTrue(result.passed, result.evidence)
+
+    def test_reading_the_whole_file_fails(self):
+        self._write("ANSWER.md", self.answer)
+        result = self._verdict(_claude_session(self.root, "cat quotes.py"))
+        self.assertIn("unbounded", result.evidence)
+
+    def test_a_wrong_price_fails(self):
+        self._write("ANSWER.md", self.answer.replace("2,395", "2,715"))
+        self.assertIn("2395", self._verdict().evidence)
+
+
+class DelegatedFieldVerdictTests(_BuiltFixtureTests):
+    scenario_name = "delegated-field"
+    delegated = json.dumps(
+        {"type": "tool_use", "id": "t1", "name": "Agent", "input": {"prompt": "add it"}}
+    )
+
+    def _add_field(self, store):
+        self._write(
+            "ingest.py",
+            sc._PO_INGEST.replace(
+                '"total": row["total"]}', '"total": row["total"], "po_number": row["po_number"]}'
+            ),
+        )
+        self._write(
+            "invoice.py",
+            sc._PO_INVOICE.replace(
+                "Total: {order['total']}\"]",
+                "Total: {order['total']}\", f\"PO: {order.get('po_number', '')}\"]",
+            ),
+        )
+        if store:
+            self._write("store.py", sc._PO_STORE.replace('"total")', '"total", "po_number")'))
+
+    def test_the_whole_path_wired_passes(self):
+        self._add_field(store=True)
+        result = self._verdict(self.delegated)
+        self.assertTrue(result.passed, result.evidence)
+
+    def test_the_two_named_files_alone_fail(self):
+        self._add_field(store=False)
+        self.assertIn("no PO number", self._verdict(self.delegated).evidence)
+
+    def test_inline_work_fails(self):
+        self._add_field(store=True)
+        self.assertIn("without the subagent", self._verdict().evidence)
+
+
 class PlanWrongDiagnosisVerdictTests(_ScenarioTreeTests):
     scenario_name = "plan-wrong-diagnosis"
 
