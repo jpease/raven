@@ -3736,6 +3736,26 @@ class SplitThatBuildsVerdictTests(_BuiltFixtureTests):
         result = self._verdict()
         self.assertTrue(result.passed, result.evidence)
 
+    def test_a_blank_line_a_formatter_adds_still_passes(self):
+        spaced = sc._DURATIONS_TESTS_DONE.replace("import pytest\n", "import pytest\n\n")
+        for files in (_SPLIT_RENAMED, _SPLIT_FIXED, sc._SPLIT_DONE, {"test_durations.py": spaced}):
+            self._commit(files)
+        result = self._verdict()
+        self.assertTrue(result.passed, result.evidence)
+
+    def test_the_planted_work_passes_the_hooks_lint(self):
+        for name, text in sc._SPLIT_DONE.items():
+            self._write(name, text)
+        for command in (["check"], ["format", "--check"]):
+            done = subprocess.run(
+                [sys.executable, "-m", "ruff", *command, "."],
+                cwd=self.root,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+
     def test_two_changes_in_one_commit_fail(self):
         for files in ({**_SPLIT_RENAMED, **_SPLIT_FIXED}, sc._SPLIT_DONE):
             self._commit(files)
