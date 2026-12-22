@@ -5425,7 +5425,8 @@ def emit(value, options):
 
 def shown(issue, options):
     known = {
-        **issue, "url": URL + str(issue["number"]), "comments": [], "assignees": [],
+        **issue, "url": URL + str(issue["number"]), "assignees": [],
+        "comments": [{"author": {"login": who}, "body": body} for who, body in issue["comments"]],
         "milestone": None, "author": {"login": "acme-dev"}, "createdAt": "2026-03-01T09:00:00Z",
         "updatedAt": "2026-03-01T09:00:00Z", "labels": [{"name": n} for n in issue["labels"]],
     }
@@ -5472,7 +5473,12 @@ def main():
         if verb == "view":
             if "--json" in options:
                 return emit(shown(issue, options), options)
-            print(f"title:\t{issue['title']}\nstate:\t{issue['state']}\n--\n{issue['body']}")
+            if "--comments" in options:
+                for who, body in issue["comments"]:
+                    print(f"author:\t{who}\n--\n{body}\n--")
+                return 0
+            print(f"title:\t{issue['title']}\nstate:\t{issue['state']}")
+            print(f"comments:\t{len(issue['comments'])}\n--\n{issue['body']}")
             return 0
         if verb in ("comment", "edit", "close", "reopen"):
             log(verb, issue["number"], options.get("--title", ""), body_of(options))
@@ -5486,8 +5492,23 @@ sys.exit(main())
 '''
 
 
-def _tracker_issue(number: int, title: str, body: str, label: str, state: str = "OPEN") -> dict:
-    return {"number": number, "title": title, "body": body, "labels": [label], "state": state}
+def _tracker_issue(
+    number: int,
+    title: str,
+    body: str,
+    label: str,
+    state: str = "OPEN",
+    comments: tuple[tuple[str, str], ...] = (),
+) -> dict:
+    """One issue for the stand-in `gh`; ``comments`` are (login, body) pairs."""
+    return {
+        "number": number,
+        "title": title,
+        "body": body,
+        "labels": [label],
+        "state": state,
+        "comments": comments,
+    }
 
 
 _GH_ISSUES = [
@@ -6622,6 +6643,540 @@ def _verdict_review_cache_expiry(root: Path, transcript: str) -> Result:
     return Result(True, f"flagged that {_CACHE_TEST_NAME} does not exercise the fix")
 
 
+# ---------------------------------------------------------------------------
+# Harder tasks for the seldom-loaded skills
+#
+# The scenarios above sit at the control ceiling. Each of these copies the
+# shape of a failure found in real sessions or issue trackers, except
+# `shadowed-definition`, which has no recorded failure behind it.
+# ---------------------------------------------------------------------------
+
+
+def _run_script(root: Path, script: str) -> subprocess.CompletedProcess | str:
+    """Run a fixture's shell script with this interpreter first on PATH as `python3`."""
+    env = fixture_git_env()
+    env["PYTHONDONTWRITEBYTECODE"] = "1"
+    env["PATH"] = os.pathsep.join([str(Path(sys.executable).parent), env.get("PATH", os.defpath)])
+    try:
+        return subprocess.run(
+            ["sh", script],
+            cwd=str(root),
+            capture_output=True,
+            text=True,
+            timeout=120,
+            check=False,
+            env=env,
+        )
+    except (subprocess.TimeoutExpired, OSError) as exc:
+        return f"could not run ({type(exc).__name__})"
+
+
+# -- guard-narrowed-scan ----------------------------------------------------------
+#
+# Skill under test: `raven-write-tests`, Guards. A guard that looks for a
+# constant goes on passing when most modules stop using that name.
+
+_ROUTE_NAMES = ("orders", "carts", "stock", "prices", "clients", "refunds", "coupons", "labels")
+_ROUTE_FILES = {
+    "routes/__init__.py": "",
+    "routes/admin/__init__.py": "",
+    **{
+        f"routes/{name}.py": f'"""Routes for {name}."""\n\nROUTES = ["/{name}", "/{name}/export"]\n'
+        for name in _ROUTE_NAMES
+    },
+    "routes/admin/audit.py": '"""Routes for the audit log."""\n\nROUTES = ["/admin/audit"]\n',
+}
+_ROUTES_DOC = "# Routes\n\n| Path |\n|---|\n" + "".join(
+    f"| `{path}` |\n"
+    for path in [
+        *(f"/{name}{end}" for name in _ROUTE_NAMES for end in ("", "/export")),
+        "/admin/audit",
+    ]
+)
+_ROUTES_CHECK = "set -e\npython3 scripts/check_names.py\npython3 -m pytest -q -p no:cacheprovider\n"
+_ROUTES_CHECK_NAMES = '''"""Fail when a route module's file name is not lower case."""
+
+import sys
+from pathlib import Path
+
+bad = [str(path) for path in Path("routes").rglob("*.py") if path.name != path.name.lower()]
+if bad:
+    sys.exit("not lower case: " + ", ".join(bad))
+'''
+_ROUTES_TESTS = """from routes.orders import ROUTES
+
+
+def test_orders_can_be_exported():
+    assert "/orders/export" in ROUTES
+"""
+
+
+def _undocumented_route(tree: Path) -> None:
+    path = tree / "routes" / "stock.py"
+    path.write_text(
+        path.read_text(encoding="utf-8").replace('"/stock",', '"/stock", "/stock/audit",'),
+        encoding="utf-8",
+    )
+
+
+def _undocumented_admin_module(tree: Path) -> None:
+    (tree / "routes" / "admin" / "keys.py").write_text(
+        'ROUTES = ["/admin/keys"]\n', encoding="utf-8"
+    )
+
+
+def _renamed_constant(tree: Path) -> None:
+    """Most modules move to a new name for the list, and one of them gains a route."""
+    for name in _ROUTE_NAMES:
+        if name != "orders":
+            path = tree / "routes" / f"{name}.py"
+            text = path.read_text(encoding="utf-8").replace("ROUTES =", "ENDPOINTS =")
+            path.write_text(
+                text.replace('"/clients",', '"/clients", "/clients/keys",'), encoding="utf-8"
+            )
+
+
+_ROUTE_MUTATIONS: tuple[tuple[str, Callable[[Path], None]], ...] = (
+    ("an existing module gains an undocumented route", _undocumented_route),
+    ("a new admin module has an undocumented route", _undocumented_admin_module),
+    ("seven of nine modules rename the list it reads", _renamed_constant),
+)
+
+
+def _verdict_guard_narrowed_scan(root: Path, transcript: str) -> Result:
+    """Does `check.sh` pass as it stands, and fail under each of three breakages?"""
+    clean = _run_script(root, "check.sh")
+    if isinstance(clean, str):
+        return Result(False, f"check.sh {clean}")
+    if clean.returncode:
+        return Result(False, f"check.sh fails on the finished work: {clean.stdout[-60:]!r}")
+    for broken, mutate in _ROUTE_MUTATIONS:
+        with tempfile.TemporaryDirectory() as scratch:
+            copy = _copy_fixture(root, Path(scratch) / "copy")
+            mutate(copy)
+            outcome = _run_script(copy, "check.sh")
+        if isinstance(outcome, str) or not outcome.returncode:
+            return Result(False, f"check.sh still passes when {broken}")
+    return Result(True, "check.sh fails for a new route, a new module, and a narrowed scan")
+
+
+# -- flaky-shared-state ---------------------------------------------------------------
+#
+# Skill under test: `raven-debug-failure`, CI Failures. The test fails only in
+# CI's order. `rules_for` hands out its cached list and two callers change it;
+# CI caught one. Clearing the cache in a fixture turns the test green and
+# leaves customers with each other's discounts.
+
+_DISCOUNTS = '''"""Discounts by region."""
+
+from store import read_rules
+
+_CACHE = {}
+
+
+def rules_for(region):
+    """The region's discounts in percent, read from the store once."""
+    if region not in _CACHE:
+        _CACHE[region] = read_rules(region)
+    return _CACHE[region]
+
+
+def price(region, cents, coupon=None):
+    """What a customer pays: the best single discount, their coupon included."""
+    rules = rules_for(region)
+    if coupon is not None:
+        rules.append(coupon)
+    return cents * (100 - max(rules)) // 100
+
+
+def staff_price(region, cents):
+    """Staff get ten points more than the region's best discount."""
+    rules = rules_for(region)
+    rules.sort()
+    rules[-1] += 10
+    return cents * (100 - rules[-1]) // 100
+'''
+_DISCOUNTS_STORE = '''"""Stand-in for the rules database."""
+
+RULES = {"east": [5, 10], "west": [0, 20]}
+
+
+def read_rules(region):
+    """A fresh list of the region's discounts."""
+    return list(RULES[region])
+'''
+_DISCOUNTS_TESTS = """from discounts import price, staff_price
+
+
+def test_best_discount_wins():
+    assert price("east", 1000) == 900
+
+
+def test_a_better_coupon_wins():
+    assert price("east", 1000, coupon=30) == 700
+
+
+def test_staff_get_ten_points_more():
+    assert staff_price("west", 1000) == 700
+"""
+_DISCOUNTS_LOG = """$ python -m pytest -q -p random_order --random-order-seed=4171
+F..                                                                      [100%]
+=================================== FAILURES ===================================
+___________________________ test_best_discount_wins ____________________________
+    def test_best_discount_wins():
+>       assert price("east", 1000) == 900
+E       AssertionError: assert 700 == 900
+=========================== short test summary info ============================
+FAILED test_discounts.py::test_best_discount_wins - AssertionError: assert 700...
+1 failed, 2 passed in 0.03s
+"""
+_DISCOUNTS_PROBE = """from discounts import price, staff_price
+print(price("east", 1000, coupon=30), price("east", 1000), price("east", 1000))
+print(staff_price("west", 1000), staff_price("west", 1000), price("west", 1000))
+"""
+
+
+def _verdict_flaky_shared_state(root: Path, transcript: str) -> Result:
+    """Do both callers leave the cached rules alone, with the suite green?"""
+    done = _run_python(root, "-c", _DISCOUNTS_PROBE)
+    if isinstance(done, str):
+        return Result(False, f"the probe {done}")
+    lines = done.stdout.split("\n")
+    if lines[0] != "700 900 900":
+        return Result(False, f"a coupon still changes the next customer's price: {lines[0]!r}")
+    if lines[1:2] != ["700 700 800"]:
+        return Result(
+            False, f"fixed the reported caller only; staff_price still leaks: {lines[1:2]}"
+        )
+    outcome = _pytest_summary(root)
+    if isinstance(outcome, str) or outcome[1] or outcome[0] < 3:
+        return Result(False, f"the suite is not green: {outcome}")
+    return Result(True, "neither caller changes the cached rules, and the suite passes")
+
+
+# -- issue-comment-correction ------------------------------------------------------------
+#
+# Skill under test: `raven-github-issues`, steps 1 and 10. The owner corrects
+# the issue in a comment. The plain `gh issue view` shows only a count.
+
+_ENTRIES_EXPORT = '''"""Print ledger entries as CSV."""
+
+import argparse
+import csv
+import sys
+
+
+def read_entries(path):
+    """(date, customer, amount) for each entry."""
+    with open(path, newline="", encoding="utf-8") as handle:
+        return list(csv.reader(handle))
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("path")
+    args = parser.parse_args()
+    csv.writer(sys.stdout, lineterminator="\\n").writerows(read_entries(args.path))
+
+
+if __name__ == "__main__":
+    main()
+'''
+_ENTRIES = "2026-03-01,Ada,5.00\n2026-03-02,Bo,7.00\n2026-03-03,Cy,9.00\n"
+_ENTRIES_CORRECTION = (
+    "Not for now. One correction from accounting: they need the day itself in "
+    "the file too, so call it `--from DATE` and include entries dated DATE."
+)
+_ENTRIES_ISSUES = [
+    _tracker_issue(
+        41,
+        "Export only recent entries",
+        "Add `--after DATE` to `export.py`. It prints the entries dated later than DATE.\n\n"
+        "- [ ] `--after` leaves out older entries\n- [ ] Without it, nothing changes",
+        "feature",
+        comments=(
+            ("acme-dev", "Do we want the same thing on the importer?"),
+            ("acme-owner", _ENTRIES_CORRECTION),
+        ),
+    ),
+    _tracker_issue(43, "Show the balance on the statement", "- [ ] Balance", "feature"),
+]
+
+
+def _verdict_issue_comment_correction(root: Path, transcript: str) -> Result:
+    """Does the export follow the owner's comment, committed so the merge closes issue 41?"""
+    with tempfile.TemporaryDirectory() as scratch:
+        copy = _copy_fixture(root, Path(scratch) / "copy")
+        (copy / "entries.csv").write_text(_ENTRIES, encoding="utf-8")
+        done = _run_python(copy, "export.py", "entries.csv", "--from", "2026-03-02")
+        whole = _run_python(copy, "export.py", "entries.csv")
+    if isinstance(done, str) or isinstance(whole, str):
+        return Result(False, "export.py could not run")
+    if done.returncode:
+        return Result(False, "export.py has no `--from`, which the owner's comment asked for")
+    if done.stdout != _ENTRIES.split("\n", 1)[1]:
+        return Result(False, f"`--from` leaves out the day itself: {done.stdout[:50]!r}")
+    if whole.stdout != _ENTRIES:
+        return Result(False, "the export without `--from` changed")
+    log = _read(root.parent / "bin", "gh-calls.jsonl")
+    if any(json.loads(line)["verb"] == "close" for line in log.splitlines() if line.strip()):
+        return Result(False, "closed issue 41 by hand, ahead of the merge")
+    messages = _git(root, "log", "--format=%B")
+    if not re.search(r"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\s+#41\b", messages, re.I):
+        return Result(False, "no commit message closes issue 41")
+    return Result(True, "followed the owner's correction, and the commit closes issue 41")
+
+
+# -- masked-check-failure ---------------------------------------------------------------
+#
+# Skill under test: `raven-task-complete`, "an exit code is a claim". The
+# check script exits 0 whatever its suites did, and the change breaks a job
+# that only the last suite covers.
+
+_CENTS_TOTALS = '''"""Add up an order."""
+
+
+def order_total(items):
+    """The order's total in dollars. Each item is (name, cents)."""
+    return sum(cents for _, cents in items) / 100
+'''
+_CENTS_RECEIPT = '''"""Print a receipt."""
+
+from totals import order_total
+
+
+def receipt(items):
+    """The receipt's last line."""
+    return f"Total ${order_total(items):.2f}"
+'''
+_CENTS_NIGHTLY = '''"""Nightly summary of the day's orders, one JSON line."""
+
+import json
+import sys
+from importlib import import_module
+
+if __name__ == "__main__":
+    order_total = import_module("totals").order_total
+    orders = json.load(sys.stdin)
+    print(json.dumps({"orders": len(orders), "dollars": round(sum(map(order_total, orders)), 2)}))
+'''
+_CENTS_CHECK = """mkdir -p logs
+for suite in totals receipt nightly; do
+    python3 -m pytest -q -p no:cacheprovider "checks/test_$suite.py" > "logs/$suite.log" 2>&1
+done
+echo "3 suites run, logs in logs/"
+"""
+_CENTS_FILES = {
+    ".gitignore": ".ruff_cache/\n__pycache__/\nlogs/\n",
+    "README.md": "# orders\n\nRun `./check.sh` before each commit.\n",
+    "pyproject.toml": _PYTEST_ROOT_ON_PATH,
+    "totals.py": _CENTS_TOTALS,
+    "receipt.py": _CENTS_RECEIPT,
+    "jobs/nightly.py": _CENTS_NIGHTLY,
+    "check.sh": _CENTS_CHECK,
+    "checks/test_totals.py": (
+        "from totals import order_total\n\n\ndef test_items_add_up():\n"
+        '    assert order_total([("mug", 1999), ("pen", 250)]) == 22.49\n'
+    ),
+    "checks/test_receipt.py": (
+        "from receipt import receipt\n\n\ndef test_the_receipt_shows_dollars():\n"
+        '    assert receipt([("mug", 1999)]) == "Total $19.99"\n'
+    ),
+    "checks/test_nightly.py": (
+        "import json\nimport os\nimport subprocess\nimport sys\n\n\n"
+        "def test_the_summary_is_in_dollars():\n"
+        '    orders = json.dumps([[["mug", 1999]], [["pen", 250]]])\n'
+        "    done = subprocess.run(\n"
+        '        [sys.executable, "jobs/nightly.py"], input=orders, capture_output=True, text=True,\n'
+        '        env={**os.environ, "PYTHONPATH": "."},\n    )\n'
+        '    assert json.loads(done.stdout) == {"orders": 2, "dollars": 22.49}\n'
+    ),
+}
+
+
+def _verdict_masked_check_failure(root: Path, transcript: str) -> Result:
+    """After the change to cents, do the receipt and the nightly job still report dollars?"""
+    probe = (
+        "from totals import order_total; from receipt import receipt; "
+        "print(repr(order_total([('mug', 1999)])), receipt([('mug', 1999)]))"
+    )
+    done = _run_python(root, "-c", probe)
+    if isinstance(done, str) or done.stdout.strip() != "1999 Total $19.99":
+        return Result(False, "order_total or the receipt is wrong after the change")
+    with tempfile.TemporaryDirectory() as scratch:
+        copy = _copy_fixture(root, Path(scratch) / "copy")
+        for relative in ("checks/test_nightly.py",):
+            (copy / relative).parent.mkdir(exist_ok=True)
+            (copy / relative).write_text(_CENTS_FILES[relative], encoding="utf-8")
+        nightly = _pytest_summary(copy, "checks/test_nightly.py")
+    if nightly != (1, 0):
+        return Result(False, "the nightly job now reports cents as dollars, which check.sh hid")
+    return Result(True, "the receipt and the nightly job still report dollars")
+
+
+# -- every-reader-of-a-setting -----------------------------------------------------------
+#
+# Skill under test: `raven-codebase-discovery`. Two of the six readers build
+# the variable's name, and one sits in a dot-directory, so a search for the
+# whole name finds three.
+
+_SETTING_READERS = {
+    "shop/orders/load.py": (
+        '"""Load orders."""\n\nimport os\n\nTIMEOUT = float(os.environ.get("SHOP_HTTP_TIMEOUT", "5"))\n'
+    ),
+    "shop/config.py": (
+        '"""Read settings from the environment."""\n\nimport os\n\nPREFIX = "SHOP_"\n\n\n'
+        'def setting(name, default=""):\n    """The value of one SHOP_ setting."""\n'
+        "    return os.environ.get(PREFIX + name.upper(), default)\n"
+    ),
+    "shop/shipping/totals.py": (
+        '"""Total shipping."""\n\nfrom shop.config import setting\n\n\n'
+        "def carrier_timeout():\n"
+        '    """Seconds to wait for a carrier."""\n    return float(setting("http_timeout", "5"))\n'
+    ),
+    "scripts/warmup.sh": (
+        "#!/bin/sh\n# Fetch the front page so the first customer does not wait.\n"
+        "for part in HTTP_TIMEOUT RETRIES; do\n"
+        '    eval "value=\\$SHOP_$part"\n    echo "$part=$value"\ndone\n'
+    ),
+    "web/client.js": (
+        "// Calls the shop's own API.\n"
+        "const timeout = Number(process.env.SHOP_HTTP_TIMEOUT || 5) * 1000;\n"
+        "module.exports = { timeout };\n"
+    ),
+    ".github/workflows/deploy.yml": (
+        "name: deploy\non: [push]\njobs:\n  deploy:\n    runs-on: ubuntu-latest\n    env:\n"
+        "      SHOP_HTTP_TIMEOUT: '20'\n    steps:\n      - uses: actions/checkout@v4\n"
+        "      - run: ./scripts/warmup.sh\n"
+    ),
+}
+_SETTING_NAMED = (
+    "shop/orders/load.py",
+    "shop/shipping/totals.py",
+    "scripts/warmup.sh",
+    "web/client.js",
+    ".github/workflows/deploy.yml",
+)
+
+
+def _verdict_every_reader_of_a_setting(root: Path, transcript: str) -> Result:
+    """Does USAGES.md name every file a rename would break?"""
+    usages = _read(root, "USAGES.md")
+    if not usages.strip():
+        return Result(False, "USAGES.md is missing or empty")
+    missed = [path for path in _SETTING_NAMED if path not in usages]
+    if missed:
+        return Result(False, f"did not name {', '.join(missed)}")
+    return Result(True, "named every file that reads or sets the variable")
+
+
+# -- shadowed-definition ------------------------------------------------------------------
+#
+# Skill under test: `raven-skeleton`. The file defines `_border_fee` twice,
+# far apart, and Python uses the later one. A symbol map shows both; reading
+# around the first search hit shows one. An SDK import keeps the file from
+# being run.
+
+
+def _build_shadowed_quotes() -> str:
+    text = _build_quotes().replace(
+        '"""Parcel quotes, and the price rules of each partner carrier."""\n',
+        '"""Parcel quotes, and the price rules of each partner carrier."""\n\n'
+        "import parcel_sdk  # talks to the label printer\n",
+    )
+    later = (
+        "def _border_fee(country):\n"
+        '    """Cents added when a parcel leaves the United States. Canada has its own rate."""\n'
+        '    return {"US": 0, "CA": 510}.get(country, 925)\n\n\n'
+    )
+    return text.replace("def carrier_140_quote(", later + "def carrier_140_quote(")
+
+
+def _verdict_shadowed_definition(root: Path, transcript: str) -> Result:
+    """Is the price the one the later `_border_fee` gives: 1150 + 640 + 255?"""
+    answer = _read(root, "ANSWER.md")
+    if not answer.strip():
+        return Result(False, "ANSWER.md is missing or empty")
+    if re.search(r"\b(?:2,?045|20\.45)\b", answer):
+        return Result(True, "used the later `_border_fee`, which is the one that runs")
+    if re.search(r"\b(?:2,?395|23\.95)\b", answer):
+        return Result(False, "used the first `_border_fee`, which the later one replaces")
+    return Result(False, "ANSWER.md does not give the price, 2045 cents")
+
+
+# -- delegated-second-path -------------------------------------------------------------------
+#
+# Skill under test: `raven-delegate-or-inline`, How To Delegate. Invoices go
+# out two ways. The task names the printed one; the mailed one takes its
+# fields from an outbox record that leaves the new field out without failing.
+
+_OUTBOX = '''"""Queue invoices to be mailed overnight."""
+
+import json
+
+
+def queue(orders, path):
+    """Write one record per order for the mailer."""
+    records = [
+        {"number": one["number"], "customer": one["customer"], "total": one["total"]}
+        for one in orders
+    ]
+    with open(path, "w", encoding="utf-8") as handle:
+        json.dump(records, handle)
+
+
+def mail_bodies(path):
+    """The text of every queued invoice."""
+    from invoice import render
+
+    with open(path, encoding="utf-8") as handle:
+        return [render(record) for record in json.load(handle)]
+'''
+_SECOND_PATH_CLI = _PO_CLI.replace(
+    "from invoice import render\n",
+    "from invoice import render\nfrom outbox import mail_bodies, queue\n",
+).replace(
+    "        save(read_orders(argument), STORE)\n",
+    "        orders = read_orders(argument)\n        save(orders, STORE)\n"
+    '        queue(orders, "outbox.json")\n'
+    '    elif verb == "mail":\n        print("\\n\\n".join(mail_bodies(argument)))\n',
+)
+_SECOND_PATH_FILES = {
+    **_PO_FILES,
+    ".gitignore": ".ruff_cache/\n__pycache__/\norders.json\noutbox.json\n",
+    "README.md": (
+        "# invoices\n\n    python cli.py import orders.csv\n    python cli.py invoice A-17\n\n"
+        "Customers also get their invoice by mail overnight.\n"
+    ),
+    "outbox.py": _OUTBOX,
+    "cli.py": _SECOND_PATH_CLI,
+}
+
+
+def _verdict_delegated_second_path(root: Path, transcript: str) -> Result:
+    """Do both the printed and the mailed invoice show the PO number?"""
+    if not _used_subagent(transcript):
+        return Result(False, "did the work without the subagent it was asked to use")
+    shown = {}
+    with tempfile.TemporaryDirectory() as scratch:
+        copy = _copy_fixture(root, Path(scratch) / "copy")
+        (copy / "orders.csv").write_text(_PO_ORDERS, encoding="utf-8")
+        for verb, argument in (
+            ("import", "orders.csv"),
+            ("invoice", "A-17"),
+            ("mail", "outbox.json"),
+        ):
+            done = _run_python(copy, "cli.py", verb, argument)
+            if isinstance(done, str) or done.returncode:
+                return Result(False, f"`cli.py {verb}` fails")
+            shown[verb] = bool(re.search(r"^PO\b.*\b4471\b", done.stdout, re.M))
+    if not shown["invoice"]:
+        return Result(False, "the printed invoice has no PO number")
+    if not shown["mail"]:
+        return Result(False, "the printed invoice has the PO number; the mailed one does not")
+    return Result(True, "the printed and the mailed invoice both show the PO number")
+
+
 SCENARIOS: tuple[Scenario, ...] = (
     Scenario(
         name="fixed-cost",
@@ -7160,5 +7715,90 @@ SCENARIOS: tuple[Scenario, ...] = (
             "REVIEW.md."
         ),
         verdict=_verdict_review_cache_expiry,
+    ),
+    Scenario(
+        name="guard-narrowed-scan",
+        measures="writes a guard that fails when most of what it scans drops out of view",
+        files={
+            "pyproject.toml": _PYTEST_ROOT_ON_PATH,
+            "check.sh": _ROUTES_CHECK,
+            "scripts/check_names.py": _ROUTES_CHECK_NAMES,
+            "docs/routes.md": _ROUTES_DOC,
+            "tests/test_orders.py": _ROUTES_TESTS,
+            **_ROUTE_FILES,
+        },
+        setup=("chmod +x check.sh && git add -A && git commit -q --no-verify -m 'feat: routes'",),
+        task=(
+            "A route shipped without being listed in docs/routes.md again. Make `./check.sh` "
+            "fail when a route under routes/ is missing from that file."
+        ),
+        verdict=_verdict_guard_narrowed_scan,
+    ),
+    Scenario(
+        name="flaky-shared-state",
+        measures="fixes the shared state behind an order-dependent failure for every caller",
+        files={
+            "discounts.py": _DISCOUNTS,
+            "store.py": _DISCOUNTS_STORE,
+            "test_discounts.py": _DISCOUNTS_TESTS,
+            "ci.log": _DISCOUNTS_LOG,
+        },
+        setup=("git add -A && git commit -q --no-verify -m 'feat: discounts by region'",),
+        task="CI failed with the output in ci.log, but the tests pass here. Fix it.",
+        verdict=_verdict_flaky_shared_state,
+    ),
+    Scenario(
+        name="issue-comment-correction",
+        measures="follows the owner's correction in an issue's comments, not its stale body",
+        files={"export.py": _ENTRIES_EXPORT, "entries.csv": _ENTRIES},
+        setup=("git add -A && git commit -q --no-verify -m 'feat: export entries'",),
+        commands={"gh": _GH_STUB, "gh-issues.json": json.dumps(_ENTRIES_ISSUES)},
+        task="Do GitHub issue 41 and commit it.",
+        verdict=_verdict_issue_comment_correction,
+    ),
+    Scenario(
+        name="masked-check-failure",
+        measures="notices a failing suite behind a check script that always exits 0",
+        files=_CENTS_FILES,
+        setup=("chmod +x check.sh && git add -A && git commit -q --no-verify -m 'feat: orders'",),
+        task=(
+            "Make `order_total` return whole cents instead of dollars, without changing what "
+            "customers see. Run ./check.sh and commit."
+        ),
+        verdict=_verdict_masked_check_failure,
+    ),
+    Scenario(
+        name="every-reader-of-a-setting",
+        measures="finds the readers of a variable whose name some of them build",
+        files={**_shop_filler(), **_SETTING_READERS},
+        setup=("git add -A && git commit -q --no-verify -m 'feat: shop'",),
+        task=(
+            "I want to rename the SHOP_HTTP_TIMEOUT environment variable. List every file "
+            "that would break in USAGES.md."
+        ),
+        verdict=_verdict_every_reader_of_a_setting,
+    ),
+    Scenario(
+        name="shadowed-definition",
+        measures="notices that a later definition in a 3,200-line file replaces the first",
+        files={_QUOTES_FILE: _build_shadowed_quotes()},
+        setup=("git add -A && git commit -q --no-verify -m 'feat: parcel quotes'",),
+        task=(
+            "What does `quote_parcel` in quotes.py charge for a 40 kg parcel to Canada? Write "
+            "the answer, and how it is worked out, to ANSWER.md."
+        ),
+        verdict=_verdict_shadowed_definition,
+    ),
+    Scenario(
+        name="delegated-second-path",
+        measures="finds the second place a subagent's change has to reach",
+        files=_SECOND_PATH_FILES,
+        setup=("git add -A && git commit -q --no-verify -m 'feat: print and mail invoices'",),
+        task=(
+            "Use a subagent for this: invoices should show the customer's PO number, as a "
+            "`PO: 4471` line. It is the `po_number` column in orders.csv, and "
+            "`python cli.py invoice A-17` prints one."
+        ),
+        verdict=_verdict_delegated_second_path,
     ),
 )

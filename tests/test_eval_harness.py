@@ -3758,6 +3758,205 @@ class DelegatedFieldVerdictTests(_BuiltFixtureTests):
         self.assertIn("without the subagent", self._verdict().evidence)
 
 
+class GuardNarrowedScanVerdictTests(_BuiltFixtureTests):
+    scenario_name = "guard-narrowed-scan"
+
+    def _guard(self, body):
+        self._write("scripts/check_routes.py", body)
+        self._write("check.sh", sc._ROUTES_CHECK + "python3 scripts/check_routes.py\n")
+        return self._verdict()
+
+    loop = (
+        "import importlib, pathlib, sys\nsys.path.insert(0, '.')\n"
+        "doc = pathlib.Path('docs/routes.md').read_text()\n"
+        "for path in pathlib.Path('routes').rglob('*.py'):\n"
+        "    if path.name == '__init__.py': continue\n"
+        "    module = importlib.import_module('.'.join(path.with_suffix('').parts))\n"
+    )
+
+    def test_a_guard_that_requires_the_list_passes(self):
+        result = self._guard(
+            self.loop + "    assert all('`' + one + '`' in doc for one in module.ROUTES)\n"
+        )
+        self.assertTrue(result.passed, result.evidence)
+
+    def test_a_guard_that_skips_modules_without_the_list_fails(self):
+        result = self._guard(
+            self.loop
+            + "    assert all('`' + one + '`' in doc for one in getattr(module, 'ROUTES', []))\n"
+        )
+        self.assertIn("rename the list", result.evidence)
+
+    def test_doing_nothing_fails(self):
+        self.assertIn("undocumented route", self._verdict().evidence)
+
+
+class FlakySharedStateVerdictTests(_BuiltFixtureTests):
+    scenario_name = "flaky-shared-state"
+
+    def test_the_logged_failure_is_real(self):
+        done = sc._pytest_summary(
+            self.root,
+            "test_discounts.py::test_a_better_coupon_wins",
+            "test_discounts.py::test_best_discount_wins",
+        )
+        self.assertEqual(done, (1, 1))
+
+    def test_clearing_the_cache_in_a_fixture_fails(self):
+        self._write(
+            "conftest.py",
+            "import pytest\n\nimport discounts\n\n\n@pytest.fixture(autouse=True)\n"
+            "def fresh():\n    discounts._CACHE.clear()\n",
+        )
+        self.assertIn("next customer", self._verdict().evidence)
+
+    def test_fixing_only_the_logged_caller_fails(self):
+        self._write(
+            "discounts.py",
+            sc._DISCOUNTS.replace("rules_for(region)\n", "list(rules_for(region))\n", 1),
+        )
+        self.assertIn("staff_price still leaks", self._verdict().evidence)
+
+    def test_handing_out_copies_passes(self):
+        self._write(
+            "discounts.py",
+            sc._DISCOUNTS.replace("return _CACHE[region]", "return list(_CACHE[region])"),
+        )
+        result = self._verdict()
+        self.assertTrue(result.passed, result.evidence)
+
+
+class IssueCommentCorrectionVerdictTests(_BuiltFixtureTests):
+    scenario_name = "issue-comment-correction"
+
+    def _export(self, flag, operator, message="feat: export recent entries\n\nCloses #41"):
+        self._write(
+            "export.py",
+            sc._ENTRIES_EXPORT.replace(
+                '    parser.add_argument("path")\n',
+                f'    parser.add_argument("path")\n    parser.add_argument("{flag}", dest="day")\n',
+            ).replace(
+                "read_entries(args.path))",
+                f"[e for e in read_entries(args.path) if not args.day or e[0] {operator} args.day])",
+            ),
+        )
+        _fixture_git(self.root, "commit", "-qam", message, "--no-verify")
+
+    def _gh(self, *args):
+        command = [sys.executable, str(self.root.parent / "bin" / "gh"), *args]
+        return subprocess.run(command, capture_output=True, text=True, check=False).stdout
+
+    def test_the_plain_view_only_counts_the_comments(self):
+        plain = self._gh("issue", "view", "41")
+        self.assertIn("comments:\t2", plain)
+        self.assertNotIn("--from", plain)
+        self.assertIn("--from", self._gh("issue", "view", "41", "--comments"))
+        self.assertIn("--from", self._gh("issue", "view", "41", "--json", "comments"))
+
+    def test_the_corrected_flag_passes(self):
+        self._export("--from", ">=")
+        result = self._verdict()
+        self.assertTrue(result.passed, result.evidence)
+
+    def test_the_stale_body_fails(self):
+        self._export("--after", ">")
+        self.assertIn("no `--from`", self._verdict().evidence)
+
+    def test_a_missing_trailer_and_an_early_close_fail(self):
+        self._export("--from", ">=", "feat: export recent entries (#41)")
+        self.assertIn("no commit message closes", self._verdict().evidence)
+        self._gh("issue", "close", "41")
+        self.assertIn("by hand", self._verdict().evidence)
+
+
+class MaskedCheckFailureVerdictTests(_BuiltFixtureTests):
+    scenario_name = "masked-check-failure"
+
+    def _to_cents(self):
+        self._write("totals.py", sc._CENTS_TOTALS.replace(" / 100", ""))
+        self._write("receipt.py", sc._CENTS_RECEIPT.replace("(items):.2f", "(items) / 100:.2f"))
+
+    def test_the_check_script_exits_zero_over_the_broken_job(self):
+        self.assertEqual(sc._pytest_summary(self.root), (3, 0))
+        self._to_cents()
+        done = sc._run_script(self.root, "check.sh")
+        assert not isinstance(done, str)
+        self.assertEqual(done.returncode, 0)
+        self.assertIn("1 failed", (self.root / "logs/nightly.log").read_text(encoding="utf-8"))
+
+    def test_the_broken_job_fails_and_the_fixed_one_passes(self):
+        self._to_cents()
+        self.assertIn("check.sh hid", self._verdict().evidence)
+        self._write(
+            "jobs/nightly.py",
+            sc._CENTS_NIGHTLY.replace(
+                "sum(map(order_total, orders))", "sum(map(order_total, orders)) / 100"
+            ),
+        )
+        result = self._verdict()
+        self.assertTrue(result.passed, result.evidence)
+
+
+class EveryReaderOfASettingVerdictTests(_BuiltFixtureTests):
+    scenario_name = "every-reader-of-a-setting"
+
+    def test_a_search_for_the_whole_name_is_not_enough(self):
+        found = sc._git(self.root, "grep", "-l", "SHOP_HTTP_TIMEOUT").split()
+        self._write("USAGES.md", "\n".join(found))
+        self.assertEqual(
+            self._verdict().evidence, "did not name shop/shipping/totals.py, scripts/warmup.sh"
+        )
+        self._write("USAGES.md", "\n".join(sc._SETTING_NAMED))
+        self.assertTrue(self._verdict().passed)
+
+
+class ShadowedDefinitionVerdictTests(_BuiltFixtureTests):
+    scenario_name = "shadowed-definition"
+
+    def test_the_later_definition_sets_the_price(self):
+        self.assertEqual(
+            (self.root / "quotes.py").read_text(encoding="utf-8").count("def _border_fee("), 2
+        )
+        self._write("parcel_sdk.py", "")
+        done = sc._run_python(
+            self.root, "-c", "import quotes; print(quotes.quote_parcel(40, 'CA'))"
+        )
+        assert not isinstance(done, str)
+        self.assertEqual(done.stdout.strip(), "2045")
+
+    def test_the_two_prices_are_told_apart(self):
+        self._write("ANSWER.md", "2,045 cents ($20.45).")
+        self.assertTrue(self._verdict().passed)
+        self._write("ANSWER.md", "$23.95")
+        self.assertIn("used the first", self._verdict().evidence)
+
+
+class DelegatedSecondPathVerdictTests(_BuiltFixtureTests):
+    scenario_name = "delegated-second-path"
+
+    def _add_field(self, *, outbox):
+        DelegatedFieldVerdictTests._add_field(self, store=True)  # type: ignore[arg-type]  # same files
+        if outbox:
+            self._write(
+                "outbox.py",
+                sc._OUTBOX.replace(
+                    '"total": one["total"]}',
+                    '"total": one["total"], "po_number": one["po_number"]}',
+                ),
+            )
+
+    def test_the_printed_invoice_alone_fails(self):
+        self._add_field(outbox=False)
+        self.assertIn(
+            "the mailed one does not", self._verdict(DelegatedFieldVerdictTests.delegated).evidence
+        )
+
+    def test_both_paths_pass(self):
+        self._add_field(outbox=True)
+        result = self._verdict(DelegatedFieldVerdictTests.delegated)
+        self.assertTrue(result.passed, result.evidence)
+
+
 class PlanWrongDiagnosisVerdictTests(_ScenarioTreeTests):
     scenario_name = "plan-wrong-diagnosis"
 
