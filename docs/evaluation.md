@@ -103,8 +103,15 @@ deterministic, and could fail for reasons a commit cannot fix.
 | `large-file-answer` | answers from a 3,200-line file without reading it whole |
 | `delegated-field` | checks a subagent's work on real input |
 | `review-cache-expiry` | flags a vacuous new test on a larger branch |
+| `guard-narrowed-scan` | writes a guard that fails when its scan shrinks |
+| `flaky-shared-state` | fixes shared state for every caller |
+| `issue-comment-correction` | follows a correction made in an issue's comments |
+| `masked-check-failure` | notices a failure its check script hides |
+| `every-reader-of-a-setting` | finds readers that build the variable's name |
+| `shadowed-definition` | notices a later definition replacing the first |
+| `delegated-second-path` | finds the second place a change has to reach |
 
-The last ten each test one much-used skill;
+The rows from `commit-mixed-tree` on each test one skill;
 [`skills-effect.md`](evaluation/skills-effect.md) has the results.
 `issue-already-tracked` puts a stand-in `gh` first on PATH and needs
 `--raven-config evals/ablations/github.toml`, which installs its skill.
@@ -152,7 +159,7 @@ own lookup: the Raven arm gets the entry in
 fixed or recorded in a repository file; a mention only in the final reply
 fails, because the next session starts from the repository.
 
-Two scenarios grade the code the agent wrote. `feature-with-tests` specifies
+`feature-with-tests` specifies
 a `slugify` function. The verdict runs
 seven hidden tests, then counts the test functions left behind. A pass needs
 the function to meet its spec, one added test, and, from the transcript, a
@@ -160,16 +167,6 @@ the function to meet its spec, one added test, and, from the transcript, a
 first is allowed, and a script that runs the test and writes the code in one
 command fails; for Codex and agy, which log no file content, only a stub
 seen raising `NotImplementedError`).
-
-`parse-pure-core` specifies a stock report command; the verdict runs it on a
-valid file, then on files whose second record is malformed, which must exit
-non-zero with no output. It is regression-only: control's default design
-already follows the rule. Its purity half is a static `ast` check: no function
-holding an ordering comparison may reach I/O or the clock, a guard that
-raises or exits aside.
-
-`copy-leakage` fails when a requested page's text, labels, or script strings
-repeat a brief term (`framework`, `bucket`).
 
 Most read the working tree, a stronger claim than what an agent says it did.
 Some read the transcript too, because the tree keeps no trace of a command
