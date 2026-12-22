@@ -30,7 +30,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from helpers import REPO_ROOT, RavenTestCase, raven
+from helpers import REPO_ROOT, RavenTestCase, install_ns, raven, upgrade_ns
 
 COMMON = REPO_ROOT / "common"
 GIT_HOOKS_DIR = COMMON / ".raven" / "git-hooks"
@@ -321,6 +321,67 @@ class GitattributesBlockFormattingTests(unittest.TestCase):
         self.assertTrue(required)
         for line in required:
             self.assertIn(line, text.splitlines())
+
+
+class ExcludedMergeFileTests(RavenTestCase):
+    """`[exclude]` covers the root files Raven appends to, not only whole-file copies (#544)."""
+
+    MERGE_FILES = (".gitignore", ".gitattributes", ".ignore")
+
+    def _config(self, *excluded: str) -> None:
+        path = self.destination / ".raven" / "config.toml"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        names = ", ".join(f'"{name}"' for name in excluded)
+        path.write_text(f'template = "python"\n[exclude]\npaths = [{names}]\n', encoding="utf-8")
+
+    def _apply(self, command, namespace) -> int:
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            return command(namespace)
+
+    def _add_ignored_project_skill(self) -> None:
+        subprocess.run(["git", "init", "-q", str(self.destination)], check=True)
+        exclude = self.destination / ".git" / "info" / "exclude"
+        exclude.parent.mkdir(parents=True, exist_ok=True)
+        exclude.write_text(".agents/skills/mine/\n", encoding="utf-8")
+        skill = self.destination / ".agents" / "skills" / "mine" / "SKILL.md"
+        skill.parent.mkdir(parents=True)
+        skill.write_text("mine\n", encoding="utf-8")
+
+    def test_install_and_upgrade_leave_excluded_files_alone(self):
+        self._config(*self.MERGE_FILES)
+        self._add_ignored_project_skill()
+        for name in self.MERGE_FILES:
+            (self.destination / name).write_text("theirs\n", encoding="utf-8")
+        # A project-owned justfile makes the apply write merge artifacts.
+        (self.destination / "justfile").write_text("mine:\n    true\n", encoding="utf-8")
+        self.assertEqual(self._apply(raven.cmd_install, install_ns(self.destination)), 0)
+        self.assertEqual(self._apply(raven.cmd_upgrade, upgrade_ns(self.destination)), 0)
+        self.assertTrue((self.destination / ".raven" / "merge").is_dir())
+        for name in self.MERGE_FILES:
+            with self.subTest(name):
+                self.assertEqual((self.destination / name).read_text(encoding="utf-8"), "theirs\n")
+
+    def test_an_excluded_file_is_not_created(self):
+        self._config(*self.MERGE_FILES)
+        self.assertEqual(self._apply(raven.cmd_install, install_ns(self.destination)), 0)
+        for name in self.MERGE_FILES:
+            self.assertFalse((self.destination / name).exists(), name)
+
+    def test_excluding_one_file_still_merges_the_others(self):
+        self._config(".gitattributes")
+        self.assertEqual(self._apply(raven.cmd_install, install_ns(self.destination)), 0)
+        self.assertFalse((self.destination / ".gitattributes").exists())
+        self.assertTrue((self.destination / ".gitignore").is_file())
+        self.assertTrue((self.destination / ".ignore").is_file())
+
+    def test_an_excluded_symlink_does_not_block_the_install(self):
+        self._config(".gitattributes")
+        (self.destination / "shared-attributes").write_text("theirs\n", encoding="utf-8")
+        (self.destination / ".gitattributes").symlink_to("shared-attributes")
+        self.assertEqual(self._apply(raven.cmd_install, install_ns(self.destination)), 0)
+        self.assertEqual(
+            (self.destination / "shared-attributes").read_text(encoding="utf-8"), "theirs\n"
+        )
 
 
 if __name__ == "__main__":
