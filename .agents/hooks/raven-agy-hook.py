@@ -46,9 +46,7 @@ TOOLS: dict[str, tuple[str, dict[str, str]]] = {
 
 #: ``(server, tool)`` for every MCP tool that changes files: the
 #: ``mcp__<server>__<tool>`` entries of the Claude reviewers' ``disallowedTools``.
-MCP_WRITE_TOOLS = frozenset(
-    {("lsp", "edit_file"), ("lsp", "rename_symbol"), ("gitnexus", "rename")}
-)
+MCP_WRITE_TOOLS = frozenset({("lsp", "edit_file"), ("lsp", "rename_symbol")})
 #: agy names a workspace plugin's server ``<plugin>_<server>``; a user's own
 #: global server keeps its configured name.
 PLUGIN_SERVER_PREFIX = "raven_"

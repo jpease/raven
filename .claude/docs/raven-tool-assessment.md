@@ -13,7 +13,6 @@ This template intentionally separates tool roles. No single retrieval tool shoul
 | `just` | Consistent task runner for test, lint, format, typecheck, and hook installation | Use `just --list` to discover available recipes. Prefer `just check` over invoking tools directly. |
 | LSP | Definitions, references, hover/type info, diagnostics, rename safety | Best once a symbol is known. Prefer client-native LSP integrations when available; otherwise use `mcp-language-server` plus the relevant language server. |
 | CodeGraph | Pre-indexed exploration and caller lookup (`mcp__codegraph__codegraph_explore`; CLI `codegraph explore\|impact\|callers\|callees\|affected`) | Recommended optional exploration aid. The index auto-syncs. Telemetry is on by default; turn it off with `CODEGRAPH_TELEMETRY=0`. Its `upgrade` command can rewrite a global `AGENTS.md` outside its markers ([codegraph#2506](https://github.com/colbymchenry/codegraph/issues/2506)), so run it with care. Output is discovery and needs verification before it counts as proof. |
-| GitNexus | Architecture, dependency, call-path, and blast-radius reasoning | Optional alternative. Raven does not ship it as a default MCP server; opt in with `[mcp] optional = ["gitnexus"]` in `.raven/config.toml`. Treat it as a graph/static-analysis layer; it does not replace LSP. Add `.gitnexusrc` with `{"skipContextFiles": true}` so `gitnexus analyze` does not inject a MUST-style block into `AGENTS.md`. License: PolyForm Noncommercial License 1.0.0 (per the LICENSE file in its repository); check it fits your use. Disk footprint reaches hundreds of MB even for small repos, is gitignored (not committed), and regenerates fully on reindex rather than updating incrementally. Contributors on constrained disk may leave it unconfigured and rely on the `rg`+LSP fallback documented in the retrieval ladder. |
 | ast-grep | Syntax-aware search and mechanical rewrites | Best when code shape matters more than raw text. A structural edit is reviewable because `-r` without `-U` prints the diff and leaves the file alone; `-U` then applies it to every match with no diff and no prompt, and `-i` confirms match by match in a full-screen TUI that needs a human at a terminal. |
 | Semgrep | Security, policy, and multi-language static-analysis rules | Best for finding risky patterns and enforcing rules across codebases. Heavier than ast-grep for simple rewrites. |
 | Gitleaks | Deterministic secret scanning | Best for checking staged changes with `gitleaks git --staged` (gitleaks >= 8.19) or `gitleaks protect --staged` (older releases) and repository history with `gitleaks git` / `gitleaks detect`. |
@@ -28,7 +27,6 @@ This template intentionally separates tool roles. No single retrieval tool shoul
 - `rg`, `fd`, and `ast-grep` skip dot-directories. Raven's `.ignore` re-admits `.agents/`, `.claude/`, `.codex/`, and `.raven/` where it is installed. Elsewhere, an empty result proves nothing until you re-run with `--hidden` (`--no-ignore hidden` for ast-grep) or `git grep`.
 - Run ast-grep by full name as `ast-grep --lang <lang> -p '<pattern>'`, never the `sg` alias. An empty result is not absence until `--debug-query=ast` shows the pattern parsed as intended.
 - `raven-skeleton.py <file>`, in the agent's scripts directory (`.claude/scripts/`, `.codex/scripts/` or `.agents/scripts/`), prints one declaration per line with its line range. It uses ast-grep, or a rough `rg` scan whose end lines are guesses, and says which.
-- GitNexus tools are spelled `mcp__gitnexus__<tool>`. Take parameter names from the tool schema. A subagent with Bash and no MCP grant reaches the same operations through the CLI: `gitnexus query|context|impact|trace|detect-changes`.
 - An index query never proves absence; `rg` does.
 
 ## Cross-Platform Availability
@@ -41,7 +39,6 @@ This template intentionally separates tool roles. No single retrieval tool shoul
 | `just` | Yes | Yes | Yes | Yes |
 | `mcp-language-server` LSP bridge | Yes, requires Go and language server | Yes, requires Go and language server | Likely, validate PATH/toolchain behavior | Yes |
 | CodeGraph | Validate locally | Validate locally | Validate locally | Validate locally |
-| GitNexus | Validate locally | Validate locally | Validate locally | Validate locally |
 | ast-grep | Yes | Yes | Yes | Yes |
 | Semgrep | Yes | Yes | Supported, but confirm current CLI behavior | Yes |
 | Gitleaks | Yes | Yes | Yes | Yes |
@@ -82,7 +79,6 @@ The order of tools is in `AGENTS.md` Retrieval Discipline. Notes specific to the
 - In agent-task runs on Sonnet, caller-listing accuracy was equal with and without a graph tool, and grep-only was cheapest.
 - For exploration questions, CodeGraph cut cost about 43% against grep-only.
 - Static caller recall varied by language and repo layout. A Go module nested below the repo root cut CodeGraph recall, and so did pnpm workspace packages whose `main`/`exports` point at build output.
-- An outside evaluation of GitNexus ([GitNexus#3500](https://github.com/abhigyanpatwari/GitNexus/issues/3500)) found no accuracy gain and usually higher cost.
 
 ## Using CodeGraph
 

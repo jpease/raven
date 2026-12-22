@@ -51,24 +51,6 @@ TOOLS = [
         "install": "official install docs: https://github.com/sharkdp/fd#installation",
     },
     {
-        "id": "gitnexus",
-        "name": "GitNexus",
-        "commands": [["gitnexus", "--version"]],
-        "purpose": "architecture, dependency, call-path, and blast-radius reasoning",
-        "install": {
-            "darwin": "official install docs: https://github.com/abhigyanpatwari/GitNexus",
-            "linux": "official install docs: https://github.com/abhigyanpatwari/GitNexus",
-            "windows": (
-                "official install docs: https://github.com/abhigyanpatwari/GitNexus; "
-                "validate native Windows vs WSL for this repo"
-            ),
-        },
-        "optionalWhen": (
-            "grep and the language server answer the question; opt in with `[mcp] optional` in "
-            ".raven/config.toml to have Raven configure its MCP server"
-        ),
-    },
-    {
         "id": "codegraph",
         "name": "CodeGraph",
         "commands": [["codegraph", "--version"]],

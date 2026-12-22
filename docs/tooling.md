@@ -30,7 +30,7 @@ tools over and over.
 
 `rg`, `fd`, `just`, `mcp-language-server`, ast-grep, Semgrep, Gitleaks,
 OSV-Scanner, Vale, `jq`, `yq`, RTK, and optionally a code-intelligence index
-(CodeGraph or GitNexus).
+(such as CodeGraph).
 
 Two are worth a word because the installed `AGENTS.md` names them, which makes
 them look mandatory when they are not:
@@ -38,7 +38,7 @@ them look mandatory when they are not:
 | Tool | What it is | Install |
 |---|---|---|
 | RTK | A CLI proxy that compresses noisy command output before it reaches the model. `AGENTS.md` routes test, build, and log commands through it. | `brew install rtk` — [rtk-ai.app](https://www.rtk-ai.app/) |
-| Code-intelligence index | An index of the repository's symbols and call graph (CodeGraph, GitNexus, or another) that answers exploration questions in fewer reads. Its output is discovery, not proof: confirm with `rg` and LSP. CodeGraph is the recommended optional aid; GitNexus is a supported alternative. | Follow the tool's own install docs; GitNexus: `npx gitnexus analyze` |
+| Code-intelligence index | An index of the repository's symbols and call graph (CodeGraph or another) that answers exploration questions in fewer reads. Confirm its output with `rg` and LSP. CodeGraph is the recommended optional aid. | Follow the tool's own install docs |
 
 Skip either one and nothing breaks. The RTK hint is emitted by a hook that
 checks `PATH` first and says nothing when RTK is absent, and the index guidance
@@ -70,8 +70,7 @@ missing and carry on to the structural pass.
 ## Language servers over MCP
 
 Language templates ship `.mcp.json` defaults for Semgrep. Code-intelligence
-indexes are not default MCP servers; opt into one with
-`[mcp] optional = ["gitnexus"]` in `.raven/config.toml`. Which of the templates
+indexes are not default MCP servers; add one to `.mcp.json` yourself. Which of the templates
 also ships an `lsp` server depends on the harness, because the two
 harnesses do not start language servers the same way.
 

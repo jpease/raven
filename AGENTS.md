@@ -60,12 +60,7 @@ This repository is Raven itself: the reusable template library and installer for
 - Do not edit inside the managed block directly; update the source template instead.
 - Implementation notes for Raven's own adapter files, hooks, and merges live in `docs/internals.md`.
 
-## Code Indexes
-
-- This repository records `[mcp] optional = []` in `.raven/config.toml` and wires no code-index MCP server. Dogfooding the shipped guidance means `rg` and LSP first.
-- A maintainer who wants GitNexus or CodeGraph adds the server in `.claude/settings.local.json` or user-level MCP config. Keep `.gitnexusrc` at `{"skipContextFiles": true}` so `gitnexus analyze` does not write a MUST-style block into this file.
-
-<!-- RAVEN:BEGIN sha256=261d92789caf348b33355d59d9d34d2c228fd9ff27cec7767fec9a1cc87c8bce -->
+<!-- RAVEN:BEGIN sha256=aebdbea2d7f559fb35d2aa6f9a64d96fffa2dca8ff9e03e5d7193f515680f9f5 -->
 # AGENTS.md
 
 ## Canonical Context
@@ -98,7 +93,7 @@ Use the cheapest adequate source before reading full files.
 | Exact string, symbol, config key, or error | `rg` |
 | File discovery by name, type, or extension | `fd` |
 | Definition, references, type info, diagnostics | LSP |
-| "How does X work?" / conceptual flow discovery | Listed code index, else `rg` and LSP |
+| "How does X work?" / conceptual flow discovery | Configured code index, else `rg` and LSP |
 | Blast-radius before editing a symbol | LSP references, else `rg` |
 | Syntax-aware pattern or mechanical rewrite | ast-grep or Semgrep |
 | Large diff before commit | `git diff --stat`, then targeted hunks |
@@ -110,7 +105,6 @@ Use the cheapest adequate source before reading full files.
 - When two literal `rg` guesses miss, switch tools rather than iterating term variations. An index query is discovery only, so verify with `rg`, LSP, or tests before changing code. Tool spellings, flags, and dot-directory caveats live in the `tool-assessment` doc.
 - Stop when two or more appropriate tools have failed to locate a credible file, symbol, or integration point. Summarize what was tried, then delegate or ask.
 - Tool availability comes from the session capability roster. If no roster is present, probe before relying on a non-baseline tool. A listed MCP server may still be unapproved or unconnected; treat a failed call as information about the session.
-- Say so when a listed code index is stale. A configured MCP server is not an index.
 
 ## Delegation
 

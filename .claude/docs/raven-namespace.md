@@ -23,7 +23,7 @@ These paths are owned by the Raven template:
 - `.raven/config.toml` (feature flags and platform config; tracked in git)
 - `.raven/manifest.json` (machine-written record of installed files and their hashes)
 - `.raven/git-hooks/` (the pre-commit and pre-push hooks)
-- `.raven/mcp.json` and `.raven/mcp-optional.json` (MCP server definitions the adapter configs are rendered from)
+- `.raven/mcp.json` (MCP server definitions the adapter configs are rendered from)
 - `.raven/plans/` (the default location `raven-plan` writes durable plans to)
 - `.raven/session.md` (gitignored; per-project lifecycle state)
 - `.raven/session.lock` (transient; never committed)

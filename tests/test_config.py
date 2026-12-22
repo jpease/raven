@@ -13,7 +13,6 @@ from raven_lib.config import (
     migrate_gemini_config,
     missing_config_sections,
     sync_config_sections,
-    update_config_optional_mcp,
 )
 
 
@@ -664,6 +663,22 @@ class PlatformGatingTests(RavenTestCase):
         config = raven.load_config(self.destination)
         self.assertIsNone(config.platform)
 
+    def test_a_retired_mcp_section_is_ignored(self):
+        for value in ('["gitnexus"]', "[]", '"wrong shape"'):
+            with self.subTest(value):
+                config = raven.build_config(
+                    raven.parse_config_toml(f'template = "python"\n[mcp]\noptional = {value}\n'),
+                    exists=True,
+                )
+                self.assertEqual(config.template, "python")
+
+    def test_platform_is_replaced_under_any_spelling_of_its_header(self):
+        for header in ("[ issue_tracker ]", '["issue_tracker"]'):
+            with self.subTest(header):
+                text = f'exclude_paths = [\n  ["x"],\n]\n{header}\nplatform = "none"\n'
+                parsed = raven.parse_config_toml(raven.replace_platform_line(text, "github"))
+                self.assertEqual(parsed["issue_tracker"], {"platform": "github"})
+
     def test_load_config_raises_on_typo_platform_value(self):
         # #173 regression: a hand-edited or corrupted config with an
         # unrecognized platform value (e.g. "gihtub") must raise ConfigError
@@ -958,7 +973,6 @@ class NonUtf8ConfigTests(RavenTestCase):
         editors = (
             lambda: sync_config_sections(self.destination, "python"),
             lambda: migrate_gemini_config(self.destination, "python"),
-            lambda: update_config_optional_mcp(self.config_path, []),
             lambda: raven._update_config_platform(self.config_path, "github"),
         )
         for edit in editors:

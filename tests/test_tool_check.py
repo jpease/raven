@@ -36,9 +36,9 @@ class CodexMcpServerNamesFromTomlTests(RavenTestCase):
         self.assertEqual(names, {"semgrep"})
 
     def test_finds_multiple_servers(self):
-        text = '[mcp_servers.semgrep]\ncommand = "semgrep"\n\n[mcp_servers.gitnexus]\ncommand = "gitnexus"\n'
+        text = '[mcp_servers.semgrep]\ncommand = "semgrep"\n\n[mcp_servers.codegraph]\ncommand = "codegraph"\n'
         self.assertEqual(
-            self.module._codex_mcp_server_names_from_toml(text), {"semgrep", "gitnexus"}
+            self.module._codex_mcp_server_names_from_toml(text), {"semgrep", "codegraph"}
         )
 
     def test_excludes_nested_dotted_headers(self):
@@ -58,9 +58,9 @@ class CodexMcpServerNamesFromTomlTests(RavenTestCase):
         # A value containing '#' must not be misread as starting a comment
         # that swallows a later real header -- the shared parser strips
         # comments per line, quote-aware.
-        text = '[mcp_servers.semgrep]\ncommand = "se#mgrep"  # note\n\n[mcp_servers.gitnexus]\ncommand = "y"\n'
+        text = '[mcp_servers.semgrep]\ncommand = "se#mgrep"  # note\n\n[mcp_servers.codegraph]\ncommand = "y"\n'
         self.assertEqual(
-            self.module._codex_mcp_server_names_from_toml(text), {"semgrep", "gitnexus"}
+            self.module._codex_mcp_server_names_from_toml(text), {"semgrep", "codegraph"}
         )
 
     def test_empty_text_yields_no_servers(self):
@@ -69,10 +69,9 @@ class CodexMcpServerNamesFromTomlTests(RavenTestCase):
     def test_real_shipped_codex_config_parses(self):
         # Pinned against the rendered template output so the reader and the
         # shipped config cannot drift.
-        text = render_codex_config_toml(REPO_ROOT / "python", optional=["gitnexus"])
+        text = render_codex_config_toml(REPO_ROOT / "python")
         names = self.module._codex_mcp_server_names_from_toml(text)
         self.assertIn("semgrep", names)
-        self.assertIn("gitnexus", names)
         self.assertIn("lsp", names)
 
 
@@ -94,10 +93,8 @@ class ToolCheckTests(RavenTestCase):
         # A code index is an optional aid (Raven's agent-task tests showed no accuracy gain),
         # so each must carry an `optionalWhen` note and must not be nagged as a gap.
         module = load_script_module("raven_tool_check_indexes", TOOL_CHECK_SCRIPT)
-        for tool_id in ("gitnexus", "codegraph"):
-            tool = next(tool for tool in module.TOOLS if tool["id"] == tool_id)
-            self.assertTrue(tool.get("optionalWhen"), tool_id)
         codegraph = next(tool for tool in module.TOOLS if tool["id"] == "codegraph")
+        self.assertTrue(codegraph.get("optionalWhen"))
         self.assertEqual({c[0] for c in codegraph["commands"]}, {"codegraph"})
 
     def test_osv_scanner_is_registered_as_optional(self):
@@ -125,13 +122,13 @@ class ToolCheckTests(RavenTestCase):
         output = """Checking MCP server health...
 
 semgrep: semgrep mcp - ✗ Failed to connect
-gitnexus: gitnexus mcp - ✓ Connected
+codegraph: codegraph mcp - ✓ Connected
 [Conflicting scopes]
- └ [Warning] Server "gitnexus" is defined in multiple scopes
+ └ [Warning] Server "codegraph" is defined in multiple scopes
 """
 
         self.assertIn("semgrep", module._configured_mcp_server_names(output))
-        self.assertIn("gitnexus", module._configured_mcp_server_names(output))
+        self.assertIn("codegraph", module._configured_mcp_server_names(output))
 
     def test_a_tool_can_be_available_from_the_antigravity_plugin_without_cli(self):
         module = load_script_module("raven_tool_check_agy_mcp", TOOL_CHECK_SCRIPT)
@@ -346,13 +343,13 @@ class ClaudeJsonProjectScopeTests(RavenTestCase):
                 {
                     str(Path(tmp) / "other-repo"): {"mcpServers": {"other-only": {"command": "x"}}},
                 },
-                top_level_servers={"gitnexus": {"command": "gitnexus"}},
+                top_level_servers={"codegraph": {"command": "codegraph"}},
             )
             module._claude_mcp_config_paths = lambda _root=None: [config]
             module._claude_mcp_server_names_from_config.cache_clear()
             try:
                 self.assertEqual(
-                    module.claude_mcp_server_status("gitnexus", this_repo), "configured"
+                    module.claude_mcp_server_status("codegraph", this_repo), "configured"
                 )
                 self.assertEqual(
                     module.claude_mcp_server_status("other-only", this_repo), "not_configured"

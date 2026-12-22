@@ -32,6 +32,7 @@ from .codex_trust import (
 )
 from .config import ConfigError, load_config
 from .constants import (
+    ANTIGRAVITY_MCP_CONFIG_PATH,
     CLAUDE_PATH,
     COMPONENT_PATHS,
     DEFAULT_EXCLUDES,
@@ -69,9 +70,7 @@ from .models import (
     SourceSpec,
     TemplateEntry,
 )
-from .optional_mcp import CODE_INDEX_DIRS, gitnexus_block_in_agents_md, servers_configured_in
 from .orphans import classify_orphans
-from .render import optional_mcp_catalog
 from .runner import Runner, RunResult, probe_runner
 from .template import (
     broken_template_symlinks,
@@ -1007,7 +1006,36 @@ def missing_gate_tools(
 
 #: Tools that are code-intelligence indexes. Their MCP server name equals the tool id, so
 #: "configured" can be read from the rendered MCP files rather than guessed from the binary.
-_CODE_INDEX_TOOLS = tuple(CODE_INDEX_DIRS)
+_CODE_INDEX_TOOLS = ("codegraph",)
+
+#: The files Raven renders MCP servers into, relative to the repository root.
+_MCP_CONFIG_PATHS = (".mcp.json", ".codex/config.toml", ANTIGRAVITY_MCP_CONFIG_PATH)
+
+_TOML_SERVER_RE = re.compile(r"^\[mcp_servers\.([A-Za-z0-9_-]+)\]", re.MULTILINE)
+
+
+def servers_configured_in(destination: Path) -> set[str]:
+    """MCP server names declared by any Raven-rendered MCP file under ``destination``."""
+    found: set[str] = set()
+    for relative in _MCP_CONFIG_PATHS:
+        path = destination / relative
+        if not path.is_file():
+            continue
+        try:
+            text = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        if relative.endswith(".toml"):
+            found.update(_TOML_SERVER_RE.findall(text))
+            continue
+        try:
+            data = json.loads(text)
+        except json.JSONDecodeError:
+            continue
+        servers = data.get("mcpServers") if isinstance(data, dict) else None
+        if isinstance(servers, dict):
+            found.update(servers)
+    return found
 
 
 def _code_index_finding(
@@ -1016,8 +1044,6 @@ def _code_index_finding(
     installed: bool,
     configured: bool,
     result: dict[str, object],
-    *,
-    decided_none: bool = False,
 ) -> Finding:
     """One finding for an index tool, from two facts: is it installed, is it configured.
 
@@ -1035,17 +1061,6 @@ def _code_index_finding(
             detail=f"installed and configured as an MCP server. {purpose}".strip(),
         )
     if installed:
-        if decided_none:
-            return Finding(
-                id=f"doctor.tool.{tool_id}",
-                severity=Severity.INFO,
-                category=_TOOLCHAIN,
-                title=f"{name} installed, not configured (removed by choice)",
-                detail=(
-                    f"{name} is on this machine; `[mcp] optional = []` records that this "
-                    "repository does not use it."
-                ),
-            )
         return Finding(
             id=f"doctor.tool.{tool_id}",
             severity=Severity.INFO,
@@ -1055,7 +1070,7 @@ def _code_index_finding(
                 f"{name} is on this machine, but no MCP file in this repository declares it, "
                 "so agents here do not use it."
             ),
-            fix=f'to use it here, add "{tool_id}" to `[mcp] optional` in .raven/config.toml',
+            fix=f"to use it here, add its `{tool_id}` server to .mcp.json",
         )
     if configured:
         return Finding(
@@ -1065,8 +1080,8 @@ def _code_index_finding(
             title=f"{name} missing (configured but not installed)",
             detail=f"an MCP file declares {name}, but the command is not on PATH.",
             fix=(
-                f"install {name} (see `raven-tool-bootstrap`), or remove it with "
-                f"`raven upgrade --drop-mcp {tool_id}`"
+                f"install {name} (see `raven-tool-bootstrap`), or remove its `{tool_id}` "
+                "server from the MCP files"
             ),
         )
     return Finding(
@@ -1101,7 +1116,6 @@ def toolchain_findings(destination: Path, runner: Runner = probe_runner) -> list
         return findings
 
     configured_servers = servers_configured_in(destination)
-    index_config = load_config(destination)
     seen_ids: set[str] = set()
     for result in results:
         if not isinstance(result, dict):
@@ -1119,7 +1133,6 @@ def toolchain_findings(destination: Path, runner: Runner = probe_runner) -> list
                     available,
                     tool_id in configured_servers,
                     result,
-                    decided_none=index_config.optional_mcp == [],
                 )
             )
         elif available:
@@ -1682,103 +1695,6 @@ def duplicate_block_findings(destination: Path) -> list[Finding]:
     ]
 
 
-def optional_mcp_findings(destination: Path, config: RavenConfig) -> list[Finding]:
-    """Report an optional MCP server whose state the config and the files disagree on.
-
-    Three states, none of them an ERROR:
-
-    * a catalog server is configured and `[mcp] optional` is absent: the keep-or-remove
-      question `raven upgrade` asks has not been answered yet (INFO);
-    * the config opts a server in but no rendered MCP file declares it: a pending
-      guided merge, a disabled component, or an unrun upgrade (WARN);
-    * a server's index directory exists but the config never mentions it: the repository
-      has an index Raven does not wire up (INFO).
-
-    An explicit `optional = []` is a recorded decision and stays silent, even with an
-    index present: that is a legitimate user-scope setup.
-    """
-    template_dir = REPO_ROOT / (config.template or "generic")
-    catalog = list(optional_mcp_catalog(template_dir))
-    configured = servers_configured_in(destination)
-    opted_in = config.optional_mcp or []
-    findings: list[Finding] = []
-
-    undecided = [n for n in catalog if config.optional_mcp is None and n in configured]
-    if undecided:
-        findings.append(
-            Finding(
-                id="doctor.mcp.optional_undecided",
-                severity=Severity.INFO,
-                category=_DRIFT,
-                title=f"optional MCP server not decided yet: {', '.join(undecided)}",
-                detail=(
-                    "Raven no longer installs this server by default, and this repository "
-                    "has it configured without a recorded choice in `[mcp] optional`."
-                ),
-                fix="run `raven upgrade` and answer the keep-or-remove question",
-            )
-        )
-
-    missing = [n for n in opted_in if n in catalog and n not in configured]
-    if missing:
-        findings.append(
-            Finding(
-                id="doctor.mcp.optional_not_rendered",
-                severity=Severity.WARN,
-                category=_DRIFT,
-                title=f"opted-in MCP server not configured: {', '.join(missing)}",
-                detail=(
-                    "`[mcp] optional` names this server, but none of .mcp.json, "
-                    ".codex/config.toml or .agents/plugins/raven/mcp_config.json declares it."
-                ),
-                fix="run `raven upgrade` (finish any pending merge with `raven accept`)",
-            )
-        )
-
-    unwired = [
-        n
-        for n in catalog
-        if config.optional_mcp is None
-        and n not in configured
-        and (destination / CODE_INDEX_DIRS.get(n, f".{n}")).is_dir()
-    ]
-    if unwired:
-        findings.append(
-            Finding(
-                id="doctor.mcp.index_without_server",
-                severity=Severity.INFO,
-                category=_DRIFT,
-                title=f"index present but no MCP server configured: {', '.join(unwired)}",
-                detail=(
-                    "The repository has this tool's index directory, but Raven does not "
-                    "wire up its MCP server and `[mcp] optional` is not set."
-                ),
-                fix="add the name to `[mcp] optional` in .raven/config.toml, or set `optional = []`",
-            )
-        )
-
-    if gitnexus_block_in_agents_md(destination):
-        findings.append(
-            Finding(
-                id="doctor.mcp.gitnexus_block",
-                severity=Severity.INFO,
-                category=_DRIFT,
-                title="AGENTS.md carries GitNexus's own instruction block",
-                detail=(
-                    "GitNexus writes a block of MUST-style rules (run impact analysis before "
-                    "every edit, run detect_changes before every commit) outside Raven's "
-                    "block. It contradicts Raven's guidance that a code index is an optional "
-                    "aid, and `gitnexus analyze` rewrites it each run."
-                ),
-                fix=(
-                    'add {"skipContextFiles": true} to .gitnexusrc, then delete the block '
-                    "between the gitnexus:start and gitnexus:end markers"
-                ),
-            )
-        )
-    return findings
-
-
 _SOURCES = "Sources"
 
 # Where Claude Code records the plugins it has installed, relative to the
@@ -2149,6 +2065,5 @@ def build_doctor_findings(destination: Path, runner: Runner = probe_runner) -> l
     config = load_config(destination)
     if config.exists:
         findings.extend(drift_findings(destination))
-        findings.extend(optional_mcp_findings(destination, config))
     findings.extend(sources_findings(destination, config))
     return findings

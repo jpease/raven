@@ -24,7 +24,6 @@ import argparse
 import importlib.util
 import json
 import re
-import subprocess
 import sys
 from datetime import UTC, datetime
 from importlib.machinery import SourceFileLoader
@@ -40,12 +39,9 @@ SAFE_IDENTIFIER = re.compile(r"\A[A-Za-z0-9._-]{1,64}\Z")
 # Control characters, including the ESC that starts an ANSI escape sequence.
 _CONTROL_CHARS = re.compile(r"[\x00-\x1f\x7f-\x9f]")
 MAX_FREE_TEXT = 60
-SAFE_SHA = re.compile(r"\A[0-9a-f]{7,40}\Z")
 MAX_ROSTER_BYTES = 4096
 
 TRACKER_CLIS = {"github": "gh", "gitlab": "glab"}
-
-GIT_TIMEOUT_SECONDS = 5
 
 
 def _load_sibling(module_name: str, path: Path) -> Any:
@@ -101,7 +97,7 @@ def resolve_repo_root_for_payload(payload: dict | None, start: Path) -> Path | N
     function never returns ``None`` (it falls back to ``start`` itself), but
     ``build_roster`` uses ``None`` here to mean "no repo found at all," which
     skips every repo-specific roster section (template, gates, MCP servers,
-    tracker, index). Keeping this a separate name avoids two functions
+    tracker). Keeping this a separate name avoids two functions
     called ``resolve_repo_root`` with different signatures and different
     ``None`` semantics silently shadowing one another in the same file.
     ``None`` is derived after the shared walk by checking whether its answer
@@ -154,13 +150,6 @@ def sanitize_identifier(value: object) -> str | None:
     if not isinstance(value, str):
         return None
     return value if SAFE_IDENTIFIER.match(value) else None
-
-
-def sanitize_sha(value: object) -> str | None:
-    """A value if it looks like a git sha, else None -- dropped, not escaped, if unsafe."""
-    if not isinstance(value, str):
-        return None
-    return value if SAFE_SHA.match(value) else None
 
 
 def sanitize_free_text(value: object) -> str | None:
@@ -300,83 +289,6 @@ def render_gates_line(tools: list, present) -> str | None:
     return _line("Gates", marks)
 
 
-def run_git(root: Path, args: list) -> str | None:
-    """Run a git command in `root`, returning stdout or None on any failure."""
-    try:
-        result = subprocess.run(
-            ["git", *args],
-            cwd=str(root),
-            capture_output=True,
-            text=True,
-            check=False,
-            timeout=GIT_TIMEOUT_SECONDS,
-        )
-    except (OSError, subprocess.TimeoutExpired):
-        return None
-    return result.stdout.strip() if result.returncode == 0 else None
-
-
-def read_index_meta(root: Path) -> dict | None:
-    """Read .gitnexus/meta.json, or None if absent or shaped unexpectedly.
-
-    schemaVersion is an unversioned external contract, so a meta file
-    without the fields we render yields None rather than placeholders.
-    """
-    try:
-        raw = json.loads((root / ".gitnexus" / "meta.json").read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
-        return None
-    if not isinstance(raw, dict):
-        return None
-    stats = raw.get("stats")
-    if not isinstance(stats, dict) or "nodes" not in stats or "files" not in stats:
-        return None
-    return raw
-
-
-#: Returned when git could not answer, so "checked and current" and "could not
-#: check" do not render identically. Reporting an unanswered check as `current`
-#: asserts freshness nothing verified, which matters because an agent that trusts a stale
-#: index acts on a graph that no longer matches the code.
-STALENESS_UNKNOWN = "unknown"
-
-
-def index_staleness(root: Path, meta: dict, run_git) -> str | None:
-    """Return a staleness reason, ``STALENESS_UNKNOWN``, or None when current.
-
-    Checks committed and uncommitted drift. A commit-only check reports a
-    dirty tree as current -- the common case and the one that matters.
-    """
-    head = run_git(["rev-parse", "HEAD"])
-    if head is None:
-        return STALENESS_UNKNOWN
-    indexed = sanitize_sha(meta.get("lastCommit"))
-    head_sha = sanitize_sha(head)
-    if indexed and head_sha and indexed != head_sha:
-        return f"indexed {indexed[:7]}, HEAD {head_sha[:7]}"
-    status = run_git(["status", "--porcelain"])
-    if status is None:
-        return STALENESS_UNKNOWN
-    return "working tree modified" if status.strip() else None
-
-
-def render_index_line(meta: dict | None, verdict: str | None) -> str | None:
-    """Render the "Index" roster line from GitNexus metadata, or None if absent/malformed."""
-    if meta is None:
-        return None
-    stats = meta["stats"]
-    nodes, files = stats.get("nodes"), stats.get("files")
-    if not isinstance(nodes, int) or not isinstance(files, int):
-        return None
-    if verdict is None:
-        state = "current"
-    elif verdict == STALENESS_UNKNOWN:
-        state = "freshness UNKNOWN (git did not answer)"
-    else:
-        state = f"STALE ({verdict})"
-    return _line("Index", f"gitnexus · {nodes} nodes / {files} files · {state}")
-
-
 def render_roster(
     *,
     probed_on: str,
@@ -386,7 +298,6 @@ def render_roster(
     mcp_servers: list | None = None,
     tracker_line: str | None = None,
     gates_line: str | None = None,
-    index_line: str | None = None,
     session_line: str | None = None,
 ) -> str:
     """Format the roster. Pure: no I/O, no probing."""
@@ -407,8 +318,6 @@ def render_roster(
         lines.append(render_mcp_line(mcp_servers))
     if tracker_line:
         lines.append(tracker_line)
-    if index_line:
-        lines.append(index_line)
     if session_line:
         lines.append(session_line)
 
@@ -473,7 +382,6 @@ def build_roster(root: Path | None, prober: Any) -> str:
     mcp_servers: list = []
     tracker_line = None
     gates_line = None
-    index_line = None
     session_line = None
     if root is not None:
         keys = read_config_keys(root)
@@ -490,10 +398,6 @@ def build_roster(root: Path | None, prober: Any) -> str:
         gates_line = render_gates_line(
             read_gate_tools(root), present=lambda tool: prober.command_works([tool, "--version"])
         )
-        meta = read_index_meta(root)
-        if meta is not None:
-            verdict = index_staleness(root, meta, run_git=lambda args: run_git(root, args))
-            index_line = render_index_line(meta, verdict)
         session_line = render_session_line(root)
 
     return render_roster(
@@ -504,7 +408,6 @@ def build_roster(root: Path | None, prober: Any) -> str:
         mcp_servers=mcp_servers,
         tracker_line=tracker_line,
         gates_line=gates_line,
-        index_line=index_line,
         session_line=session_line,
     )
 

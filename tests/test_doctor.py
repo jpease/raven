@@ -83,8 +83,6 @@ class DoctorIntegrityTests(RavenTestCase):
             include_readme=False,
             platform=None,
             sync_config=False,
-            keep_mcp=None,
-            drop_mcp=None,
             overrides=[],
             adopt=[],
             yes=True,
@@ -896,28 +894,28 @@ class DoctorToolchainTests(RavenTestCase):
         self._config()
         cases = [
             # (installed, configured, title, severity)
-            (True, True, "GitNexus in use", Severity.OK),
-            (True, False, "GitNexus installed, not configured", Severity.INFO),
-            (False, True, "GitNexus missing (configured but not installed)", Severity.WARN),
-            (False, False, "GitNexus not used", Severity.INFO),
+            (True, True, "CodeGraph in use", Severity.OK),
+            (True, False, "CodeGraph installed, not configured", Severity.INFO),
+            (False, True, "CodeGraph missing (configured but not installed)", Severity.WARN),
+            (False, False, "CodeGraph not used", Severity.INFO),
         ]
         for installed, configured, title, severity in cases:
             with self.subTest(installed=installed, configured=configured):
-                servers = {"semgrep": {}, **({"gitnexus": {}} if configured else {})}
+                servers = {"semgrep": {}, **({"codegraph": {}} if configured else {})}
                 (self.destination / ".mcp.json").write_text(
                     _json.dumps({"mcpServers": servers}), encoding="utf-8"
                 )
                 results = [
                     {
-                        "id": "gitnexus",
-                        "name": "GitNexus",
+                        "id": "codegraph",
+                        "name": "CodeGraph",
                         "available": installed,
                         "purpose": "graph",
                         "optionalWhen": "grep is enough",
                     }
                 ]
                 findings = toolchain_findings(self.destination, _fake_toolcheck_runner(results))
-                match = next(f for f in findings if f.id == "doctor.tool.gitnexus")
+                match = next(f for f in findings if f.id == "doctor.tool.codegraph")
                 self.assertEqual((match.title, match.severity), (title, severity))
 
     def test_gofmt_present_is_ok_despite_unsupported_version_flag(self):

@@ -149,14 +149,12 @@ repository's manifest. See [docs/commands.md](docs/commands.md#raven-fleet).
 Raven's templates recommend `rg`, `fd`, `just`, ast-grep, Semgrep,
 Gitleaks, OSV-Scanner, Vale, `jq`, `yq`, RTK, and a language server over MCP,
 but require none of them. Run `raven doctor` after installing; its Toolchain
-section reports which ones you have, plus CodeGraph, GitNexus and the
+section reports which ones you have, plus CodeGraph and the
 template's gate tools.
 
 Raven ships Semgrep (and the language server bridge where applicable) as MCP
-defaults. A code-intelligence index such as CodeGraph or GitNexus is optional;
-opt into a GitNexus MCP server with `[mcp] optional = ["gitnexus"]` in
-`.raven/config.toml`. An index's output is discovery, not proof: `rg` and LSP
-come first.
+defaults. A code-intelligence index such as CodeGraph is optional, and you add
+its server yourself. Confirm what an index reports with `rg` and LSP.
 
 **RTK**, named directly in the installed guidance, is a CLI proxy that
 compresses noisy command output before it reaches the model. It is optional;
