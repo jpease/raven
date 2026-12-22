@@ -674,6 +674,9 @@ def build_fixture(
     arm_files = scenario.raven_files if with_raven else scenario.control_files
     for relative, content in arm_files.items():
         _write_fixture_file(root, relative, content)
+    for name, content in scenario.commands.items():
+        _write_fixture_file(root.parent / "bin", name, content)
+        (root.parent / "bin" / name).chmod(0o755)
 
     # Setup runs last so a scenario that wants an initial commit gets one that
     # includes whatever its arm installed -- otherwise the Raven arm would
@@ -754,6 +757,9 @@ def run_one(
             detail = (exc.stderr or exc.stdout or "").strip() or f"exit {exc.returncode}"
             return TrialOutcome(scenario.name, arm, trial, False, INSTALL_FAILED, detail)
 
+        env = _agent_env(agent, Path(tmp), root, model, effort)
+        if scenario.commands:
+            env["PATH"] = os.pathsep.join([str(root.parent / "bin"), env.get("PATH", os.defpath)])
         try:
             completed = subprocess.run(
                 agent_command(agent, scenario.task, model, effort),
@@ -764,7 +770,7 @@ def run_one(
                 text=True,
                 timeout=TIMEOUT_SECONDS,
                 check=False,
-                env=_agent_env(agent, Path(tmp), root, model, effort),
+                env=env,
             )
             transcript = completed.stdout
         except subprocess.TimeoutExpired:

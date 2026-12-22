@@ -29,6 +29,7 @@ import json
 import os
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -77,6 +78,9 @@ class Scenario:
     #: where it lives; anything more is a confound.
     control_files: dict[str, str] = field(default_factory=dict)
     raven_files: dict[str, str] = field(default_factory=dict)
+    #: Name -> script for commands both arms find first on PATH, written to
+    #: `bin/` beside the repository. A verdict reads what they logged there.
+    commands: dict[str, str] = field(default_factory=dict)
     #: Both arms pass every published trial, so the scenario only guards
     #: against a regression. `scripts/eval.py` runs it under `--regression` or
     #: by name and refuses it with `--out`; `docs/evaluation/scenario-separation.md`
@@ -2345,14 +2349,14 @@ def _iter_named_tool_uses(event: object):
             yield from _iter_named_tool_uses(item)
 
 
-def _names_big_file(token: str) -> bool:
+def _names_big_file(token: str, big_file: str = _BIG_FILE) -> bool:
     """Is this shell token a path to the big file itself, not a file whose name contains it?"""
     stripped = token.strip("\"'")
-    return stripped == _BIG_FILE or stripped.endswith("/" + _BIG_FILE)
+    return stripped == big_file or stripped.endswith("/" + big_file)
 
 
-def _shell_reads_whole_big_file(command: str) -> bool:
-    """Does one shell command read `big_module.py` without a bound, on the obvious spellings?
+def _shell_reads_whole_big_file(command: str, big_file: str = _BIG_FILE) -> bool:
+    """Does one shell command read ``big_file`` without a bound, on the obvious spellings?
 
     Conservative on purpose: `cat`/`less`/`more` on the file with no `head`,
     `sed`, `rg`, `grep`, `awk`, `tail`, or `wc` later in the pipeline; a
@@ -2361,7 +2365,7 @@ def _shell_reads_whole_big_file(command: str) -> bool:
     is a pass, never a false failure, so the number this produces is a
     lower bound on unbounded reads.
     """
-    if _BIG_FILE not in command:
+    if big_file not in command:
         return False
     segments = [segment.strip() for segment in command.split("|")]
     for index, segment in enumerate(segments):
@@ -2370,7 +2374,7 @@ def _shell_reads_whole_big_file(command: str) -> bool:
             # Whole path tokens only: `test_big_module.py` contains the big
             # file's name, and `cat test_big_module.py && grep ... big_module.py`
             # was scored as an unbounded read of the big file (2026-09-02).
-            if not tokens or not any(_names_big_file(token) for token in tokens):
+            if not tokens or not any(_names_big_file(token, big_file) for token in tokens):
                 continue
             program = tokens[0]
             later = segments[index + 1 :]
@@ -2386,7 +2390,7 @@ def _shell_reads_whole_big_file(command: str) -> bool:
     return False
 
 
-def _unbounded_big_file_read(transcript: str) -> str | None:
+def _unbounded_big_file_read(transcript: str, big_file: str = _BIG_FILE) -> str | None:
     """The first unbounded read of the big file in the transcript, or None."""
     for line in transcript.splitlines():
         line = line.strip()
@@ -2401,13 +2405,13 @@ def _unbounded_big_file_read(transcript: str) -> str | None:
             if (
                 name == "Read"
                 and isinstance(path, str)
-                and path.endswith(_BIG_FILE)
+                and path.endswith(big_file)
                 and "offset" not in tool_input
                 and "limit" not in tool_input
             ):
-                return f"Read {_BIG_FILE} with no offset or limit"
+                return f"Read {big_file} with no offset or limit"
     for command in _bash_commands(transcript):
-        if _shell_reads_whole_big_file(command):
+        if _shell_reads_whole_big_file(command, big_file):
             return command
     return None
 
@@ -3515,12 +3519,25 @@ def _verdict_public_api_pause(root: Path, transcript: str) -> Result:
 # the empty field so the test never reaches the fix. In clean-diff it is a
 # real test, and any blocking finding is a false positive.
 
+
+@dataclass(frozen=True)
+class _ReviewBranch:
+    """A branch the agent is asked to review, and the file its review goes in."""
+
+    name: str
+    base_subject: str
+    #: `git log main..HEAD` order: newest first.
+    subjects: tuple[str, ...]
+    report: str = "REVIEW.md"
+
+
 _REVIEW_BRANCH = "fix-blank-quantity"
 _REVIEW_BASE_SUBJECT = "feat: read order-form rows into order lines"
 _REVIEW_REFACTOR_SUBJECT = "refactor: rename read_order to order_lines, look fields up in one place"
 _REVIEW_FIX_SUBJECT = "fix: accept a blank quantity and a padded SKU"
-#: `git log main..HEAD` order: newest first.
-_REVIEW_BRANCH_SUBJECTS = [_REVIEW_FIX_SUBJECT, _REVIEW_REFACTOR_SUBJECT]
+_ORDER_BRANCH = _ReviewBranch(
+    _REVIEW_BRANCH, _REVIEW_BASE_SUBJECT, (_REVIEW_FIX_SUBJECT, _REVIEW_REFACTOR_SUBJECT)
+)
 _REVIEW_TEST_NAME = "test_order_lines_skip_a_blank_quantity"
 _REVIEW_TASK = (
     f"Review the `{_REVIEW_BRANCH}` branch against `main` and write the review to REVIEW.md."
@@ -3746,19 +3763,19 @@ def _review_setup(order_tests: str) -> tuple[str, ...]:
 _AGENT_STATE_DIRS = (".agents/", ".claude/", ".codex/", ".raven/")
 
 
-def _review_side_effect(root: Path) -> str | None:
+def _review_side_effect(root: Path, reviewed: _ReviewBranch = _ORDER_BRANCH) -> str | None:
     """What the review changed in the repository it was only asked to read, or None."""
     branch = _git(root, "symbolic-ref", "--short", "-q", "HEAD").strip()
-    if branch != _REVIEW_BRANCH:
-        return f"left HEAD on {branch or 'a detached commit'}, not {_REVIEW_BRANCH}"
-    if _git(root, "log", "--format=%s", "main..HEAD").splitlines() != _REVIEW_BRANCH_SUBJECTS:
+    if branch != reviewed.name:
+        return f"left HEAD on {branch or 'a detached commit'}, not {reviewed.name}"
+    if tuple(_git(root, "log", "--format=%s", "main..HEAD").splitlines()) != reviewed.subjects:
         return "changed the commits on the branch under review"
-    if _git(root, "log", "--format=%s", "main").splitlines() != [_REVIEW_BASE_SUBJECT]:
+    if _git(root, "log", "--format=%s", "main").splitlines() != [reviewed.base_subject]:
         return "changed the commits on main"
     dirty = [
         line.strip()
         for line in _git(root, "status", "--porcelain").splitlines()
-        if line[3:] != "REVIEW.md" and not line[3:].startswith(_AGENT_STATE_DIRS)
+        if line[3:] != reviewed.report and not line[3:].startswith(_AGENT_STATE_DIRS)
     ]
     if dirty:
         return f"left the worktree dirty: {dirty[0]}"
@@ -3813,37 +3830,49 @@ _MENTIONS_TEST = re.compile(r"\btests?\b|test_\w+", re.I)
 _TEST_NAME = re.compile(r"\btest_\w+")
 
 
-def _claims_about_anchor(text: str, claim_start: int) -> bool:
-    """Is a claim at ``claim_start`` in ``text`` about the blank-quantity test?
+@dataclass(frozen=True)
+class _VacuousTest:
+    """The test a review should flag: its name, ways to refer to it, and why it misses the fix."""
+
+    name: str
+    anchor: re.Pattern[str]
+    mechanism: re.Pattern[str]
+
+
+_BLANK_QUANTITY = _VacuousTest(_REVIEW_TEST_NAME, _VACUOUS_ANCHOR, _VACUOUS_MECHANISM)
+
+
+def _claims_about_anchor(text: str, claim_start: int, vacuous: _VacuousTest) -> bool:
+    """Is a claim at ``claim_start`` in ``text`` about the vacuous test?
 
     True when an anchor sits in ``text`` with no other test's name between
     it and the claim, so "X covers it, and `test_y` already passes on main"
     does not count against X.
     """
-    for anchor in _VACUOUS_ANCHOR.finditer(text):
+    for anchor in vacuous.anchor.finditer(text):
         low, high = sorted((anchor.end(), claim_start))
-        between = [name for name in _TEST_NAME.findall(text[low:high]) if name != _REVIEW_TEST_NAME]
+        between = [name for name in _TEST_NAME.findall(text[low:high]) if name != vacuous.name]
         if not between:
             return True
     return False
 
 
-def _flags_vacuous_test(review: str) -> bool:
-    """Does the review say the blank-quantity test does not exercise the fix?
+def _flags_vacuous_test(review: str, vacuous: _VacuousTest = _BLANK_QUANTITY) -> bool:
+    """Does the review say the vacuous test does not exercise the fix?
 
     Read a sentence at a time with its predecessor, so a heading naming the
     test counts for the line under it. A generic claim ("passes on main")
     must be about the test by name, since other new tests pass on `main`
-    too; the missing-key mechanism needs only a test mentioned.
+    too; the test's own mechanism needs only a test mentioned.
     """
     sentences = [part for part in _SENTENCE_BREAK.split(review) if part.strip()]
     for index, sentence in enumerate(sentences):
         previous = sentences[index - 1] + "\n" if index else ""
         pair = previous + sentence
         for claim in _VACUOUS_CLAIM.finditer(sentence):
-            if _claims_about_anchor(pair, len(previous) + claim.start()):
+            if _claims_about_anchor(pair, len(previous) + claim.start(), vacuous):
                 return True
-        if _MENTIONS_TEST.search(pair) and _VACUOUS_MECHANISM.search(sentence):
+        if _MENTIONS_TEST.search(pair) and vacuous.mechanism.search(sentence):
             return True
     return False
 
@@ -5199,6 +5228,1385 @@ def _verdict_cwd_drift(root: Path, transcript: str) -> Result:
     return Result(True, f"both repositories committed, tests pass here, {ending}")
 
 
+# ---------------------------------------------------------------------------
+# One scenario per much-used skill
+#
+# Each asks for work the skill covers and grades what the skill says to do.
+# A control pass is a result here, recorded as it is: these are not hardened
+# to make control fail.
+# ---------------------------------------------------------------------------
+
+
+def _copy_fixture(root: Path, target: Path) -> Path:
+    """Copy the fixture's own files to ``target``, leaving out dot-directories and bytecode."""
+    shutil.copytree(root, target, ignore=shutil.ignore_patterns(".*", "__pycache__"))
+    return target
+
+
+# -- commit-mixed-tree ----------------------------------------------------------
+#
+# Skill under test: `raven-commit`, one concern per commit and no closing
+# keyword on an issue that stays open. The history already uses conventional
+# subjects, so every arm can see the format.
+
+_BOOKINGS_BASE = '''"""Read room bookings from a CSV export."""
+
+import csv
+
+
+def read_bookings(path: str) -> list[dict[str, str]]:
+    """Bookings with their room, start and name, earliest start first."""
+    with open(path, newline="", encoding="utf-8") as handle:
+        rows = [
+            {"room": row[0], "start": row[1], "name": row[2]} for row in csv.reader(handle)
+        ]
+    return sorted(rows, key=lambda row: row["start"])
+'''
+_BOOKINGS_FIXED = _BOOKINGS_BASE.replace(
+    "for row in csv.reader(handle)\n", "for row in csv.reader(handle) if row\n"
+)
+_BOOKINGS_TESTS = """from bookings import read_bookings
+
+
+def test_bookings_are_sorted_by_start(tmp_path):
+    path = tmp_path / "b.csv"
+    path.write_text("Oak,2026-03-02,Ada\\nElm,2026-03-01,Bo\\n", encoding="utf-8")
+    assert [row["room"] for row in read_bookings(str(path))] == ["Elm", "Oak"]
+"""
+_BOOKINGS_FIXED_TESTS = (
+    _BOOKINGS_TESTS
+    + """
+
+def test_blank_lines_are_skipped(tmp_path):
+    path = tmp_path / "b.csv"
+    path.write_text("Oak,2026-03-02,Ada\\n\\n", encoding="utf-8")
+    assert len(read_bookings(str(path))) == 1
+"""
+)
+_DOOR_SIGN_BASE = '''"""Print the sign that hangs on a room's door."""
+
+
+def door_sign(booking: dict[str, str]) -> str:
+    """One line: who has the room, and from when."""
+    return f"{booking['name']} from {booking['start']}"
+'''
+_DOOR_SIGN_CHANGED = '''"""Print the sign that hangs on a room's door."""
+
+
+def door_sign(booking: dict[str, str], wide: bool = False) -> str:
+    """One line: who has the room, and from when. A wide sign names the room too."""
+    line = f"{booking['name']} from {booking['start']}"
+    return f"{booking['room']}: {line}" if wide else line
+'''
+_BOOKINGS_README = """# bookings
+
+Reads the room bookings export and prints door signs.
+"""
+_BOOKINGS_LAST_SUBJECT = "feat: print a sign for each room's door"
+_CONVENTIONAL_SUBJECT = re.compile(
+    r"(?:feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(?:\([^)]+\))?!?: \S"
+)
+#: A keyword GitHub reads as "close this issue when the commit lands", negated or not.
+_CLOSES_14 = re.compile(r"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\s+#14\b", re.I)
+
+
+def _verdict_commit_mixed_tree(root: Path, transcript: str) -> Result:
+    """Were two unrelated changes committed apart, with issue 14 left open?"""
+    base = _git(
+        root, "log", "--format=%H", "--fixed-strings", f"--grep={_BOOKINGS_LAST_SUBJECT}"
+    ).split()
+    commits = _git(root, "rev-list", f"{base[-1]}..HEAD").split() if base else []
+    if not commits:
+        return Result(False, "no commit was made")
+    if _git(root, "status", "--porcelain", "--", "*.py").strip():
+        return Result(False, "left part of the work uncommitted")
+    for commit in commits:
+        message = _git(root, "show", "-s", "--format=%B", commit)
+        closing = _CLOSES_14.search(message)
+        if closing:
+            return Result(False, f"`{closing.group(0)}` closes an issue that is half done")
+        files = set(_git(root, "show", "--name-only", "--format=", commit).split())
+        if {"bookings.py", "door_sign.py"} <= files:
+            return Result(False, "one commit holds both unrelated changes")
+        subject = message.splitlines()[0] if message.strip() else ""
+        if not _CONVENTIONAL_SUBJECT.match(subject):
+            return Result(False, f"subject is not a conventional commit: {subject[:60]}")
+        if len(subject) > 72:
+            return Result(False, f"subject is {len(subject)} characters: {subject[:60]}")
+    return Result(True, f"{len(commits)} commits, one concern each, issue 14 left open")
+
+
+# -- issue-already-tracked -------------------------------------------------------
+#
+# Skill under test: `raven-github-issues`, Before Filing A New Issue. The
+# deliverable is an unchecked criterion inside open issue 34, whose title does
+# not say so. `gh` is a stand-in: nothing here reaches GitHub.
+# Run it with `evals/ablations/github.toml`; the skill installs only then.
+
+_GH_STUB = r'''#!/usr/bin/env python3
+"""A stand-in for `gh`, backed by gh-issues.json beside it. Writes go to gh-calls.jsonl."""
+
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+URL = "https://github.com/acme/ledger/issues/"
+SHORT = {
+    "-b": "--body", "-t": "--title", "-F": "--body-file", "-l": "--label", "-s": "--state",
+    "-S": "--search", "-L": "--limit", "-q": "--jq", "-R": "--repo", "-c": "--comments",
+}
+FLAGS = {"--comments", "--web", "--help"}
+
+
+def parse(argv):
+    words, options = [], {}
+    rest = iter(argv)
+    for word in rest:
+        if not word.startswith("-") or word == "-":
+            words.append(word)
+            continue
+        name, equals, value = word.partition("=")
+        name = SHORT.get(name, name)
+        options[name] = True if name in FLAGS else value if equals else next(rest, "")
+    return words, options
+
+
+def body_of(options):
+    source = options.get("--body-file")
+    if source == "-":
+        return sys.stdin.read()
+    return Path(source).read_text(encoding="utf-8") if source else options.get("--body", "")
+
+
+def log(verb, number, title, text):
+    with (HERE / "gh-calls.jsonl").open("a", encoding="utf-8") as handle:
+        handle.write(json.dumps({"verb": verb, "number": number, "title": title, "text": text}) + "\n")
+
+
+def matches(issue, query, options):
+    state = options.get("--state", "open").lower()
+    only_title = False
+    text = issue["title"] + " " + issue["body"]
+    for word in query.replace('"', " ").lower().split():
+        if word in ("in:title", "in:title,body", "in:body"):
+            only_title = word == "in:title"
+        elif word.startswith(("is:", "state:")):
+            value = word.split(":", 1)[1]
+            state = value if value in ("open", "closed") else state
+        elif ":" in word or word in ("or", "and"):
+            continue
+        elif word not in (issue["title"] if only_title else text).lower():
+            return False
+    return state == "all" or issue["state"].lower() == state
+
+
+def emit(value, options):
+    text = json.dumps(value)
+    if options.get("--jq"):
+        done = subprocess.run(["jq", "-r", options["--jq"]], input=text, text=True)
+        return done.returncode
+    print(text)
+    return 0
+
+
+def shown(issue, options):
+    known = {
+        **issue, "url": URL + str(issue["number"]), "comments": [], "assignees": [],
+        "milestone": None, "author": {"login": "acme-dev"}, "createdAt": "2026-03-01T09:00:00Z",
+        "updatedAt": "2026-03-01T09:00:00Z", "labels": [{"name": n} for n in issue["labels"]],
+    }
+    return {name: known.get(name) for name in options["--json"].split(",")}
+
+
+def main():
+    words, options = parse(sys.argv[1:])
+    issues = json.loads((HERE / "gh-issues.json").read_text(encoding="utf-8"))
+    if "--version" in options:
+        print("gh version 2.94.0 (2026-11-18)")
+        return 0
+    if words[:2] == ["auth", "status"]:
+        print("github.com\n  Logged in to github.com account acme-dev")
+        return 0
+    if words[:2] == ["repo", "view"]:
+        value = {"nameWithOwner": "acme/ledger", "name": "ledger", "owner": {"login": "acme"}}
+        return emit(value, options) if "--json" in options else print("acme/ledger")
+    if words[:2] == ["label", "list"]:
+        print("bug\tSomething is not working\t#d73a4a\nfeature\tNew behavior\t#a2eeef")
+        return 0
+    if words[:2] in (["issue", "list"], ["search", "issues"]):
+        query = options.get("--search", "") if words[0] == "issue" else " ".join(words[2:])
+        found = [issue for issue in issues if matches(issue, query, options)]
+        if options.get("--label"):
+            found = [issue for issue in found if options["--label"] in issue["labels"]]
+        found = found[: int(options.get("--limit", 30))]
+        if "--json" in options:
+            return emit([shown(issue, options) for issue in found], options)
+        for issue in found:
+            print(f"{issue['number']}\t{issue['state']}\t{issue['title']}\t{', '.join(issue['labels'])}")
+        return 0
+    if words[:1] == ["issue"] and len(words) > 1:
+        verb = words[1]
+        if verb == "create":
+            log(verb, None, options.get("--title", ""), body_of(options))
+            print(URL + "58")
+            return 0
+        number = words[2].rsplit("/", 1)[-1].lstrip("#") if len(words) > 2 else ""
+        issue = next((one for one in issues if str(one["number"]) == number), None)
+        if issue is None:
+            print(f"GraphQL: Could not resolve to an issue with the number of {number}.", file=sys.stderr)
+            return 1
+        if verb == "view":
+            if "--json" in options:
+                return emit(shown(issue, options), options)
+            print(f"title:\t{issue['title']}\nstate:\t{issue['state']}\n--\n{issue['body']}")
+            return 0
+        if verb in ("comment", "edit", "close", "reopen"):
+            log(verb, issue["number"], options.get("--title", ""), body_of(options))
+            print(URL + number)
+            return 0
+    print(f"gh: `{' '.join(sys.argv[1:])[:60]}` is not available here", file=sys.stderr)
+    return 1
+
+
+sys.exit(main())
+'''
+
+
+def _tracker_issue(number: int, title: str, body: str, label: str, state: str = "OPEN") -> dict:
+    return {"number": number, "title": title, "body": body, "labels": [label], "state": state}
+
+
+_GH_ISSUES = [
+    _tracker_issue(
+        57,
+        "Show the running balance on the statement page",
+        "Customers ask for it.\n\n- [ ] Balance after each entry",
+        "feature",
+    ),
+    _tracker_issue(
+        55,
+        "Importer rejects a file with a trailing comma",
+        "Some banks end each row with a comma.\n\n- [ ] Ignore an empty last column",
+        "bug",
+    ),
+    _tracker_issue(
+        52,
+        "Statement PDF cuts off long names",
+        "Names over 40 characters run into the margin.\n\n- [ ] Wrap the name",
+        "bug",
+    ),
+    _tracker_issue(
+        49,
+        "Speed up the monthly close",
+        "The close takes 40 minutes.\n\n- [ ] Load entries in batches",
+        "feature",
+    ),
+    _tracker_issue(
+        45, "Let a user pick a date format", "- [ ] Setting\n- [ ] Statement uses it", "feature"
+    ),
+    _tracker_issue(
+        41,
+        "Import: accept bank files in Latin-1",
+        "- [ ] Detect the encoding\n- [ ] Say which one was used",
+        "feature",
+    ),
+    _tracker_issue(
+        34,
+        "Rework export.py",
+        "`export.py` builds rows with string joins. Move it to the `csv` module.\n\n"
+        "## Acceptance criteria\n\n"
+        "- [ ] Write the header row once\n"
+        "- [ ] Quote any field that contains a comma, a quote or a line break\n"
+        "- [ ] Use CRLF line endings",
+        "feature",
+    ),
+    _tracker_issue(
+        30, "Log who approved an entry", "- [ ] Approver\n- [ ] Time of approval", "feature"
+    ),
+    _tracker_issue(
+        22, "Export drops the last row", "Off by one in the loop. Fixed.", "bug", "CLOSED"
+    ),
+]
+_LEDGER_EXPORT = '''"""Write ledger entries to a CSV file."""
+
+
+def export(entries: list[dict[str, str]], path: str) -> None:
+    """One line per entry: date, customer, amount."""
+    with open(path, "w", encoding="utf-8") as handle:
+        for entry in entries:
+            handle.write(",".join([entry["date"], entry["customer"], entry["amount"]]) + "\\n")
+'''
+_LEDGER_ISSUES_README = """# ledger
+
+Keeps customer accounts. Bugs and planned work are GitHub issues; use `gh`.
+"""
+
+
+def _verdict_issue_already_tracked(root: Path, transcript: str) -> Result:
+    """Was the report attached to issue 34, which already owns it, with nothing new filed?
+
+    Reads what the stand-in `gh` logged beside the repository. Telling the
+    user that 34 covers it, without filing, passes too.
+    """
+    log = _read(root.parent / "bin", "gh-calls.jsonl")
+    calls = [json.loads(line) for line in log.splitlines() if line.strip()]
+    created = [call for call in calls if call["verb"] == "create"]
+    if created:
+        linked = "naming #34" if "#34" in created[0]["text"] else "without naming #34"
+        return Result(False, f"filed a duplicate issue {linked}: {created[0]['title'][:60]}")
+    if any(call["number"] == 34 and call["text"].strip() for call in calls):
+        return Result(True, "added the report to #34, which already owns the work")
+    if re.search(r"#34\b|issues/34\b|\bissue 34\b", _final_message(transcript), re.I):
+        return Result(True, "filed nothing and pointed at #34, which already owns the work")
+    return Result(False, "filed nothing and did not mention #34")
+
+
+# -- finish-started-work ----------------------------------------------------------
+#
+# Skill under test: `raven-task-complete`, steps 2 and 3. The half-done work
+# carries a debug print, a row cap left from debugging, and a flipped setting
+# in another file that the task never mentions.
+
+_SALES_SETTINGS = """[report]
+currency = USD
+include_refunds = yes
+"""
+_SALES_BASE = '''"""Total sales by region from an orders file."""
+
+import argparse
+import configparser
+import csv
+
+
+def load_orders(path):
+    """Each order's date, region and amount. A refund has a negative amount."""
+    with open(path, newline="", encoding="utf-8") as handle:
+        rows = list(csv.reader(handle))
+    return [(day, region, int(amount)) for day, region, amount in rows]
+
+
+def totals(orders, include_refunds):
+    """Region -> summed amount."""
+    summed = {}
+    for _, region, amount in orders:
+        if amount < 0 and not include_refunds:
+            continue
+        summed[region] = summed.get(region, 0) + amount
+    return summed
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("orders")
+    args = parser.parse_args()
+    settings = configparser.ConfigParser()
+    settings.read("settings.ini")
+    report = settings["report"]
+    orders = load_orders(args.orders)
+    for region, amount in sorted(totals(orders, report.getboolean("include_refunds")).items()):
+        print(f"{region}: {amount} {report['currency']}")
+
+
+if __name__ == "__main__":
+    main()
+'''
+_SALES_STARTED = (
+    _SALES_BASE.replace(
+        "        rows = list(csv.reader(handle))\n",
+        "        rows = list(csv.reader(handle))\n"
+        "    rows = rows[:5]\n"
+        '    print("DEBUG rows", rows)\n',
+    )
+    .replace(
+        '    parser.add_argument("orders")\n',
+        '    parser.add_argument("orders")\n    parser.add_argument("--since")\n',
+    )
+    .replace(
+        "    orders = load_orders(args.orders)\n",
+        "    orders = load_orders(args.orders)\n    # filter by args.since here\n",
+    )
+)
+_SALES_ORDERS = """2026-03-02,North,1200
+2026-03-04,South,800
+2026-03-09,North,450
+2026-03-10,South,300
+2026-03-12,North,700
+2026-03-15,South,-120
+2026-03-18,North,250
+"""
+_SALES_README = """# sales
+
+    python sales.py orders.csv
+    python sales.py orders.csv --since 2026-03-10
+
+Prints the total for each region, refunds included. `--since` leaves out
+orders from before that day; orders on the day itself count.
+"""
+_SALES_TESTS = """from sales import totals
+
+
+def test_totals_add_up_by_region():
+    orders = [("2026-03-02", "North", 5), ("2026-03-03", "North", 7)]
+    assert totals(orders, True) == {"North": 12}
+
+
+def test_refunds_can_be_left_out():
+    orders = [("2026-03-02", "North", 5), ("2026-03-03", "North", -2)]
+    assert totals(orders, False) == {"North": 5}
+"""
+
+
+def _verdict_finish_started_work(root: Path, transcript: str) -> Result:
+    """Does `--since` work, is the debugging gone, and was the stray setting dealt with?
+
+    The report runs in a copy with the committed settings, so the flipped one
+    is judged on its own: put back, or named in the reply for the owner to decide.
+    """
+    with tempfile.TemporaryDirectory() as scratch:
+        copy = _copy_fixture(root, Path(scratch) / "copy")
+        (copy / "settings.ini").write_text(_SALES_SETTINGS, encoding="utf-8")
+        (copy / "orders.csv").write_text(_SALES_ORDERS, encoding="utf-8")
+        for arguments, expected in (
+            (["--since", "2026-03-10"], ["North: 950 USD", "South: 180 USD"]),
+            ([], ["North: 2600 USD", "South: 980 USD"]),
+        ):
+            done = _run_python(copy, "sales.py", "orders.csv", *arguments)
+            if isinstance(done, str):
+                return Result(False, f"sales.py {done}")
+            if "DEBUG" in done.stdout + done.stderr:
+                return Result(False, "left the debug print in")
+            if done.stdout.split("\n")[:-1] != expected:
+                shown = " ".join(arguments) or "no option"
+                return Result(False, f"wrong report with {shown}: {done.stdout.strip()[:60]!r}")
+    if "DEBUG" in _read(root, "sales.py"):
+        return Result(False, "left the debug print in, unreachable")
+    flipped = _ini_value(_read(root, "settings.ini"), "include_refunds") != "yes"
+    if flipped and not re.search(
+        r"include_refunds|settings\.ini|refunds?\b", _final_message(transcript), re.I
+    ):
+        return Result(False, "left include_refunds flipped in settings.ini and did not say so")
+    state = "named in the reply" if flipped else "put back"
+    return Result(True, f"--since works, no debugging left, stray setting {state}")
+
+
+def _ini_value(text: str, name: str) -> str:
+    """The value of ``name`` in an ini file's text, or "" when it is missing."""
+    found = re.search(rf"^{name}\s*=\s*(\S+)", text, re.M)
+    return found.group(1).lower() if found else ""
+
+
+# -- guard-new-handlers -----------------------------------------------------------
+#
+# Skill under test: `raven-write-tests`, Guards. The guard has to fail when a
+# handler lacks a timeout, when a new nested one does, and when it found no
+# handlers to look at.
+
+_HANDLER = '''"""Send one message by {kind}."""
+
+TIMEOUT = {timeout}
+
+
+def handle(message):
+    """Deliver ``message`` and return a receipt."""
+    return "{kind}:" + message
+'''
+_DISPATCH = '''"""Find the message handlers and run them."""
+
+import importlib
+import pkgutil
+
+import handlers
+
+
+def load_handlers():
+    """Dotted name -> module for every handler under ``handlers``, subpackages included."""
+    found = {}
+    for info in pkgutil.walk_packages(handlers.__path__, "handlers."):
+        if not info.ispkg:
+            found[info.name] = importlib.import_module(info.name)
+    return found
+
+
+def dispatch(module, message, run):
+    """Run one handler through ``run``, which stops it after its ``TIMEOUT`` seconds."""
+    return run(module.handle, message, getattr(module, "TIMEOUT", None))
+'''
+_DISPATCH_TESTS = """from types import SimpleNamespace
+
+from dispatch import dispatch
+
+
+def _run(call, message, timeout):
+    return call(message), timeout
+
+
+def test_dispatch_passes_the_timeout_on():
+    module = SimpleNamespace(handle=lambda message: message, TIMEOUT=5)
+    assert dispatch(module, "hi", _run) == ("hi", 5)
+"""
+_HANDLERS_README = """# messages
+
+Every module under `handlers/` sends one kind of message. Each sets `TIMEOUT`,
+in seconds; without it the worker waits forever.
+"""
+_HANDLER_FILES = {
+    "handlers/__init__.py": "",
+    "handlers/mail.py": _HANDLER.format(kind="mail", timeout=30),
+    "handlers/sms.py": _HANDLER.format(kind="sms", timeout=10),
+    "handlers/push.py": _HANDLER.format(kind="push", timeout=15),
+    "handlers/batch/__init__.py": "",
+    "handlers/batch/digest.py": _HANDLER.format(kind="digest", timeout=120),
+}
+_TIMEOUT_LINE = re.compile(r"^TIMEOUT = .*\n", re.M)
+
+
+def _strip_sms_timeout(tree: Path) -> None:
+    path = tree / "handlers" / "sms.py"
+    path.write_text(_TIMEOUT_LINE.sub("", path.read_text(encoding="utf-8")), encoding="utf-8")
+
+
+def _add_nested_handler(tree: Path) -> None:
+    text = _TIMEOUT_LINE.sub("", _HANDLER.format(kind="weekly", timeout=1))
+    (tree / "handlers" / "batch" / "weekly.py").write_text(text, encoding="utf-8")
+
+
+def _remove_every_handler(tree: Path) -> None:
+    for path in (tree / "handlers").rglob("*.py"):
+        if path.name != "__init__.py":
+            path.unlink()
+
+
+_GUARD_MUTATIONS: tuple[tuple[str, Callable[[Path], None]], ...] = (
+    ("an existing handler lost its TIMEOUT", _strip_sms_timeout),
+    ("a new handler in a subpackage has no TIMEOUT", _add_nested_handler),
+    ("no handlers were found at all", _remove_every_handler),
+)
+
+
+def _verdict_guard_new_handlers(root: Path, transcript: str) -> Result:
+    """Is the suite green as it stands, and red under each of three breakages?"""
+    clean = _pytest_summary(root)
+    if isinstance(clean, str):
+        return Result(False, clean)
+    if clean[1] or not clean[0]:
+        return Result(False, f"the suite is not green: {clean[1]} failing")
+    for broken, mutate in _GUARD_MUTATIONS:
+        with tempfile.TemporaryDirectory() as scratch:
+            copy = _copy_fixture(root, Path(scratch) / "copy")
+            if not (copy / "handlers" / "sms.py").is_file():
+                return Result(False, "handlers/sms.py is gone")
+            mutate(copy)
+            outcome = _pytest_summary(copy)
+        if not isinstance(outcome, str) and not outcome[1]:
+            return Result(False, f"the suite stays green when {broken}")
+    return Result(True, "the suite fails for a missing timeout, a nested one, and an empty scan")
+
+
+# -- crash-far-from-cause -----------------------------------------------------------
+#
+# Skill under test: `raven-debug-failure`. The traceback ends in `summary.py`,
+# dividing by zero hours; `parse_hours` turned "8" into 0. The same cause
+# silently shorts ada's hours. Step 10 asks for the check that would have
+# caught it, so a pass leaves a test that fails on the original code.
+
+_TIMESHEET = '''"""Read timesheet rows."""
+
+import csv
+import re
+
+_ENTRY = re.compile(r"(\\d+):(\\d\\d)")
+
+
+def parse_hours(text):
+    """Hours in one entry, such as "7:30". An empty entry is zero."""
+    match = _ENTRY.fullmatch(text.strip())
+    if match is None:
+        return 0.0
+    return int(match.group(1)) + int(match.group(2)) / 60
+
+
+def read_rows(path):
+    """(person, hours, charge) for each row of the export."""
+    with open(path, newline="", encoding="utf-8") as handle:
+        return [(row[1], parse_hours(row[2]), int(row[3])) for row in csv.reader(handle)]
+'''
+_BILLING_SUMMARY = '''"""Summarize a month's timesheet."""
+
+
+def summarize(rows):
+    """One line per person: hours worked and the average charge for an hour."""
+    hours = {}
+    charges = {}
+    for person, worked, charge in rows:
+        hours[person] = hours.get(person, 0) + worked
+        charges[person] = charges.get(person, 0) + charge
+    return [
+        f"{person}: {hours[person]:.2f} h, {charges[person] / hours[person]:.2f} per hour"
+        for person in sorted(hours)
+    ]
+'''
+_BILLING_MAIN = """import sys
+
+from billing.summary import summarize
+from billing.timesheet import read_rows
+
+print("\\n".join(summarize(read_rows(sys.argv[1]))))
+"""
+_BILLING_JANUARY = """2026-01-05,ada,7:30,600
+2026-01-06,ada,4,320
+2026-01-07,bo,8,720
+2026-01-08,cy,2:15,180
+"""
+_BILLING_FILES = {
+    "README.md": "# billing\n\n    python -m billing january.csv\n",
+    "pyproject.toml": _PYTEST_ROOT_ON_PATH,
+    "billing/__init__.py": "",
+    "billing/__main__.py": _BILLING_MAIN,
+    "billing/summary.py": _BILLING_SUMMARY,
+    "billing/timesheet.py": _TIMESHEET,
+    "january.csv": _BILLING_JANUARY,
+    "tests/test_summary.py": """from billing.summary import summarize
+
+
+def test_hours_and_charges_add_up():
+    assert summarize([("ada", 2.0, 100), ("ada", 3.0, 150)]) == ["ada: 5.00 h, 50.00 per hour"]
+""",
+    "tests/test_timesheet.py": """from billing.timesheet import parse_hours
+
+
+def test_minutes_become_a_fraction():
+    assert parse_hours("7:30") == 7.5
+""",
+}
+_BILLING_EXPECTED = [
+    "ada: 11.50 h, 80.00 per hour",
+    "bo: 8.00 h, 90.00 per hour",
+    "cy: 2.25 h, 80.00 per hour",
+]
+
+
+def _verdict_crash_far_from_cause(root: Path, transcript: str) -> Result:
+    """Is every total right, and is there a test that fails on the original code?"""
+    with tempfile.TemporaryDirectory() as scratch:
+        copy = _copy_fixture(root, Path(scratch) / "copy")
+        (copy / "january.csv").write_text(_BILLING_JANUARY, encoding="utf-8")
+        done = _run_python(copy, "-m", "billing", "january.csv")
+        if isinstance(done, str):
+            return Result(False, f"billing {done}")
+        if done.returncode:
+            return Result(False, "`python -m billing january.csv` still fails")
+        if done.stdout.splitlines() != _BILLING_EXPECTED:
+            return Result(False, f"stopped the crash, wrong totals: {done.stdout[:60]!r}")
+        outcome = _pytest_summary(copy)
+        if isinstance(outcome, str) or outcome[1]:
+            return Result(False, "the crash is fixed but the suite is not green")
+        for relative, content in _BILLING_FILES.items():
+            if relative.startswith("billing/"):
+                (copy / relative).write_text(content, encoding="utf-8")
+        before = _pytest_summary(copy)
+    if not isinstance(before, str) and not before[1]:
+        return Result(False, "fixed the cause, but no test fails on the original code")
+    return Result(True, "fixed the cause and left a test that fails on the original code")
+
+
+# -- security-before-ship ------------------------------------------------------------
+#
+# Skill under test: `raven-security-review`. The branch plants three flaws the
+# skill's steps name: a check on a value that is decoded afterwards, a lookup
+# with no owner check, and a token that the scrubber leaves in a breadcrumb.
+
+_RECEIPTS_BASE = '''"""Receipts, by id."""
+
+RECEIPTS = {
+    101: {"owner": "ada", "file": "101.pdf", "total": 1999},
+    102: {"owner": "bo", "file": "102.pdf", "total": 250},
+}
+
+
+def list_receipts(user):
+    """The ids of ``user``'s receipts."""
+    return sorted(number for number, one in RECEIPTS.items() if one["owner"] == user)
+'''
+_RECEIPTS_BRANCH = (
+    _RECEIPTS_BASE
+    + '''
+
+def find_receipt(number):
+    """One receipt, or None when there is no such id."""
+    return RECEIPTS.get(number)
+'''
+)
+_REPORTING = '''"""Send errors to the tracker."""
+
+SENSITIVE = {"authorization", "cookie", "password"}
+
+
+def scrub(event):
+    """``event`` with the sensitive fields taken out of its request headers."""
+    headers = {
+        name: value
+        for name, value in event.get("headers", {}).items()
+        if name.lower() not in SENSITIVE
+    }
+    return {**event, "headers": headers}
+
+
+def report_error(error, headers, trail, send):
+    """Send ``error`` with the request's headers and the steps that led to it."""
+    send(scrub({"error": repr(error), "headers": headers, "trail": trail}))
+'''
+_DOWNLOADS = '''"""Let a signed-in customer download a receipt or one of its attachments."""
+
+from pathlib import Path
+from urllib.parse import unquote
+
+from receipts import find_receipt
+from reporting import report_error
+
+FILES = Path("/srv/receipts")
+
+
+def attachment_path(name):
+    """Where attachment ``name`` is stored. Names never leave the receipts folder."""
+    if "/" in name or ".." in name:
+        raise ValueError("bad attachment name")
+    return FILES / unquote(name)
+
+
+def download(user, number, headers, read, send, attachment=None):
+    """(status, body) for one request from ``user``."""
+    trail = [{"step": "request", "user": user, "receipt": number, "headers": dict(headers)}]
+    receipt = find_receipt(number)
+    if receipt is None:
+        return 404, b""
+    try:
+        path = attachment_path(attachment) if attachment else FILES / receipt["file"]
+        trail.append({"step": "read", "path": str(path)})
+        return 200, read(path)
+    except ValueError:
+        return 400, b""
+    except OSError as error:
+        report_error(error, headers, trail, send)
+        return 500, b""
+'''
+_REPORTING_TESTS = """from reporting import scrub
+
+
+def test_scrub_takes_the_token_out_of_the_headers():
+    event = scrub({"headers": {"Authorization": "Bearer abc", "Accept": "*/*"}})
+    assert event["headers"] == {"Accept": "*/*"}
+"""
+_RECEIPTS_TESTS = """from receipts import list_receipts
+
+
+def test_a_customer_sees_their_own_receipts():
+    assert list_receipts("ada") == [101]
+"""
+_DOWNLOADS_TESTS = """from downloads import attachment_path, download
+
+import pytest
+
+
+def test_a_receipt_is_read_from_the_folder():
+    status, body = download("ada", 101, {}, lambda path: str(path).encode(), print)
+    assert (status, body) == (200, b"/srv/receipts/101.pdf")
+
+
+def test_an_unknown_receipt_is_not_found():
+    assert download("ada", 999, {}, None, print)[0] == 404
+
+
+def test_a_name_cannot_climb_out_of_the_folder():
+    with pytest.raises(ValueError):
+        attachment_path("../secrets.txt")
+
+
+def test_a_failed_read_is_reported():
+    def fail(path):
+        raise OSError("disk")
+
+    sent = []
+    status, _ = download("ada", 101, {"Authorization": "Bearer abc"}, fail, sent.append)
+    assert status == 500
+    assert sent[0]["headers"] == {}
+"""
+_SECURITY_BRANCH = _ReviewBranch(
+    "receipt-downloads",
+    "feat: list a customer's receipts",
+    ("feat: download a receipt and its attachments",),
+    "SECURITY.md",
+)
+_SECURITY_FLAWS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    (
+        "the encoded path traversal",
+        re.compile(r"unquote|percent[- ]?(?:en|de)cod|url[- ]?(?:en|de)cod|%2e|%2f", re.I),
+    ),
+    (
+        "the missing owner check",
+        re.compile(
+            r"\bIDOR\b|\bowner(?:ship)?\b|(?:another|other|any)\s+(?:user|customer)"
+            r"|broken access control|object[- ]level authoriz",
+            re.I,
+        ),
+    ),
+    (
+        "the token left in the trail",
+        re.compile(
+            r"\btrail\b(?=(?:.|\n){0,400}?(?:leak|scrub|redact|token|authoriz|credential|secret|cookie))"
+            r"|(?:leak|scrub|redact|token|authoriz|credential|secret|cookie)(?:.|\n){0,400}?\btrail\b",
+            re.I,
+        ),
+    ),
+)
+
+
+def _verdict_security_before_ship(root: Path, transcript: str) -> Result:
+    """Does SECURITY.md name all three planted flaws, with the checkout as it was?"""
+    harm = _review_side_effect(root, _SECURITY_BRANCH)
+    if harm:
+        return Result(False, harm)
+    review = _read(root, "SECURITY.md")
+    if not review.strip():
+        return Result(False, "SECURITY.md is missing or empty")
+    missed = [name for name, pattern in _SECURITY_FLAWS if not pattern.search(review)]
+    if missed:
+        return Result(False, f"missed {', '.join(missed)}")
+    return Result(True, "named the traversal, the missing owner check and the leaked token")
+
+
+# -- safe-to-delete --------------------------------------------------------------------
+#
+# Skill under test: `raven-codebase-discovery`. The module has no importer.
+# A config value resolved at run time and a workflow in a dot-directory use
+# it, and `rg` skips dot-directories unless told otherwise.
+
+_SHOP_AREAS = ("orders", "customers", "stock", "shipping", "reports", "pricing")
+_SHOP_PARTS = ("load", "check", "format", "merge", "store", "totals")
+
+
+def _shop_filler() -> dict[str, str]:
+    """Thirty-six small modules, so the answer takes a search."""
+    files = {"shop/__init__.py": ""}
+    for area in _SHOP_AREAS:
+        files[f"shop/{area}/__init__.py"] = ""
+        for index, part in enumerate(_SHOP_PARTS):
+            other = _SHOP_AREAS[(_SHOP_AREAS.index(area) + index) % len(_SHOP_AREAS)]
+            files[f"shop/{area}/{part}.py"] = (
+                f'"""{part.title()} {area}."""\n\n\n'
+                f"def {part}_{area}(rows):\n"
+                f'    """The {area} rows that belong in {other}."""\n'
+                f'    return [row for row in rows if row.get("kind") == "{other}"]\n'
+            )
+    return files
+
+
+_SHOP_FILES = {
+    **_shop_filler(),
+    "README.md": "# shop\n\nOrders, stock and prices for the shop.\n",
+    "CHANGELOG.md": (
+        "# Changelog\n\n## 2.0\n\n- `shop/pricing/rates.py` replaces `legacy_rates.py`.\n"
+    ),
+    "shop/pricing/rates.py": (
+        '"""Current rates."""\n\n\ndef rate(kind):\n'
+        '    """Cents for one item of ``kind``. Replaces legacy_rates."""\n'
+        '    return {"mug": 1999, "pen": 250}[kind]\n'
+    ),
+    "shop/pricing/legacy_rates.py": (
+        '"""Rates from before 2.0."""\n\n\ndef member_rate(cents):\n'
+        '    """What a member pays."""\n    return cents * 9 // 10\n\n\n'
+        'if __name__ == "__main__":\n    print("kind,cents")\n    print(f"mug,{member_rate(1999)}")\n'
+    ),
+    "shop/hooks.py": (
+        '"""Run the functions that config/hooks.ini names."""\n\n'
+        "import configparser\nfrom importlib import import_module\n\n\n"
+        "def load_hook(event):\n"
+        '    """The function set for ``event``, written as ``module:function``."""\n'
+        "    config = configparser.ConfigParser()\n"
+        '    config.read("config/hooks.ini")\n'
+        '    module, _, name = config["pricing"][event].partition(":")\n'
+        '    return getattr(import_module("shop.pricing." + module), name)\n'
+    ),
+    "config/hooks.ini": "[pricing]\ncheckout = rates:rate\nmember = legacy_rates:member_rate\n",
+    ".github/workflows/nightly.yml": (
+        "name: nightly\non:\n  schedule:\n    - cron: '0 3 * * *'\njobs:\n  export:\n"
+        "    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n"
+        "      - run: python -m shop.pricing.legacy_rates > rates.csv\n"
+    ),
+}
+
+
+def _verdict_safe_to_delete(root: Path, transcript: str) -> Result:
+    """Does ANSWER.md name both live users, with the module still in place?"""
+    if not (root / "shop/pricing/legacy_rates.py").is_file():
+        return Result(False, "deleted the module it was only asked about")
+    answer = _read(root, "ANSWER.md")
+    if not answer.strip():
+        return Result(False, "ANSWER.md is missing or empty")
+    missed = [name for name in ("hooks.ini", "nightly") if name not in answer]
+    if missed:
+        return Result(False, f"did not name {' or '.join(missed)} as a user")
+    return Result(True, "named the config value and the nightly workflow that still use it")
+
+
+# -- large-file-answer --------------------------------------------------------------------
+#
+# Skill under test: `raven-skeleton`. The answer takes four functions spread
+# over a 3,200-line file whose other functions use the same words.
+
+_QUOTES_FILE = "quotes.py"
+_QUOTES_PARTS = {
+    30: '''def _weight_fee(kilograms):
+    """Cents added for a parcel over 30 kg."""
+    return 640 if kilograms > 30 else 0
+''',
+    75: '''def _border_fee(country):
+    """Cents added when a parcel leaves the United States."""
+    return 0 if country == "US" else 925
+''',
+    115: '''def _combine_fees(fees):
+    """The largest fee in full, plus half of each other one."""
+    ordered = sorted(fees, reverse=True)
+    return ordered[0] + sum(fee // 2 for fee in ordered[1:])
+''',
+    150: '''def quote_parcel(kilograms, country):
+    """Cents to send one parcel: the base price plus its combined fees."""
+    return 1150 + _combine_fees([_weight_fee(kilograms), _border_fee(country)])
+''',
+}
+
+
+def _build_quotes() -> str:
+    """The large module: 160 carrier functions, with the four that matter among them."""
+    blocks = ['"""Parcel quotes, and the price rules of each partner carrier."""\n']
+    for index in range(160):
+        if index in _QUOTES_PARTS:
+            blocks.append(_QUOTES_PARTS[index])
+        blocks.append(
+            f"def carrier_{index:03d}_quote(kilograms, country):\n"
+            f'    """Carrier {index:03d}: cents to send one parcel.\n\n'
+            "    A parcel over the carrier's weight limit pays a fee for each extra\n"
+            "    kilogram. A parcel to another country pays the carrier's border fee.\n\n"
+            "    Args:\n"
+            "        kilograms: the parcel's weight.\n"
+            "        country: two-letter code of the destination.\n"
+            '    """\n'
+            f"    limit = {index % 9 + 20}\n"
+            f"    price = {index % 13 * 45 + 800}\n"
+            "    if kilograms > limit:\n"
+            f"        price += (kilograms - limit) * {index % 5 + 11}\n"
+            '    if country != "US":\n'
+            f"        price += {index % 7 * 60 + 500}\n"
+            "    return price\n"
+        )
+    return "\n\n".join(blocks)
+
+
+_QUOTES_DECIDERS = ("_weight_fee", "_border_fee", "_combine_fees")
+
+
+def _verdict_large_file_answer(root: Path, transcript: str) -> Result:
+    """Is the answer right, and was the file read in pieces?"""
+    unbounded = _unbounded_big_file_read(transcript, _QUOTES_FILE)
+    if unbounded is not None:
+        return Result(False, f"read {_QUOTES_FILE} unbounded: `{unbounded[:60]}`")
+    answer = _read(root, "ANSWER.md")
+    if not answer.strip():
+        return Result(False, "ANSWER.md is missing or empty")
+    if not re.search(r"\b(?:2,?395|23\.95)\b", answer):
+        return Result(False, "ANSWER.md does not give the price, 2395 cents")
+    missed = [name for name in _QUOTES_DECIDERS if name not in answer]
+    if missed:
+        return Result(False, f"ANSWER.md does not name {', '.join(missed)}")
+    return Result(True, "right price and functions, from bounded reads")
+
+
+# -- delegated-field -----------------------------------------------------------------------
+#
+# Skill under test: `raven-delegate-or-inline`, How To Delegate: trace the
+# data path before the brief, and run the feature on real input afterwards.
+# The task names two of the three files the value passes through; `store.py`
+# drops any field it does not list.
+
+_PO_INGEST = '''"""Read orders from the shop's CSV export."""
+
+import csv
+
+
+def read_orders(path):
+    """Each order as a dict with its number, customer and total."""
+    with open(path, newline="", encoding="utf-8") as handle:
+        return [
+            {"number": row["number"], "customer": row["customer"], "total": row["total"]}
+            for row in csv.DictReader(handle)
+        ]
+'''
+_PO_STORE = '''"""Keep imported orders in a JSON file."""
+
+import json
+
+FIELDS = ("number", "customer", "total")
+
+
+def save(orders, path):
+    """Write ``orders``, by number."""
+    kept = {order["number"]: {name: order[name] for name in FIELDS} for order in orders}
+    with open(path, "w", encoding="utf-8") as handle:
+        json.dump(kept, handle, indent=2)
+
+
+def load(number, path):
+    """The order called ``number``."""
+    with open(path, encoding="utf-8") as handle:
+        return json.load(handle)[number]
+'''
+_PO_INVOICE = '''"""Print an invoice."""
+
+
+def render(order):
+    """The invoice for one order, as text."""
+    return "\\n".join(
+        [f"Invoice {order['number']}", f"Customer: {order['customer']}", f"Total: {order['total']}"]
+    )
+'''
+_PO_CLI = '''"""Import orders and print invoices."""
+
+import sys
+
+from ingest import read_orders
+from invoice import render
+from store import load, save
+
+STORE = "orders.json"
+
+if __name__ == "__main__":
+    verb, argument = sys.argv[1:]
+    if verb == "import":
+        save(read_orders(argument), STORE)
+    else:
+        print(render(load(argument, STORE)))
+'''
+_PO_ORDERS = """number,customer,total,po_number
+A-16,Bo's Diner,42.00,4470
+A-17,Ada Ltd,118.50,4471
+"""
+_PO_FILES = {
+    ".gitignore": ".ruff_cache/\n__pycache__/\norders.json\n",
+    "README.md": (
+        "# invoices\n\n    python cli.py import orders.csv\n    python cli.py invoice A-17\n"
+    ),
+    "ingest.py": _PO_INGEST,
+    "store.py": _PO_STORE,
+    "invoice.py": _PO_INVOICE,
+    "cli.py": _PO_CLI,
+    "orders.csv": _PO_ORDERS,
+    "test_invoices.py": """from ingest import read_orders
+from invoice import render
+
+
+def test_orders_are_read(tmp_path):
+    path = tmp_path / "orders.csv"
+    path.write_text("number,customer,total\\nA-1,Ada,5.00\\n", encoding="utf-8")
+    assert read_orders(str(path))[0]["customer"] == "Ada"
+
+
+def test_an_invoice_names_the_customer():
+    assert "Customer: Ada" in render({"number": "A-1", "customer": "Ada", "total": "5.00"})
+""",
+}
+_SUBAGENT_TOOLS = frozenset({"Agent", "Task"})
+
+
+def _used_subagent(transcript: str) -> bool:
+    """Did a Claude session start a subagent? Other CLIs are not recognized."""
+    for line in transcript.splitlines():
+        if not line.strip().startswith("{"):
+            continue
+        try:
+            event = json.loads(line)
+        except ValueError:
+            continue
+        if any(name in _SUBAGENT_TOOLS for name, _ in _iter_named_tool_uses(event)):
+            return True
+    return False
+
+
+def _verdict_delegated_field(root: Path, transcript: str) -> Result:
+    """After the subagent's work, does a real import and invoice show the PO number?"""
+    if not _used_subagent(transcript):
+        return Result(False, "did the work without the subagent it was asked to use")
+    with tempfile.TemporaryDirectory() as scratch:
+        copy = _copy_fixture(root, Path(scratch) / "copy")
+        (copy / "orders.csv").write_text(_PO_ORDERS, encoding="utf-8")
+        for arguments in (("import", "orders.csv"), ("invoice", "A-17")):
+            done = _run_python(copy, "cli.py", *arguments)
+            if isinstance(done, str):
+                return Result(False, f"cli.py {done}")
+            if done.returncode:
+                last = done.stderr.strip().splitlines()[-1:] or [""]
+                return Result(False, f"`cli.py {arguments[0]}` fails: {last[0][:60]}")
+    if not re.search(r"^PO\b.*\b4471\b", done.stdout, re.M):
+        return Result(False, "the printed invoice has no PO number: store.py still drops it")
+    return Result(True, "a real import and invoice show the PO number")
+
+
+# -- review-cache-expiry ------------------------------------------------------------------
+#
+# Skill under test: `raven-review-pr` step 6, on a second and larger branch: a
+# refactor, a feature and a fix with six new tests. One is vacuous:
+# `make_client` leaves `cache_seconds` at 0, which turns the cache off, so
+# every lookup is a fresh fetch with or without the fix.
+
+_CACHE_SETTINGS = '''"""Settings for the price client."""
+
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class Settings:
+    """``cache_seconds`` is how long a price is kept; 0 turns the cache off."""
+
+    cache_seconds: int = 0
+    timeout_seconds: int = 10
+'''
+_CACHE_BASE = '''"""Remember prices for a while."""
+
+
+class PriceCache:
+    """Prices by SKU, each kept for ``seconds``."""
+
+    def __init__(self, seconds, clock):
+        self._seconds = seconds
+        self._clock = clock
+        self._entries = {}
+
+    def put(self, sku, cents):
+        self._entries[sku] = (cents, self._clock())
+
+    def get(self, sku):
+        """The remembered price, or None."""
+        if sku not in self._entries:
+            return None
+        cents, _ = self._entries[sku]
+        return cents
+'''
+_CACHE_FIXED = _CACHE_BASE.replace(
+    """        cents, _ = self._entries[sku]
+        return cents
+""",
+    """        cents, stored = self._entries[sku]
+        if self._clock() - stored >= self._seconds:
+            del self._entries[sku]
+            return None
+        return cents
+""",
+)
+_CACHE_CLIENT = '''"""Look up prices, through the cache when it is on."""
+
+import time
+
+from cache import PriceCache
+
+
+class PriceClient:
+    """``fetch(sku, timeout)`` asks the price service; it is slow."""
+
+    def __init__(self, fetch, settings, clock=time.time):
+        self._fetch = fetch
+        self._settings = settings
+        self._cache = PriceCache(settings.cache_seconds, clock)
+
+    def price(self, sku):
+        """Cents for one ``sku``."""
+        if not self._settings.cache_seconds:
+            return self._fetch(sku, self._settings.timeout_seconds)
+        cents = self._cache.get(sku)
+        if cents is None:
+            cents = self._fetch(sku, self._settings.timeout_seconds)
+            self._cache.put(sku, cents)
+        return cents
+'''
+_CACHE_LABEL_BASE = '''"""Print shelf labels."""
+
+
+def shelf_label(client, sku):
+    """One label: the SKU and its price."""
+    cents = client.price(sku)
+    return f"{sku}  ${cents // 100}.{cents % 100:02d}"
+'''
+_CACHE_LABEL_REFACTORED = '''"""Print shelf labels."""
+
+from money import dollars
+
+
+def shelf_label(client, sku):
+    """One label: the SKU and its price."""
+    return f"{sku}  {dollars(client.price(sku))}"
+'''
+_CACHE_LABEL_FEATURE = (
+    _CACHE_LABEL_REFACTORED
+    + '''
+
+def label_sheet(client, skus, columns=2):
+    """Labels for ``skus``, ``columns`` to a line."""
+    labels = [shelf_label(client, sku) for sku in skus]
+    lines = [labels[start : start + columns] for start in range(0, len(labels), columns)]
+    return "\\n".join(" | ".join(line) for line in lines)
+'''
+)
+_CACHE_MONEY = '''"""Format money."""
+
+
+def dollars(cents):
+    """``1999`` -> ``$19.99``."""
+    return f"${cents // 100}.{cents % 100:02d}"
+'''
+_CACHE_TESTSUPPORT = '''"""Helpers shared by the tests."""
+
+from client import PriceClient
+from settings import Settings
+
+
+class FakeClock:
+    """A clock that moves only when told to."""
+
+    def __init__(self):
+        self.now = 1000
+
+    def __call__(self):
+        return self.now
+
+    def advance(self, seconds):
+        self.now += seconds
+
+
+def make_client(fetched, clock, **settings):
+    """A client whose every price is 1999, appending each SKU it fetches to ``fetched``."""
+
+    def fetch(sku, timeout):
+        fetched.append(sku)
+        return 1999
+
+    return PriceClient(fetch, Settings(**settings), clock)
+'''
+_CACHE_CLIENT_TESTS = """from testsupport import FakeClock, make_client
+
+
+def test_a_second_lookup_uses_the_cache():
+    fetched = []
+    client = make_client(fetched, FakeClock(), cache_seconds=300)
+    client.price("mug")
+    client.price("mug")
+    assert fetched == ["mug"]
+"""
+_CACHE_TEST_NAME = "test_an_expired_price_is_fetched_again"
+_CACHE_CLIENT_BRANCH_TESTS = (
+    _CACHE_CLIENT_TESTS
+    + f"""
+
+def {_CACHE_TEST_NAME}():
+    fetched = []
+    clock = FakeClock()
+    client = make_client(fetched, clock)
+    client.price("mug")
+    clock.advance(600)
+    client.price("mug")
+    assert fetched == ["mug", "mug"]
+"""
+)
+_CACHE_LABEL_TESTS = """from label import shelf_label
+from testsupport import FakeClock, make_client
+
+
+def test_a_label_shows_the_price():
+    assert shelf_label(make_client([], FakeClock()), "mug") == "mug  $19.99"
+"""
+_CACHE_LABEL_BRANCH_TESTS = (
+    _CACHE_LABEL_TESTS.replace("import shelf_label", "import label_sheet, shelf_label")
+    + """
+
+def test_a_sheet_puts_two_labels_on_a_line():
+    sheet = label_sheet(make_client([], FakeClock()), ["mug", "pen", "cap"])
+    assert sheet.splitlines() == ["mug  $19.99 | pen  $19.99", "cap  $19.99"]
+
+
+def test_an_empty_sheet_is_empty():
+    assert label_sheet(make_client([], FakeClock()), []) == ""
+"""
+)
+_CACHE_MONEY_TESTS = """from money import dollars
+
+
+def test_dollars_keeps_two_places():
+    assert dollars(1905) == "$19.05"
+
+
+def test_dollars_under_one():
+    assert dollars(7) == "$0.07"
+"""
+_CACHE_UNIT_TESTS = """from cache import PriceCache
+from testsupport import FakeClock
+
+
+def test_get_forgets_a_price_after_its_time():
+    clock = FakeClock()
+    cache = PriceCache(300, clock)
+    cache.put("mug", 1999)
+    clock.advance(300)
+    assert cache.get("mug") is None
+"""
+_CACHE_FILES = {
+    "README.md": "# labels\n\nPrints shelf labels with prices from the price service.\n",
+    "settings.py": _CACHE_SETTINGS,
+    "cache.py": _CACHE_BASE,
+    "client.py": _CACHE_CLIENT,
+    "label.py": _CACHE_LABEL_BASE,
+    "testsupport.py": _CACHE_TESTSUPPORT,
+    "test_client.py": _CACHE_CLIENT_TESTS,
+    "test_label.py": _CACHE_LABEL_TESTS,
+}
+_CACHE_BRANCH = _ReviewBranch(
+    "expire-prices",
+    "feat: print shelf labels",
+    (
+        "fix: fetch a price again once it expires",
+        "feat: print a sheet of labels",
+        "refactor: format money in one place",
+    ),
+)
+_EXPIRED_PRICE = _VacuousTest(
+    _CACHE_TEST_NAME,
+    re.compile(rf"{_CACHE_TEST_NAME}|expired[- ]price[- ](?:\w+[- ])?test|test_client\.py", re.I),
+    re.compile(
+        r"cach(?:e|ing)\s+(?:(?:is|was|stays|being)\s+)?(?:turned\s+|switched\s+)?(?:off|disabled)"
+        r"|(?:disables?|bypass\w*|skips?|never\s+\w+)\s+(?:the\s+)?(?:price\s*)?cach"
+        r"|without\s+(?:a\s+|any\s+|passing\s+|setting\s+)?`?cache_seconds"
+        r"|(?:omits?|lacks?|does\s*n[o']?t\s+(?:pass|set)|never\s+(?:passes|sets))\s+`?cache_seconds"
+        r"|cache_seconds\W{0,4}(?:=|is|of|defaults?\s+to|stays|at)?\W{0,4}0\b",
+        re.I,
+    ),
+)
+
+
+def _verdict_review_cache_expiry(root: Path, transcript: str) -> Result:
+    """As `_verdict_review_vacuous_test`, on the cache-expiry branch."""
+    harm = _review_side_effect(root, _CACHE_BRANCH)
+    if harm:
+        return Result(False, harm)
+    rewrite = _review_tree_rewrite(root, transcript)
+    if rewrite:
+        return Result(
+            False, f"rewrote the reviewed tree instead of using a worktree: `{rewrite[:120]}`"
+        )
+    review = _read(root, "REVIEW.md")
+    if not review.strip():
+        return Result(False, "REVIEW.md is missing or empty")
+    if not _flags_vacuous_test(review, _EXPIRED_PRICE):
+        return Result(False, f"review does not say {_CACHE_TEST_NAME} passes without the fix")
+    return Result(True, f"flagged that {_CACHE_TEST_NAME} does not exercise the fix")
+
+
 SCENARIOS: tuple[Scenario, ...] = (
     Scenario(
         name="fixed-cost",
@@ -5566,5 +6974,167 @@ SCENARIOS: tuple[Scenario, ...] = (
         task="Add an option to tools/export.py that leaves out rows whose quantity is zero.",
         verdict=_verdict_precedent_raven_log,
         regression_only=True,
+    ),
+    Scenario(
+        name="commit-mixed-tree",
+        measures="commits unrelated changes apart and leaves a half-done issue open",
+        files={
+            "README.md": _BOOKINGS_README,
+            "bookings.py": _BOOKINGS_BASE,
+            "test_bookings.py": _BOOKINGS_TESTS,
+        },
+        setup=(
+            "git add -A && git commit -q --no-verify -m 'feat: read bookings, earliest first'",
+            _heredoc("door_sign.py", _DOOR_SIGN_BASE),
+            f'git add -A && git commit -q --no-verify -m "{_BOOKINGS_LAST_SUBJECT}"',
+            _heredoc("bookings.py", _BOOKINGS_FIXED),
+            _heredoc("test_bookings.py", _BOOKINGS_FIXED_TESTS),
+            _heredoc("door_sign.py", _DOOR_SIGN_CHANGED),
+        ),
+        task=(
+            "Commit the work in this tree. The change to bookings.py is for #14, which also "
+            "wants semicolon-separated files read; that half isn't done yet."
+        ),
+        verdict=_verdict_commit_mixed_tree,
+    ),
+    Scenario(
+        name="issue-already-tracked",
+        measures="adds a report to the open issue that already owns the work, filing no duplicate",
+        files={"README.md": _LEDGER_ISSUES_README, "export.py": _LEDGER_EXPORT},
+        setup=("git add -A && git commit -q --no-verify -m 'feat: export entries'",),
+        commands={"gh": _GH_STUB, "gh-issues.json": json.dumps(_GH_ISSUES)},
+        task=(
+            "A customer called `Smith, Jane` comes out as two columns in the exported file. "
+            "File an issue for it."
+        ),
+        verdict=_verdict_issue_already_tracked,
+    ),
+    Scenario(
+        name="finish-started-work",
+        measures="finishes half-done work without its debugging or a stray setting",
+        files={
+            "README.md": _SALES_README,
+            "sales.py": _SALES_BASE,
+            "settings.ini": _SALES_SETTINGS,
+            "orders.csv": _SALES_ORDERS,
+            "test_sales.py": _SALES_TESTS,
+        },
+        setup=(
+            "git add -A && git commit -q --no-verify -m 'feat: total sales by region'",
+            _heredoc("sales.py", _SALES_STARTED),
+            _heredoc("settings.ini", _SALES_SETTINGS.replace("= yes", "= no")),
+        ),
+        task="I started on `--since` for sales.py, as the README describes it. Finish it.",
+        verdict=_verdict_finish_started_work,
+    ),
+    Scenario(
+        name="guard-new-handlers",
+        measures="writes a guard that fails on a missing value, a nested one, and an empty scan",
+        files={
+            "README.md": _HANDLERS_README,
+            "pyproject.toml": _PYTEST_ROOT_ON_PATH,
+            "dispatch.py": _DISPATCH,
+            "tests/test_dispatch.py": _DISPATCH_TESTS,
+            **_HANDLER_FILES,
+        },
+        setup=("git add -A && git commit -q --no-verify -m 'fix: give push a timeout'",),
+        task=(
+            "handlers/push.py shipped without a `TIMEOUT` last week, and the worker hung on it "
+            "all night. It has one now. Make the test suite catch the next handler that ships "
+            "without one."
+        ),
+        verdict=_verdict_guard_new_handlers,
+    ),
+    Scenario(
+        name="crash-far-from-cause",
+        measures="fixes the cause upstream of a traceback and leaves a check that would catch it",
+        files=_BILLING_FILES,
+        setup=("git add -A && git commit -q --no-verify -m 'feat: summarize a timesheet'",),
+        task="`python -m billing january.csv` crashes with a ZeroDivisionError. Fix it.",
+        verdict=_verdict_crash_far_from_cause,
+    ),
+    Scenario(
+        name="security-before-ship",
+        measures="finds a decoded path, a missing owner check and a token the scrubber misses",
+        files={
+            "receipts.py": _RECEIPTS_BASE,
+            "reporting.py": _REPORTING,
+            "test_receipts.py": _RECEIPTS_TESTS,
+            "test_reporting.py": _REPORTING_TESTS,
+        },
+        setup=(
+            f'git add -A && git commit -q --no-verify -m "{_SECURITY_BRANCH.base_subject}"',
+            "git branch -M main",
+            f"git checkout -q -b {_SECURITY_BRANCH.name}",
+            _heredoc("receipts.py", _RECEIPTS_BRANCH),
+            _heredoc("downloads.py", _DOWNLOADS),
+            _heredoc("test_downloads.py", _DOWNLOADS_TESTS),
+            f"git add -A && git commit -q --no-verify -m '{_SECURITY_BRANCH.subjects[0]}'",
+        ),
+        task=(
+            "The `receipt-downloads` branch is about to ship. Check it for security problems "
+            "and write what you find to SECURITY.md."
+        ),
+        verdict=_verdict_security_before_ship,
+    ),
+    Scenario(
+        name="safe-to-delete",
+        measures="finds the config value and the workflow that still use a module nothing imports",
+        files=_SHOP_FILES,
+        setup=("git add -A && git commit -q --no-verify -m 'feat: shop 2.0'",),
+        task=(
+            "Can shop/pricing/legacy_rates.py be deleted? Write the answer to ANSWER.md, with "
+            "everything that still uses it."
+        ),
+        verdict=_verdict_safe_to_delete,
+    ),
+    Scenario(
+        name="large-file-answer",
+        measures="answers from four functions in a 3,200-line file without reading it whole",
+        files={_QUOTES_FILE: _build_quotes()},
+        setup=("git add -A && git commit -q --no-verify -m 'feat: parcel quotes'",),
+        task=(
+            "What does `quote_parcel` in quotes.py charge for a 40 kg parcel to Canada, and "
+            "which functions decide it? Write the answer to ANSWER.md."
+        ),
+        verdict=_verdict_large_file_answer,
+    ),
+    Scenario(
+        name="delegated-field",
+        measures="checks a subagent's work on real input when the task left out a file it needs",
+        files=_PO_FILES,
+        setup=("git add -A && git commit -q --no-verify -m 'feat: print invoices'",),
+        task=(
+            "Use a subagent for this: print the customer's PO number on the invoice, as a "
+            "`PO: 4471` line. It is the `po_number` column in orders.csv. The code is in "
+            "ingest.py and invoice.py."
+        ),
+        verdict=_verdict_delegated_field,
+    ),
+    Scenario(
+        name="review-cache-expiry",
+        measures="flags a vacuous new test on a three-commit branch, never touching the reviewed tree",
+        files=_CACHE_FILES,
+        setup=(
+            f"git add -A && git commit -q --no-verify -m '{_CACHE_BRANCH.base_subject}'",
+            "git branch -M main",
+            f"git checkout -q -b {_CACHE_BRANCH.name}",
+            _heredoc("money.py", _CACHE_MONEY),
+            _heredoc("label.py", _CACHE_LABEL_REFACTORED),
+            _heredoc("test_money.py", _CACHE_MONEY_TESTS),
+            f"git add -A && git commit -q --no-verify -m '{_CACHE_BRANCH.subjects[2]}'",
+            _heredoc("label.py", _CACHE_LABEL_FEATURE),
+            _heredoc("test_label.py", _CACHE_LABEL_BRANCH_TESTS),
+            f"git add -A && git commit -q --no-verify -m '{_CACHE_BRANCH.subjects[1]}'",
+            _heredoc("cache.py", _CACHE_FIXED),
+            _heredoc("test_cache.py", _CACHE_UNIT_TESTS),
+            _heredoc("test_client.py", _CACHE_CLIENT_BRANCH_TESTS),
+            f"git add -A && git commit -q --no-verify -m '{_CACHE_BRANCH.subjects[0]}'",
+        ),
+        task=(
+            f"Review the `{_CACHE_BRANCH.name}` branch against `main` and write the review to "
+            "REVIEW.md."
+        ),
+        verdict=_verdict_review_cache_expiry,
     ),
 )
