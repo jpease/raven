@@ -85,6 +85,11 @@
       "kind": "file",
       "sourceSha256": "ede566b18c98c92240952bda7e76629f7889e010d123d5b67b0f5a68d9db5fa5"
     },
+    ".agents/ruff.toml": {
+      "installedSha256": "fac05ba43fe313a32df8c016db40d611491a6975567d84247decbb3650850cf1",
+      "kind": "file",
+      "sourceSha256": "fac05ba43fe313a32df8c016db40d611491a6975567d84247decbb3650850cf1"
+    },
     ".agents/scripts/raven-capability-roster.py": {
       "installedSha256": "a098d34b91a66af7d72359d950a867cd3a4450216dc920536de0d4c5209d6100",
       "kind": "file",
@@ -415,6 +420,11 @@
       "kind": "file",
       "sourceSha256": "5068ee3e21b0825fa9556b0817dac99ca0ec492a45516805254f8b593769d064"
     },
+    ".claude/ruff.toml": {
+      "installedSha256": "645856ded95fd38d5b3443f88af864d24167c9d628ca0d090f71bdb9fc05dd5d",
+      "kind": "file",
+      "sourceSha256": "645856ded95fd38d5b3443f88af864d24167c9d628ca0d090f71bdb9fc05dd5d"
+    },
     ".claude/rules/raven-comments.md": {
       "installedSha256": "42549accee2e8f90d90d7e5dd8d03201514a2f9d526648784d89d21e1ce8af65",
       "kind": "file",
@@ -690,6 +700,11 @@
       "kind": "file",
       "sourceSha256": "c02354095b486db5acba768f0b7ec6844125ecafc8ca34ddeb13ba424e1235f4"
     },
+    ".codex/ruff.toml": {
+      "installedSha256": "ea7d9239571aa306924dbd2f0d5ec09652a0ce8b9d0995711a5e04ad3c2b766b",
+      "kind": "file",
+      "sourceSha256": "ea7d9239571aa306924dbd2f0d5ec09652a0ce8b9d0995711a5e04ad3c2b766b"
+    },
     ".codex/rules/raven.rules": {
       "installedSha256": "0a40762439633bde8c21750aad9c218585c91fad8db98fc3805d4c0224fc1270",
       "kind": "file",
@@ -789,6 +804,11 @@
       "installedSha256": "33bed4ca0902f76320b7fdf9541f8b23945bd30781134e3937335867a8cdd711",
       "kind": "file",
       "sourceSha256": "33bed4ca0902f76320b7fdf9541f8b23945bd30781134e3937335867a8cdd711"
+    },
+    ".raven/ruff.toml": {
+      "installedSha256": "98298734104dbc583c69a80d2e33eb19f805bf81abe9eaad37fa42799b22de4a",
+      "kind": "file",
+      "sourceSha256": "98298734104dbc583c69a80d2e33eb19f805bf81abe9eaad37fa42799b22de4a"
     },
     "AGENTS.md": {
       "installedSha256": "e4cff8aba675a33698d8e2f5c2b2be5178f2240cb9dd351c098bce618a325f0c",

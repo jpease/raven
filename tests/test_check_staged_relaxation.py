@@ -302,6 +302,17 @@ class ConfigRelaxationTests(RelaxationCheckerTestCase):
 
         self._assert_blocks("pyproject.toml:", "B008", "ruff.lint.ignore")
 
+    def test_only_the_configs_over_installed_copies_may_exclude_everything(self):
+        for path in ("python/.claude/ruff.toml", ".raven/ruff.toml"):
+            (self.repo / path).parent.mkdir(parents=True, exist_ok=True)
+            self._stage(path, 'exclude = ["*"]\n')
+        self._assert_clean()
+
+        (self.repo / "common" / ".claude").mkdir(parents=True)
+        self._stage("common/.claude/ruff.toml", 'exclude = ["*"]\n')
+        result = self._assert_blocks("common/.claude/ruff.toml:", "ruff.exclude")
+        self.assertNotIn("python/.claude", result.stderr)
+
     def test_adding_a_rule_to_select_passes(self):
         self._commit("pyproject.toml", _BASE_PYPROJECT)
         self._stage("pyproject.toml", _BASE_PYPROJECT.replace('"B", "F"', '"B", "F", "I"'))

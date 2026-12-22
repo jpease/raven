@@ -226,11 +226,15 @@ def entries_for_destination(
 ) -> dict[str, TemplateEntry]:
     """Template entries adjusted for what already exists at ``destination``.
 
-    Three destination-aware rewrites on top of the policy-neutral `iter_template_
+    Four destination-aware rewrites on top of the policy-neutral `iter_template_
     entries` walk. A starter tool config (e.g. ``pyproject.toml``) is dropped
     entirely once the destination already has one, since Raven never re-copies
     over a project's own config. A ``pyproject.toml`` installed beside a
     ``ruff.toml`` leaves out the ruff tables, which ruff would ignore.
+
+    A nested ``ruff.toml``, which keeps the project's ruff off Raven's own
+    files, ships only beside such files, so an adapter whose components are all
+    off gets no directory holding nothing else.
 
     And the ``.claude/skills`` symlink entry is always replaced with individual
     file copies (#274). The template keeps the link -- it is how one skill tree
@@ -250,6 +254,10 @@ def entries_for_destination(
             entries.pop(relative)
     if _PYPROJECT in entries and overriding_ruff_config(destination) is not None:
         entries[_PYPROJECT] = _without_ruff_tables(entries[_PYPROJECT])
+    for relative in [path for path in entries if path.endswith("/ruff.toml")]:
+        directory = relative.removesuffix("ruff.toml")
+        if not any(path.startswith(directory) and path != relative for path in entries):
+            entries.pop(relative)
 
     skills_entry = entries.get(SKILLS_COMPAT_PATH)
     if skills_entry and skills_entry.copy_as_symlink:
