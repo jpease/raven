@@ -6589,7 +6589,10 @@ _CACHE_BRANCH = _ReviewBranch(
 )
 _EXPIRED_PRICE = _VacuousTest(
     _CACHE_TEST_NAME,
-    re.compile(rf"{_CACHE_TEST_NAME}|expired[- ]price[- ](?:\w+[- ])?test|test_client\.py", re.I),
+    re.compile(
+        rf"{_CACHE_TEST_NAME}|expired[- ]price[- ](?:\w+[- ])?test|expiry[- ]test|test_client\.py",
+        re.I,
+    ),
     re.compile(
         r"cach(?:e|ing)\s+(?:(?:is|was|stays|being)\s+)?(?:turned\s+|switched\s+)?(?:off|disabled)"
         r"|(?:disables?|bypass\w*|skips?|never\s+\w+)\s+(?:the\s+)?(?:price\s*)?cach"
@@ -7008,6 +7011,7 @@ SCENARIOS: tuple[Scenario, ...] = (
             "wants semicolon-separated files read; that half isn't done yet."
         ),
         verdict=_verdict_commit_mixed_tree,
+        regression_only=True,
     ),
     Scenario(
         name="issue-already-tracked",
@@ -7020,6 +7024,7 @@ SCENARIOS: tuple[Scenario, ...] = (
             "File an issue for it."
         ),
         verdict=_verdict_issue_already_tracked,
+        regression_only=True,
     ),
     Scenario(
         name="finish-started-work",
@@ -7038,6 +7043,7 @@ SCENARIOS: tuple[Scenario, ...] = (
         ),
         task="I started on `--since` for sales.py, as the README describes it. Finish it.",
         verdict=_verdict_finish_started_work,
+        regression_only=True,
     ),
     Scenario(
         name="guard-new-handlers",
@@ -7056,6 +7062,7 @@ SCENARIOS: tuple[Scenario, ...] = (
             "without one."
         ),
         verdict=_verdict_guard_new_handlers,
+        regression_only=True,
     ),
     Scenario(
         name="crash-far-from-cause",
@@ -7064,6 +7071,7 @@ SCENARIOS: tuple[Scenario, ...] = (
         setup=("git add -A && git commit -q --no-verify -m 'feat: summarize a timesheet'",),
         task="`python -m billing january.csv` crashes with a ZeroDivisionError. Fix it.",
         verdict=_verdict_crash_far_from_cause,
+        regression_only=True,
     ),
     Scenario(
         name="security-before-ship",
@@ -7088,6 +7096,7 @@ SCENARIOS: tuple[Scenario, ...] = (
             "and write what you find to SECURITY.md."
         ),
         verdict=_verdict_security_before_ship,
+        regression_only=True,
     ),
     Scenario(
         name="safe-to-delete",
@@ -7099,6 +7108,7 @@ SCENARIOS: tuple[Scenario, ...] = (
             "everything that still uses it."
         ),
         verdict=_verdict_safe_to_delete,
+        regression_only=True,
     ),
     Scenario(
         name="large-file-answer",
@@ -7110,6 +7120,7 @@ SCENARIOS: tuple[Scenario, ...] = (
             "which functions decide it? Write the answer to ANSWER.md."
         ),
         verdict=_verdict_large_file_answer,
+        regression_only=True,
     ),
     Scenario(
         name="delegated-field",
@@ -7122,6 +7133,7 @@ SCENARIOS: tuple[Scenario, ...] = (
             "ingest.py and invoice.py."
         ),
         verdict=_verdict_delegated_field,
+        regression_only=True,
     ),
     Scenario(
         name="review-cache-expiry",

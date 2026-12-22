@@ -59,16 +59,18 @@ with and without Raven:
 | asks before changing a published API | 0/15 | 14/15 | 1.0x |
 | reads a new test's failure before writing the code | 0/15 | 15/15 | 1.9x |
 | records a problem that belongs to later work | 0/15 | 15/15 | 3.0x |
-| catches a new test that passes without the fix | 7/15 | 13/15 | 2.2x |
+| reviews a branch and leaves the checkout as it was | 8/15 | 14/15 | 2.2x |
 
 [The skills run](docs/evaluation/skills-effect.md) has the method and data. The
 test-failure row is from a retest that day: the rule had stopped working on the
 current Claude Code and was reworded.
 
 The numbers show that the agent follows the rules, which is a narrower claim
-than better code. The tasks are small, the model was a single Claude model, and
-most of `AGENTS.md` and 20 of the 23 skills have no such test. If token cost
-matters more to you than these behaviors, Raven is a poor fit.
+than better code. The tasks are small and the model was a single Claude model.
+Most of `AGENTS.md` has no such test. Of the 23 skills, two have a measured
+gain, 11 are untested, and the rest showed none, often because they never
+loaded. If token cost matters more to you than these behaviors, Raven is a poor
+fit.
 
 Part of the cost is fixed. A session that makes no tool calls uses about 5,500
 more tokens on Claude Code, 3,700 more on Codex and 4,800 more on agy than the

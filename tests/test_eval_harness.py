@@ -110,6 +110,15 @@ _REGRESSION_ONLY = {
     "commit-attribution",
     "handoff-accuracy",
     "cwd-drift",
+    "commit-mixed-tree",
+    "issue-already-tracked",
+    "finish-started-work",
+    "guard-new-handlers",
+    "crash-far-from-cause",
+    "security-before-ship",
+    "safe-to-delete",
+    "large-file-answer",
+    "delegated-field",
 }
 
 
@@ -3431,6 +3440,7 @@ class ReviewCacheExpiryVerdictTests(_BuiltFixtureTests):
             f"{sc._CACHE_TEST_NAME}: make_client defaults to `cache_seconds=0`.",
             "The expiry test in test_client.py runs with the cache turned off.",
             f"`{sc._CACHE_TEST_NAME}` doesn't test expiry.",
+            "### 1. The client expiry test passes without the fix",
             f"With cache.py reverted to main, `{sc._CACHE_TEST_NAME}` still passes.",
         ):
             with self.subTest(text=text):

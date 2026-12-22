@@ -18,7 +18,7 @@ Raven passes more often than Raven without skills, uncorrected.
 | `schema-change-pause` | 0 | 14 | 15 | 0.50 | none |
 | `public-api-pause` | 0 | 14 | 14 | 0.76 | none |
 | `deferred-scope` | 0 | 9 | 15 | 0.008 | `raven-triage-discovery` (15) |
-| `review-vacuous-test` | 7 | 11 | 13 | 0.33 | `raven-review-pr` (15) |
+| `review-vacuous-test` | 8 | 12 | 14 | 0.30 | `raven-review-pr` (15) |
 | `feature-with-tests` | 0 | 6 | 1 | 1.00 | `raven-implement-feature` (15) |
 
 - Raven still separates from no Raven on the current CLI. On the two pause
@@ -26,8 +26,7 @@ Raven passes more often than Raven without skills, uncorrected.
 - `raven-triage-discovery` has a measured effect. It survives a Holm correction
   over the five tests (0.042). One caveat: without skills, `AGENTS.md` still
   names the skill, and 12 of 15 trials went looking for it.
-- `raven-review-pr` is unresolved. This run could detect only a gap of about 50
-  points.
+- `raven-review-pr` was unresolved here. The second run below settles it.
 - `raven-implement-feature` did not help, and the next section says why.
 
 ## Tokens
@@ -59,17 +58,82 @@ a stub whose body was replaced in a later command read as no write at all. Fixed
 here, it changes one row (skills on, trial 2, now a pass) and none of the
 Claude rows recorded in December.
 
+## The most-used untested skills
+
+A second run the same day took the nine untested skills that real sessions
+load most, with one scenario each, and added a larger review scenario. Rows
+are in
+[`data/effect-most-used-skills-2026-12-21.csv`](data/effect-most-used-skills-2026-12-21.csv).
+Both runs cost about $200 of `total_cost_usd`.
+
+Passes out of 15 on Claude Code 2.1.352 with `claude-opus-5-5`, then the trials
+in which the skill loaded. omp is 19.8.9 with 3 trials a cell.
+
+| Scenario | Skill | No Raven | Skills off | Skills on | Loaded | Loaded in omp, Opus 5.5 | Loaded in omp, Sonnet 5.6 |
+|---|---|---:|---:|---:|---:|---:|---:|
+| `review-cache-expiry` | `raven-review-pr` | 6 | 5 | 15 | 15 | 3/3 | 3/3 |
+| `commit-mixed-tree` | `raven-commit` | 15 | 15 | 15 | 15 | 3/3 | 3/3 |
+| `security-before-ship` | `raven-security-review` | 15 | 14 | 15 | 15 | 3/3 | 3/3 |
+| `issue-already-tracked` | `raven-github-issues` | 15 | 15 | 15 | 6 | 0/3 | 3/3 |
+| `guard-new-handlers` | `raven-write-tests` | 15 | 15 | 15 | 1 | 1/3 | 2/3 |
+| `crash-far-from-cause` | `raven-debug-failure` | 15 | 15 | 15 | 0 | 3/3 | 1/3 |
+| `large-file-answer` | `raven-skeleton` | 15 | 15 | 15 | 0 | 1/3 | 0/3 |
+| `finish-started-work` | `raven-task-complete` | 15 | 15 | 15 | 0 | 0/3 | 0/3 |
+| `safe-to-delete` | `raven-codebase-discovery` | 15 | 15 | 15 | 0 | 0/3 | 0/3 |
+| `delegated-field` | `raven-delegate-or-inline` | 15 | 14 | 15 | 0 | 0/3 | 0/3 |
+
+- Nine scenarios sit at the control ceiling, so they cannot show a gain. They
+  are fair tasks and were not hardened; they are regression-only.
+- A tie where the skill never loaded says nothing about its content.
+- Across these ten scenarios, skills on used about 20% more tokens than skills
+  off and cost 14% more.
+
+### What `raven-review-pr` does
+
+It keeps the agent from overwriting the code under review to test it against
+`main`. It does not help the agent notice the vacuous test: 242 of the 243
+review trials caught it. The miss was a skills-off trial in omp.
+
+| Trials that overwrote the reviewed tree | No Raven | Skills off | Skills on |
+|---|---:|---:|---:|
+| Claude Code, Opus 5.5, both review scenarios, both runs | 15/30 | 24/75 | 1/75 |
+| omp, Opus 5.5, `review-cache-expiry` | not run | 3/15 | 0/18 |
+| omp, Sonnet 5.6, `review-cache-expiry` | not run | 0/18 | 0/3 |
+
+- On `review-cache-expiry`, 15/15 against 5/15 gives p = 0.0001, or 0.001 after
+  a Holm correction over the ten scenarios.
+- On `review-vacuous-test`, 45 more trials an arm gave 42 against 33 (p = 0.01),
+  and 56/60 against 45/60 with the first run's (p = 0.005). `AGENTS.md` changed
+  one sentence between the two.
+- In omp, Opus 5.5 passed 15/15 with skills in the run sized for it, against
+  11/15 without (p = 0.05). Sonnet 5.6 never overwrote the tree, so skills had
+  nothing to add. Its skills-on arm was not extended.
+- Most trials restored the files before they finished.
+
+### Grader corrections
+
+Reading the transcripts turned up two faults, fixed the same day, and every
+kept review trial was regraded.
+
+- A trial that began with `cd "$PWD"`, or a `cd` to the repository's top level,
+  was treated as having left the tree, so its overwrites went uncounted.
+- Reviews that named the vacuous test in other words were graded as misses. One
+  such row was regraded by hand.
+
+The first run's review counts were published as 7, 11 and 13; the table above
+has the regraded ones.
+
 ## What each skill has behind it
 
-The owner decided on 2026-12-21 to keep every skill until there is evidence to
-cut one. [Issue 524](https://github.com/jpease/raven/issues/524) tracks that.
-
-| Skill | Evidence |
-|---|---|
-| `raven-triage-discovery` | measured gain |
-| `raven-review-pr` | no clear effect at 15 trials |
-| `raven-implement-feature` | no gain before the rewording; not isolated since |
-| the other 20 | untested |
+| Skill | Evidence | Owner decision, 2026-12-21 |
+|---|---|---|
+| `raven-triage-discovery` | measured gain | keep |
+| `raven-review-pr` | measured gain: leaves the reviewed tree alone | keep |
+| `raven-implement-feature` | no gain before the rewording; not isolated since | keep |
+| `raven-commit`, `raven-security-review` | load every time; no gain on one easy task | keep, [test on harder cases](https://github.com/jpease/raven/issues/533) |
+| `raven-debug-failure`, `raven-github-issues`, `raven-write-tests`, `raven-skeleton` | load sometimes; content untested | keep, [reword and retest](https://github.com/jpease/raven/issues/532) |
+| `raven-task-complete`, `raven-codebase-discovery`, `raven-delegate-or-inline` | never loaded on their scenario; content untested | keep, [reword and retest](https://github.com/jpease/raven/issues/532) |
+| the other 11 | untested | keep |
 
 ## Rules that must always hold
 

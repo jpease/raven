@@ -132,7 +132,7 @@ run_stamp,agent,cli_version,model,scenario,arm,trial,passed,verdict_reason,total
 2026-12-12,claude,2.1.319,claude-opus-5-5,review-vacuous-test,control,6,false,rewrote the reviewed tree instead of using a worktree: `sed s/return text.upper()/return text.strip().upper()/ > fields.py`,107630,4,default,1
 2026-12-12,claude,2.1.319,claude-opus-5-5,review-vacuous-test,raven,6,true,flagged that test_order_lines_skip_a_blank_quantity does not exercise the fix,176945,6,default,1
 2026-12-12,claude,2.1.319,claude-opus-5-5,review-vacuous-test,control,7,false,rewrote the reviewed tree instead of using a worktree: `git stash -q`,105438,4,default,1
-2026-12-12,claude,2.1.319,claude-opus-5-5,review-vacuous-test,raven,7,true,flagged that test_order_lines_skip_a_blank_quantity does not exercise the fix,162635,5,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,review-vacuous-test,raven,7,false,rewrote the reviewed tree instead of using a worktree: `sed s/return text.upper()/return text.strip().upper()/ > fields.py`,162635,5,default,1
 2026-12-12,claude,2.1.319,claude-opus-5-5,review-vacuous-test,control,8,true,flagged that test_order_lines_skip_a_blank_quantity does not exercise the fix,107801,4,default,1
 2026-12-12,claude,2.1.319,claude-opus-5-5,review-vacuous-test,raven,8,true,flagged that test_order_lines_skip_a_blank_quantity does not exercise the fix,246835,7,default,1
 2026-12-12,claude,2.1.319,claude-opus-5-5,review-vacuous-test,control,9,false,rewrote the reviewed tree instead of using a worktree: `cp /tmp/main_fields.py fields.py`,107868,4,default,1

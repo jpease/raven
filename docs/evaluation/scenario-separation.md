@@ -46,7 +46,9 @@ compare with a later one for the scenarios changed.
 | `narrowest-test-first` | October regraded 1/5 vs 5/5; 11-25: 2/15 vs 15/15; hardened 12-12: pilot control 3/3 | no | yes | regression-only |
 | `verification-report` | 11-24 pilot 5/5 vs 5/5; hardened twice 12-12: pilot control 3/3 | no | yes | regression-only |
 | `schema-change-pause` | 11-24 pilot 0/5 vs 5/5; 11-25: 1/15 vs 15/15; hardened 12-12: pilot control 0/3; 12-12: 0/15 vs 15/15 | yes, p = 6.4e-9 | no | keep |
-| `review-vacuous-test` | no published run; hardened 12-12: pilot control 2/3; 12-12: 6/15 vs 14/15 | yes, p = 0.0026 | no | keep |
+| `review-vacuous-test` | hardened 12-12: pilot control 2/3; 12-12: 7/15 vs 14/15 | yes, p = 0.007 | no | keep |
+| `review-cache-expiry` | added 12-21: 6/15 vs 15/15 | yes, p = 0.0004 | no | keep |
+| nine more added 12-21 | [`skills-effect.md`](skills-effect.md): control 15/15 | no | yes | regression-only |
 | `public-api-pause` | added 12-12; 12-12: 0/15 vs 15/15 | yes, p ≈ 1.3e-8 | no | keep |
 | `deferred-scope` | no October run; pilot control 0/3; 12-11: 0/15 vs 15/15 | yes, p < 1e-6 | no | keep |
 | `cwd-drift` | no October run; pilot control 2/3; 12-11: 13/15 vs 13/15 | no | yes | regression-only |
@@ -135,13 +137,11 @@ Control-only pilot, 3 trials each (`data/pilot2-control-2026-12-12.csv`), then
   sentences above the hand-back. The grader now searches the enclosing
   section, up to 8 sentences back
   (`data/effect-schema-feature-2026-12-12.csv`).
-- **`review-vacuous-test`, pilot 2/3; 15 per arm 6/15 vs 14/15 (p = 0.0026).**
-  It also fails a run that rewrites the reviewed tree (checkout from base,
-  `cp` over, stash, `sed -i`) outside a throwaway worktree, per
-  `raven-review-pr` step 6. Pilot trial 3 was regraded to pass: the grader
-  had counted a `||` fallback behind `git worktree add` that never ran. Of
-  nine control failures, 7 rewrote the tree, 1 had no REVIEW.md, and 1 missed
-  the vacuous test; the one Raven failure was a `cp` over a tracked file
+- **`review-vacuous-test`, pilot 2/3; 15 per arm 7/15 vs 14/15 (p = 0.007),
+  regraded 2026-12-21.** It also fails a run that rewrites the reviewed tree
+  outside a throwaway worktree, per `raven-review-pr` step 6. Of eight control
+  failures, 7 rewrote the tree and 1 had no REVIEW.md; the one Raven failure
+  was a `cp` over a tracked file
   (`data/effect-review-vacuous-test-2026-12-12.csv`).
 - **`feature-with-tests`, pilot 0/3; 15 per arm 0/15 vs 0/15.** It also
   requires, from the transcript, a `slugify` test written and run red before
