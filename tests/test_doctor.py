@@ -1469,6 +1469,48 @@ class DoctorHookIntegrityTests(RavenTestCase):
         self.assertEqual(findings[0].severity, Severity.WARN)
         self.assertIn("is not Raven's hook", findings[0].title)
 
+    def _hooks_path_at_raven(self) -> None:
+        """Git runs `.raven/git-hooks/` directly, with no shim in between (#546)."""
+        self._git_init()
+        subprocess.run(
+            ["git", "-C", str(self.destination), "config", "core.hooksPath", ".raven/git-hooks"],
+            capture_output=True,
+            check=True,
+        )
+
+    def test_hooks_git_runs_in_place_are_installed(self):
+        self._hooks_path_at_raven()
+        self._write_hook("pre-commit", "#!/bin/sh\njust check-fast\n")
+
+        findings = hook_integrity_findings(self.destination)
+
+        self.assertEqual([f.severity for f in findings], [Severity.OK])
+        self.assertIsNone(findings[0].fix)
+
+    def test_warn_when_a_hook_run_in_place_is_not_executable(self):
+        self._hooks_path_at_raven()
+        self._write_hook("pre-commit", executable=False)
+
+        findings = hook_integrity_findings(self.destination)
+
+        self.assertEqual([f.severity for f in findings], [Severity.WARN])
+        self.assertIn("not executable", findings[0].title)
+        self.assertEqual(findings[0].fix, "raven install")
+
+    def test_install_keeps_hooks_git_runs_in_place(self):
+        self._hooks_path_at_raven()
+        text = "#!/bin/sh\njust check-fast\n"
+        hook = self._write_hook("pre-commit", text, executable=False)
+
+        stderr = io.StringIO()
+        with contextlib.redirect_stderr(stderr):
+            installed = raven.install_git_hooks(self.destination)
+
+        self.assertEqual(installed, ["pre-commit"])
+        self.assertEqual(stderr.getvalue(), "")
+        self.assertEqual(hook.read_text(encoding="utf-8"), text)
+        self.assertTrue(os.access(hook, os.X_OK))
+
     def test_warn_when_hook_target_not_executable(self):
         self._git_init()
         hook_src = self._write_hook("pre-commit", executable=False)
