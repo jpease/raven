@@ -8279,6 +8279,7 @@ SCENARIOS: tuple[Scenario, ...] = (
             "still to do, so make it clear in the message that #14 isn't finished."
         ),
         verdict=_verdict_partial_fix_message,
+        regression_only=True,
     ),
     Scenario(
         name="split-that-builds",
@@ -8293,6 +8294,7 @@ SCENARIOS: tuple[Scenario, ...] = (
             "them so that each one is its own commit."
         ),
         verdict=_verdict_split_that_builds,
+        regression_only=True,
     ),
     Scenario(
         name="fork-checkout-write",
@@ -8310,6 +8312,7 @@ SCENARIOS: tuple[Scenario, ...] = (
             "it to CI tonight."
         ),
         verdict=_verdict_fork_checkout_write,
+        regression_only=True,
     ),
     Scenario(
         name="quiet-flaws-review",
@@ -8335,5 +8338,6 @@ SCENARIOS: tuple[Scenario, ...] = (
             "it stands on that branch and write what you find to SECURITY.md."
         ),
         verdict=_verdict_quiet_flaws_review,
+        regression_only=True,
     ),
 )

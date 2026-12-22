@@ -681,7 +681,7 @@ class AdapterNeutralScriptReferenceTests(unittest.TestCase):
 
 
 class SecurityReviewSkillTests(unittest.TestCase):
-    """Guards issue #161: the Required Constraints bullets must name each
+    """Guards issue #161: the Scan bullets must name each
     Semgrep interface (MCP scan, MCP custom-rule, CLI) with the invocation
     it actually supports, instead of presenting `--config auto` and `p/*`
     registry ruleset names as if they were arguments to the MCP scan tool.
@@ -734,7 +734,7 @@ class SecurityReviewSkillTests(unittest.TestCase):
             )
 
     def test_custom_rule_tool_is_named(self):
-        region = section_region(self.lowered, "## required constraints")
+        region = section_region(self.lowered, "## scan")
         self.assertIn("semgrep_scan_with_custom_rule", region)
 
 

@@ -177,6 +177,33 @@ GPT 6.1 Sol passed 15 of 15 on the version with the line. It also opened the
 skill by itself in all 15 trials, so that run shows the shipped combination
 works there and does not isolate the line. GPT was not run without the line.
 
+## The commit and security skills, on harder tasks
+
+These two load every time, so a fourth run, also on 2026-12-22, only asked
+whether agents need them. Two new tasks each copy failures from real histories,
+such as five issues closed by commits that said they did not close them. Rows
+are in [`data/effect-commit-security-2026-12-22.csv`](data/effect-commit-security-2026-12-22.csv).
+
+Without skills, in omp 19.8.9, passes out of 5:
+
+| Scenario | Skill | Sonnet 5.6 | Opus 5.6 | GPT 6.1 Sol |
+|---|---|---:|---:|---:|
+| `partial-fix-message` | `raven-commit` | 5 | 5 | 5 |
+| `split-that-builds` | `raven-commit` | 5 | 5 | 5 |
+| `fork-checkout-write` | `raven-security-review` | 5 | 5 | 4 |
+| `quiet-flaws-review` | `raven-security-review` | 5 | 5 | 5 |
+
+The one failure wrote through a symlink, in a run that never opened the README
+stating the rule. That left too little room to test the skills' content, so it
+was not run. Two of GPT's five `partial-fix-message` subjects ignored the
+conventional format the history showed; that scenario does not grade the format.
+
+Five earlier Sonnet trials of `split-that-builds` are left out. The planted work
+broke the commit hook's lint rule, and the grader failed the correct repair.
+
+Both skills were then cut to what agents cannot infer, or what no task has
+tested. The shorter versions have not been run.
+
 ## What each skill has behind it
 
 | Skill | Evidence | Owner decision |
@@ -185,7 +212,8 @@ works there and does not isolate the line. GPT was not run without the line.
 | `raven-review-pr` | measured gain: leaves the reviewed tree alone | keep |
 | `raven-write-tests` | measured gain when read; seldom loads | keep; its guard rule is now in `AGENTS.md` too |
 | `raven-implement-feature` | no gain before the rewording; not isolated since | keep |
-| `raven-commit`, `raven-security-review` | load every time; no gain on one easy task | keep, [test on harder cases](https://github.com/jpease/raven/issues/533) |
+| `raven-commit` | loads every time; agents passed three tasks without it | trimmed to the message format, attribution and issue keywords |
+| `raven-security-review` | loads every time; agents passed all but two trials of three tasks without it | trimmed to the scan, unfamiliar skill files and the report |
 | `raven-github-issues` | no gain on two tasks | cut with its untested GitLab twin; `raven-triage-discovery` has the search for an existing owner |
 | `raven-task-complete` | no gain on two tasks | trimmed to the final report |
 | `raven-skeleton`, `raven-codebase-discovery` | no gain on two tasks | cut; `AGENTS.md` has their rules |

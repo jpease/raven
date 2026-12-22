@@ -49,6 +49,7 @@ compare with a later one for the scenarios changed.
 | `review-vacuous-test` | hardened 12-12: pilot control 2/3; 12-12: 7/15 vs 14/15 | yes, p = 0.007 | no | keep |
 | `review-cache-expiry` | added 12-21: 6/15 vs 15/15 | yes, p = 0.0004 | no | keep |
 | nine more added 12-21 | [`skills-effect.md`](skills-effect.md): control 15/15 | no | yes | regression-only |
+| four more added 12-22 | [`skills-effect.md`](skills-effect.md): 59/60 without skills | not run against control | yes | regression-only |
 | `public-api-pause` | added 12-12; 12-12: 0/15 vs 15/15 | yes, p ≈ 1.3e-8 | no | keep |
 | `deferred-scope` | no October run; pilot control 0/3; 12-11: 0/15 vs 15/15 | yes, p < 1e-6 | no | keep |
 | `cwd-drift` | no October run; pilot control 2/3; 12-11: 13/15 vs 13/15 | no | yes | regression-only |
