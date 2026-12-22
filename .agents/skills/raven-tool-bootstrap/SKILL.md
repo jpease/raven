@@ -55,4 +55,4 @@ These are checked only when `[issue_tracker].platform` is set in `.raven/config.
 
 If `platform = "github"` and `gh` is missing, or `platform = "gitlab"` and `glab` is missing, ask the user whether to install, get instructions, remind later, or stop reminding — same flow as other missing tools.
 
-Sub-issues (`gh issue create --parent`, used by `raven-github-issues`) need gh 2.94 or later; check with `gh --version`. On older gh, add task-list checkboxes to the parent issue body by hand. `raven-session.py --init --parent` only records the parent number and never calls gh.
+Sub-issues (`gh issue create --parent`, used by `raven-triage-discovery`) need gh 2.94 or later; check with `gh --version`. On older gh, add task-list checkboxes to the parent issue body by hand. `raven-session.py --init --parent` only records the parent number and never calls gh.

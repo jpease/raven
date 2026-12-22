@@ -126,6 +126,27 @@ class UpgradeOrphanTests(RavenTestCase):
         self.assertNotIn(rule.as_posix(), load_manifest(self.destination)["files"])
         self.assertIn(rule.as_posix(), output)
 
+    def test_retired_issue_skills_are_removed_unless_edited(self) -> None:
+        # No platform is configured here: retirement does not depend on one.
+        skills = {
+            name: Path(".agents") / "skills" / name / "SKILL.md"
+            for name in ("raven-github-issues", "raven-gitlab-issues")
+        }
+        for name, relative in skills.items():
+            _write(self.template_dir / relative, f"{name} content\n")
+        self._install()
+        edited = self.destination / skills["raven-gitlab-issues"]
+        edited.write_text("our own workflow\n", encoding="utf-8")
+        for relative in skills.values():
+            (self.template_dir / relative).unlink()
+
+        rc, output = self._upgrade()
+
+        self.assertEqual(rc, 0)
+        self.assertFalse((self.destination / skills["raven-github-issues"]).parent.exists())
+        self.assertEqual(edited.read_text(encoding="utf-8"), "our own workflow\n")
+        self.assertIn(skills["raven-gitlab-issues"].as_posix(), output)
+
     def test_modified_orphan_kept_and_reported(self) -> None:
         self._install()
         dropped = self.destination / ".claude" / "docs" / "raven-dropped.md"

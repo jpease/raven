@@ -37,7 +37,6 @@ from .config import (
     gemini_section_form,
     load_config,
     migrate_gemini_config,
-    platform_excluded,
     sync_config_sections,
     template_excluded,
     update_config_optional_mcp,
@@ -1133,7 +1132,7 @@ def cmd_accept(args: argparse.Namespace) -> int:
     for relative in shipped_relatives(template, destination):
         if relative in entries:
             continue
-        if not (platform_excluded(relative, config) or template_excluded(relative, config)):
+        if not template_excluded(relative, config):
             continue
         neutral_entry = neutral_entries.get(relative)
         if neutral_entry is not None:
@@ -1361,10 +1360,9 @@ File safety:
   - Upgrade removes Raven-managed files the template no longer ships, but only
     when they still match their recorded baseline exactly; locally changed ones
     are reported and kept, and starter tool configs are never removed.
-  - Changing `platform` in .raven/config.toml and running upgrade also removes
-    previously-installed platform-gated skills that are no longer selected,
-    under the same unmodified-baseline condition; modified ones are reported
-    and kept.
+  - Turning off a `[components.antigravity]` entry in .raven/config.toml and
+    running upgrade also removes its files, under the same unmodified-baseline
+    condition; modified ones are reported and kept.
   - Changing `template` in .raven/config.toml is refused unless you confirm it
     with --confirm-template-switch, because the new template ships a different
     file set.
@@ -1562,10 +1560,7 @@ Adoption:
         "--platform",
         choices=list(VALID_PLATFORMS),
         default=None,
-        help=(
-            "issue-tracker platform: github, gitlab, or none; updates the existing config, "
-            "installing or removing the platform-gated issue-tracker skill to match"
-        ),
+        help=("issue-tracker platform: github, gitlab, or none; updates the existing config"),
     )
     upgrade_parser.add_argument(
         "--sync-config",

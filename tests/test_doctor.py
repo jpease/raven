@@ -13,7 +13,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
-from helpers import RavenTestCase, raven
+from helpers import RavenTestCase, place_deactivated_skill, raven
 from raven_lib.config import _update_config_platform, load_config
 from raven_lib.constants import CONFIG_PATH, LANE_CLAIMS, SKILLS_COMPAT_PATH, claude_config_dir
 from raven_lib.doctor import (
@@ -563,20 +563,14 @@ class DoctorDriftTests(RavenTestCase):
 class DoctorDeactivatedTests(RavenTestCase):
     """#160 -- doctor must report config-gated-but-still-shipped skills distinctly from orphans."""
 
-    def _switch_platform(self, platform: str) -> None:
-        from raven_lib.config import _update_config_platform
-        from raven_lib.constants import CONFIG_PATH
-
-        _update_config_platform(self.destination / CONFIG_PATH, platform)
-
     def test_doctor_reports_removable_deactivated_skill(self) -> None:
-        _install(self, platform="github")
-        self._switch_platform("gitlab")
+        _install(self)
+        place_deactivated_skill(self.destination)
         findings = {f.id: f for f in drift_findings(self.destination)}
         self.assertIn("doctor.deactivated.removable", findings)
         self.assertEqual(findings["doctor.deactivated.removable"].severity, Severity.WARN)
         self.assertIn(
-            ".agents/skills/raven-github-issues/SKILL.md",
+            ".agents/skills/raven-dotfiles/SKILL.md",
             findings["doctor.deactivated.removable"].detail,
         )
         self.assertNotIn("doctor.deactivated.preserved", findings)
@@ -585,8 +579,8 @@ class DoctorDeactivatedTests(RavenTestCase):
         self.assertNotIn("doctor.orphan.modified", findings)
 
     def test_removable_deactivated_skill_suppresses_no_drift_ok(self) -> None:
-        _install(self, platform="github")
-        self._switch_platform("gitlab")
+        _install(self)
+        place_deactivated_skill(self.destination)
         findings = {f.id: f for f in drift_findings(self.destination)}
         self.assertIn("doctor.deactivated.removable", findings)
         ok_modified = findings.get("doctor.drift.modified")
@@ -598,8 +592,8 @@ class DoctorDeactivatedTests(RavenTestCase):
     # logical skill's disposition rather than accidentally leaving an
     # untouched twin in a different bucket.
     SKILL_TWINS = (
-        ".agents/skills/raven-github-issues/SKILL.md",
-        ".claude/skills/raven-github-issues/SKILL.md",
+        ".agents/skills/raven-dotfiles/SKILL.md",
+        ".claude/skills/raven-dotfiles/SKILL.md",
     )
 
     def _rewrite_twin_records(self, **record) -> None:
@@ -610,10 +604,10 @@ class DoctorDeactivatedTests(RavenTestCase):
         manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
 
     def test_doctor_reports_preserved_deactivated_skill(self) -> None:
-        _install(self, platform="github")
+        _install(self)
+        place_deactivated_skill(self.destination)
         for rel in self.SKILL_TWINS:
             (self.destination / rel).write_text("edited locally\n", encoding="utf-8")
-        self._switch_platform("gitlab")
         findings = {f.id: f for f in drift_findings(self.destination)}
         self.assertIn("doctor.deactivated.preserved", findings)
         self.assertEqual(findings["doctor.deactivated.preserved"].severity, Severity.WARN)
@@ -625,8 +619,8 @@ class DoctorDeactivatedTests(RavenTestCase):
         self.assertTrue(preserved.title.startswith("1 "), preserved.title)
         self.assertNotIn("doctor.deactivated.removable", findings)
 
-    def test_matching_platform_reports_no_deactivation(self) -> None:
-        _install(self, platform="github")
+    def test_a_config_that_deactivates_nothing_reports_nothing(self) -> None:
+        _install(self)
         findings = {f.id: f for f in drift_findings(self.destination)}
         self.assertNotIn("doctor.deactivated.removable", findings)
         self.assertNotIn("doctor.deactivated.preserved", findings)
@@ -638,12 +632,12 @@ class DoctorDeactivatedTests(RavenTestCase):
         # its own WARN finding -- distinct id from doctor.deactivated.
         # preserved, and distinct wording naming `raven accept` as the fix
         # rather than accusing the user of modifying the file.
-        _install(self, platform="github")
+        _install(self)
+        place_deactivated_skill(self.destination)
         for rel in self.SKILL_TWINS:
             self.assertTrue((self.destination / rel).exists())
         stale_hash = "a" * 64
         self._rewrite_twin_records(installedSha256=stale_hash, sourceSha256=stale_hash)
-        self._switch_platform("gitlab")
 
         findings = {f.id: f for f in drift_findings(self.destination)}
         self.assertIn("doctor.deactivated.stale", findings)
@@ -662,13 +656,13 @@ class DoctorDeactivatedTests(RavenTestCase):
         # deactivated skill is a deliberate, acknowledged state -- INFO, not
         # WARN, mirroring the doctor.drift.local precedent for accepted
         # local customizations elsewhere in this module.
-        _install(self, platform="github")
-        rel = ".agents/skills/raven-github-issues/SKILL.md"
+        _install(self)
+        place_deactivated_skill(self.destination)
+        rel = ".agents/skills/raven-dotfiles/SKILL.md"
         manifest_path = self.destination / ".raven" / "manifest.json"
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
         sha = manifest["files"][rel]["installedSha256"]
         self._rewrite_twin_records(installedSha256=sha, sourceSha256="b" * 64)
-        self._switch_platform("gitlab")
 
         findings = {f.id: f for f in drift_findings(self.destination)}
         self.assertIn("doctor.deactivated.customized", findings)
@@ -685,8 +679,9 @@ class DoctorDeactivatedTests(RavenTestCase):
         # OK is suppressed by anything in `deactivated.preserved` (the
         # customized path is still part of that aggregate), but no ERROR
         # severity should ever result from an accepted customization alone.
-        _install(self, platform="github")
-        rel = ".agents/skills/raven-github-issues/SKILL.md"
+        _install(self)
+        place_deactivated_skill(self.destination)
+        rel = ".agents/skills/raven-dotfiles/SKILL.md"
         manifest_path = self.destination / ".raven" / "manifest.json"
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
         sha = manifest["files"][rel]["installedSha256"]
@@ -696,7 +691,6 @@ class DoctorDeactivatedTests(RavenTestCase):
             "sourceSha256": "b" * 64,
         }
         manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
-        self._switch_platform("gitlab")
 
         findings = drift_findings(self.destination)
         self.assertFalse(any(f.severity == Severity.ERROR for f in findings))
@@ -2159,9 +2153,8 @@ class DoctorPlatformCoherenceTests(RavenTestCase):
     """`doctor.config.platform` grades `[issue_tracker] platform` against the origin remote.
 
     Every downstream repo checked while dogfooding tracked its work in GitHub
-    issues with `platform` unset or "none", so `raven-github-issues` was never
-    installed -- and a skill that was never installed is exactly what an
-    install in that state cannot notice on its own.
+    issues with `platform` unset or "none", which an install in that state
+    cannot notice on its own.
     """
 
     def _config(self, platform=None):
@@ -2192,7 +2185,7 @@ class DoctorPlatformCoherenceTests(RavenTestCase):
         assert finding is not None
         self.assertEqual(finding.severity, Severity.WARN)
         self.assertIn("github.com", finding.detail)
-        self.assertIn("raven-github-issues", finding.detail)
+        self.assertIn("no issue tracker", finding.detail)
         assert finding.fix is not None
         self.assertIn("raven upgrade --platform github", finding.fix)
         self.assertIn("[issue_tracker]", finding.fix)
@@ -2205,7 +2198,7 @@ class DoctorPlatformCoherenceTests(RavenTestCase):
         finding = self._finding()
         assert finding is not None
         self.assertEqual(finding.severity, Severity.WARN)
-        self.assertIn("raven-github-issues", finding.detail)
+        self.assertIn("no issue tracker", finding.detail)
 
     def test_gitlab_remote_with_unset_platform_warns(self):
         self._config()
@@ -2213,7 +2206,7 @@ class DoctorPlatformCoherenceTests(RavenTestCase):
         finding = self._finding()
         assert finding is not None
         self.assertEqual(finding.severity, Severity.WARN)
-        self.assertIn("raven-gitlab-issues", finding.detail)
+        self.assertIn("no issue tracker", finding.detail)
         assert finding.fix is not None
         self.assertIn("raven upgrade --platform gitlab", finding.fix)
 

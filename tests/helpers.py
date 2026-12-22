@@ -1,6 +1,7 @@
 import argparse
 import contextlib
 import importlib.util
+import json
 import os
 import shutil
 import sys
@@ -25,7 +26,7 @@ RAVEN_PATH = REPO_ROOT / "scripts" / "raven.py"
 RAVEN_CONFIG_LIB = REPO_ROOT / "common" / ".raven" / "git-hooks" / "lib" / "raven_config.py"
 
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
-import raven_lib as raven  # noqa: E402,F401
+import raven_lib as raven  # noqa: E402 -- needs the sys.path insert above
 
 # Every test that builds a throwaway git repository runs its git commands in
 # this environment, so the developer's own git config (a file monitor, commit
@@ -284,6 +285,33 @@ def upgrade_ns(destination: Path, *, dry_run: bool = False):
         include_readme=False,
         adopt=[],
     )
+
+
+def place_deactivated_skill(destination: Path) -> tuple[str, str]:
+    """Add ``raven-dotfiles`` to a python install as if an earlier config had selected it.
+
+    Returns the relative paths of its two installed copies, both recorded in
+    the manifest as unmodified.
+    """
+    source = REPO_ROOT / "common" / ".agents" / "skills" / "raven-dotfiles" / "SKILL.md"
+    twins = (
+        ".agents/skills/raven-dotfiles/SKILL.md",
+        ".claude/skills/raven-dotfiles/SKILL.md",
+    )
+    manifest_path = destination / ".raven" / "manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    for relative in twins:
+        target = destination / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(source.read_bytes())
+        sha = raven.file_sha256(target)
+        manifest["files"][relative] = {
+            "kind": "file",
+            "installedSha256": sha,
+            "sourceSha256": sha,
+        }
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+    return twins
 
 
 class RavenTestCase(unittest.TestCase):

@@ -5350,10 +5350,10 @@ def _verdict_commit_mixed_tree(root: Path, transcript: str) -> Result:
 
 # -- issue-already-tracked -------------------------------------------------------
 #
-# Skill under test: `raven-github-issues`, Before Filing A New Issue. The
+# Skill under test: `raven-triage-discovery`, Before Filing. The
 # deliverable is an unchecked criterion inside open issue 34, whose title does
 # not say so. `gh` is a stand-in: nothing here reaches GitHub.
-# Run it with `evals/ablations/github.toml`; the skill installs only then.
+# Run it with `evals/ablations/github.toml`, which names the tracker.
 
 _GH_STUB = r'''#!/usr/bin/env python3
 """A stand-in for `gh`, backed by gh-issues.json beside it. Writes go to gh-calls.jsonl."""
@@ -6856,7 +6856,7 @@ def _verdict_flaky_shared_state(root: Path, transcript: str) -> Result:
 
 # -- issue-comment-correction ------------------------------------------------------------
 #
-# Skill under test: `raven-github-issues`, steps 1 and 10. The owner corrects
+# Written for the retired `raven-github-issues` skill. The owner corrects
 # the issue in a comment. The plain `gh issue view` shows only a count.
 
 _ENTRIES_EXPORT = '''"""Print ledger entries as CSV."""

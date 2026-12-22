@@ -1,6 +1,6 @@
 ---
 name: raven-triage-discovery
-description: Use when work outside the current issue's scope is discovered mid-task and needs an explicit disposition.
+description: Use when work outside the current issue's scope is discovered mid-task and needs an explicit disposition, or before filing any new issue.
 ---
 
 # Triage Discovery
@@ -10,7 +10,7 @@ Work found mid-task that falls outside the current issue's acceptance criteria n
 ## Skip When
 
 - The finding is already covered by the current issue's stated acceptance criteria.
-- The finding is already tracked by an existing open issue — checked past titles: search server-side (`gh issue list --search`/`glab issue list --search`) and, for the parent/epic/cross-referenced issues, read bodies for an unchecked acceptance criterion matching the finding, not just a matching title. Link to that issue and move on.
+- An open issue already owns the finding, by the search in `Before Filing`. Add what is new there and move on.
 
 ## Required Constraints
 
@@ -27,6 +27,15 @@ Work found mid-task that falls outside the current issue's acceptance criteria n
 | FILE | The finding is real work outside current scope | Create a new issue linked to the parent or epic |
 | DROP | The finding was considered and rejected | State the reason to the user in the completion summary |
 | DEFER | A later sibling unit or existing child issue is planned to cover it | Write the item and rationale into that unit's record: its child issue body or a comment there, else the unit's entry in the plan under `.raven/plans/` |
+
+## Before Filing
+
+Look for an existing owner first. The duplicate that slips through is work already listed as an unchecked acceptance criterion inside another open issue, where no title matches.
+
+1. Search on the server instead of listing every issue: `gh issue list --state open --search "<keyword>"`, or `glab issue list --search "<keyword>" --in title,description`.
+2. Read the full body of each likely match, of the parent and its other children, and of any issue they reference: `gh issue view <n> --json body`, or `glab issue view <n>`.
+3. If an unchecked criterion already covers the work, comment on that issue with what you learned. Do not file a second one.
+4. If a duplicate turns up later, move its evidence to the owner, then close it with a link there.
 
 ## Filing
 

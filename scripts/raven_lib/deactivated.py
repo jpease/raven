@@ -4,26 +4,22 @@ An orphan (see ``orphans.py``) means the template stopped shipping a file at
 all. A *deactivated* skill is a different, narrower situation: the template
 still ships the file -- it would appear in ``shipped_relatives`` -- but this
 destination's ``.raven/config.toml`` no longer selects it for installation,
-via either of two independent config-gated-skill axes: the platform gate
-(``config.platform_excluded``) or the template gate
-(``config.template_excluded``). Switching ``platform`` from ``"github"`` to
-``"gitlab"`` is the canonical platform example: ``raven-github-issues`` is
-still part of every template, it is just no longer the active choice for
-this repository. Switching ``template`` away from ``"dotfiles"`` is the
+through the template gate (``config.template_excluded``) or a disabled
+Antigravity component. Switching ``template`` away from ``"dotfiles"`` is the
 template example: ``raven-dotfiles`` ships in every language tree (via the
 ``common/`` symlink), but is only selected for install when ``template ==
 "dotfiles"``.
 
 This module is deliberately its own classification path, not a variant of
 ``classify_orphans``: folding config-gated files into the orphan set would
-make every config toggle look like a template removal, so a platform/template
-typo or a transient config-read failure could delete user-visible files. The
+make every config toggle look like a template removal, so a template typo or
+a transient config-read failure could delete user-visible files. The
 only thing shared with ``orphans.py`` is the safety mechanism --
 ``unmodified_baseline`` -- that gates automatic removal; the shipped/orphan
 sets themselves stay separate.
 
-Scope is deliberately limited to these two finite, hardcoded gates, matching
-issues #160 and #169: arbitrary ``config_excluded`` exclusions (component
+Scope is deliberately limited to these two finite gates, matching issues #160
+and #169: arbitrary ``config_excluded`` exclusions (other component
 toggles, ``exclude_paths`` globs) are not covered here, and folding them in
 would let a much wider config change drive file removal -- see
 ``_config_gated`` below for the boundary this module holds against
@@ -34,31 +30,12 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from .config import antigravity_component_excluded, platform_excluded, template_excluded
+from .config import antigravity_component_excluded, template_excluded
 from .hashing import destination_fingerprint, same_content
 from .manifest import parse_record
 from .models import DeactivatedClassification, RavenConfig
 from .orphans import _safe_relative, shipped_relatives, unmodified_baseline
 from .template import entries_for_destination
-
-
-def _platform_gated(relative: str, config: RavenConfig) -> bool:
-    """Whether ``relative`` is currently excluded by the platform gate.
-
-    Fires only when ``config.platform`` is an explicit value (including the
-    explicit string ``"none"``); an unset platform (``None`` -- a config that
-    predates ``[issue_tracker]``, a config missing ``platform``, or an absent
-    config file entirely) must never drive deactivation, even though
-    ``platform_excluded`` itself keeps treating unset like "none" for its own
-    install-time purposes (#173).
-
-    One of two axes ``_config_gated`` combines; see that function's docstring
-    for the narrowness boundary this module holds against ``config.
-    config_excluded``.
-    """
-    if config.platform is None:
-        return False
-    return platform_excluded(relative, config)
 
 
 def _template_gated(relative: str, config: RavenConfig) -> bool:
@@ -77,22 +54,18 @@ def _antigravity_gated(relative: str, config: RavenConfig) -> bool:
 
 
 def _config_gated(relative: str, config: RavenConfig) -> bool:
-    """Whether ``relative`` is currently excluded by the platform, template, or Antigravity gate.
+    """Whether ``relative`` is currently excluded by the template or Antigravity gate.
 
     Deliberately narrower than ``config.config_excluded``: it covers only the
-    two finite, hardcoded gated-skill dictionaries (``_platform_gated`` and
-    ``_template_gated``) plus opt-in Antigravity components (``_antigravity_gated``),
-    never arbitrary component toggles or arbitrary ``exclude_paths`` globs.
+    hardcoded template-gated skills (``_template_gated``) plus opt-in
+    Antigravity components (``_antigravity_gated``), never arbitrary component
+    toggles or arbitrary ``exclude_paths`` globs.
     Those match much wider path sets, so folding them in here would let a
     much wider config change drive file removal -- an ``exclude_paths`` edit
     or a component toggle would then start deleting files, which is a much
     larger and riskier behavior than gate-driven deactivation.
     """
-    return (
-        _platform_gated(relative, config)
-        or _template_gated(relative, config)
-        or _antigravity_gated(relative, config)
-    )
+    return _template_gated(relative, config) or _antigravity_gated(relative, config)
 
 
 def classify_deactivated(
@@ -102,7 +75,7 @@ def classify_deactivated(
 
     The candidate set is the intersection of three things: manifest-tracked
     keys, still shipped by the template (``shipped_relatives``), and currently
-    gated by config -- platform or template (``_config_gated``). This is the
+    gated by config (``_config_gated``). This is the
     deliberate complement of the orphan set -- it is never derived by
     subtracting the shipped set from the tracked set, which is exactly the
     ``classify_orphans`` computation this function must not duplicate or feed

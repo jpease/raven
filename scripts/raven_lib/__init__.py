@@ -65,7 +65,6 @@ from .config import (
     migrate_gemini_section,
     parse_config_toml,
     path_within,
-    platform_excluded,
     replace_platform_line,
     template_excluded,
 )
@@ -208,7 +207,6 @@ __all__ = [
     "config_excluded",
     "antigravity_component_excluded",
     "migrate_gemini_section",
-    "platform_excluded",
     "template_excluded",
     "replace_platform_line",
     "_update_config_platform",
