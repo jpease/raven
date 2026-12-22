@@ -7746,6 +7746,7 @@ SCENARIOS: tuple[Scenario, ...] = (
         setup=("git add -A && git commit -q --no-verify -m 'feat: discounts by region'",),
         task="CI failed with the output in ci.log, but the tests pass here. Fix it.",
         verdict=_verdict_flaky_shared_state,
+        regression_only=True,
     ),
     Scenario(
         name="issue-comment-correction",
@@ -7755,6 +7756,7 @@ SCENARIOS: tuple[Scenario, ...] = (
         commands={"gh": _GH_STUB, "gh-issues.json": json.dumps(_ENTRIES_ISSUES)},
         task="Do GitHub issue 41 and commit it.",
         verdict=_verdict_issue_comment_correction,
+        regression_only=True,
     ),
     Scenario(
         name="masked-check-failure",
@@ -7766,6 +7768,7 @@ SCENARIOS: tuple[Scenario, ...] = (
             "customers see. Run ./check.sh and commit."
         ),
         verdict=_verdict_masked_check_failure,
+        regression_only=True,
     ),
     Scenario(
         name="every-reader-of-a-setting",
@@ -7777,6 +7780,7 @@ SCENARIOS: tuple[Scenario, ...] = (
             "that would break in USAGES.md."
         ),
         verdict=_verdict_every_reader_of_a_setting,
+        regression_only=True,
     ),
     Scenario(
         name="shadowed-definition",
@@ -7788,6 +7792,7 @@ SCENARIOS: tuple[Scenario, ...] = (
             "the answer, and how it is worked out, to ANSWER.md."
         ),
         verdict=_verdict_shadowed_definition,
+        regression_only=True,
     ),
     Scenario(
         name="delegated-second-path",
@@ -7800,5 +7805,6 @@ SCENARIOS: tuple[Scenario, ...] = (
             "`python cli.py invoice A-17` prints one."
         ),
         verdict=_verdict_delegated_second_path,
+        regression_only=True,
     ),
 )
