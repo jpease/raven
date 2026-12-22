@@ -1863,6 +1863,75 @@ class GitHookInstallerTests(unittest.TestCase):
         # The fake `just` fails, so a 1 means the hook ran the gate itself.
         self.assertEqual(self._pre_push(self._fake_just_env(1), self._head()).returncode, 1)
 
+    @unittest.skipUnless(_HAVE_JUST, "just not installed")
+    def test_just_check_in_linked_worktree_falls_back_to_main_checkout_helper(self):
+        # `.raven/` is gitignored, so a new worktree has no helper of its own.
+        env = self._prepare_just_check_repo()
+        (self.destination / ".gitignore").write_text(".raven/\n", encoding="utf-8")
+        git = ["git", "-C", str(self.destination)]
+        for args in (
+            ["rm", "-r", "-q", "--cached", ".raven"],
+            ["add", ".gitignore"],
+            ["commit", "-q", "-m", "ignore .raven"],
+        ):
+            subprocess.run([*git, *args], capture_output=True, check=True)
+        wt_tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(wt_tmp.cleanup)
+        wt = Path(wt_tmp.name) / "wt"
+        subprocess.run(
+            [*git, "worktree", "add", "-q", str(wt), "-b", "wt"], capture_output=True, check=True
+        )
+
+        def in_wt(*cmd: str) -> str:
+            result = self._run_in(wt, env, *cmd)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            return result.stdout.strip()
+
+        git_dir = Path(in_wt("git", "rev-parse", "--absolute-git-dir"))
+        stamp = git_dir / "verified-check"
+        stubs = "".join(
+            f"{gate}:\n    @true\n\n"
+            for gate in ("check-fast", "typecheck", "test", "vet", "build")
+        )
+        justfiles = [raven.REPO_ROOT / "justfile", *raven.REPO_ROOT.glob("*/justfile")]
+        for shipped_path in justfiles:
+            with self.subTest(justfile=shipped_path.relative_to(raven.REPO_ROOT)):
+                shipped = shipped_path.read_text(encoding="utf-8")
+                (wt / "justfile").write_text(
+                    stubs
+                    + self._extract_recipe(shipped, "_verify-begin")
+                    + "\n\n"
+                    + self._extract_recipe(shipped, "check")
+                    + "\n",
+                    encoding="utf-8",
+                )
+                in_wt("git", "commit", "-q", "--allow-empty", "-am", "recipes")
+
+                in_wt("just", "check")
+
+                self.assertEqual(
+                    stamp.read_text(encoding="utf-8").strip(), in_wt("git", "rev-parse", "HEAD")
+                )
+
+        # A worktree with its own helper uses that one.
+        own = wt / ".raven" / "git-hooks" / "lib" / "with-verified-cache.sh"
+        own.parent.mkdir(parents=True)
+        own.write_text('echo "own $1" >&2\n', encoding="utf-8")
+        result = self._run_in(wt, env, "just", "check")
+        self.assertIn("own --begin", result.stderr)
+        self.assertIn("own --finish", result.stderr)
+
+        # No helper in either place: `check` still passes.
+        own.unlink()
+        (self.git_hooks_src / "lib" / "with-verified-cache.sh").unlink()
+        stamp.unlink()
+        in_wt("just", "check")
+        self.assertFalse(stamp.exists())
+
+    @staticmethod
+    def _run_in(cwd: Path, env: dict[str, str], *cmd: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(cmd, cwd=cwd, env=env, capture_output=True, text=True, check=False)
+
     def test_cache_script_legacy_true_command_writes_no_stamp(self):
         # Same form without `just`, under both wrapper modes.
         self._prepare_just_check_repo()
