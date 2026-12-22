@@ -91,7 +91,12 @@ from .plan import (
 )
 from .render import optional_mcp_catalog
 from .report import render_human, render_json, supports_unicode_marks
-from .template import broken_template_symlinks, entries_for_destination, iter_template_entries
+from .template import (
+    broken_template_symlinks,
+    entries_for_destination,
+    installed_starter_entry,
+    iter_template_entries,
+)
 from .tracking import untracked_merge_only_paths
 
 
@@ -1148,10 +1153,11 @@ def cmd_accept(args: argparse.Namespace) -> int:
         for entry in iter_template_entries(template, excludes, None)
         if entry.relative in STARTER_TOOL_CONFIG_PATHS
     }
+    recorded = load_manifest(destination).get("files", {})
     for relative, starter_entry in starter_candidates.items():
         if relative in entries or not _any_exists(destination / relative):
             continue
-        entries[relative] = starter_entry
+        entries[relative] = installed_starter_entry(starter_entry, recorded.get(relative))
 
     requested = (
         [normalize_override(path) for path in args.paths]

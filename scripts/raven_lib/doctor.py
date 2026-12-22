@@ -47,6 +47,7 @@ from .constants import (
 )
 from .deactivated import classify_deactivated
 from .findings import Finding, Severity
+from .gate_config import overriding_ruff_config, read_config
 from .gates import gate_spec_for, recipe_present
 from .git_hooks import (
     GATE_RELAXATION_SCRIPT,
@@ -75,6 +76,7 @@ from .runner import Runner, RunResult, probe_runner
 from .template import (
     broken_template_symlinks,
     entries_for_destination,
+    installed_starter_entry,
     is_known_template,
     iter_template_entries,
 )
@@ -628,7 +630,9 @@ def _drift_entries(
         }
         for relative in tracked_starter_configs:
             if relative in all_entries:
-                entries[relative] = all_entries[relative]
+                entries[relative] = installed_starter_entry(
+                    all_entries[relative], manifest_files[relative]
+                )
     return entries
 
 
@@ -1587,6 +1591,26 @@ def check_staged_findings(destination: Path) -> list[Finding]:
     ]
 
 
+def ruff_config_findings(destination: Path) -> list[Finding]:
+    """WARN when `[tool.ruff]` settings look enforced but a standalone file overrides them."""
+    standalone = overriding_ruff_config(destination)
+    pyproject = destination / "pyproject.toml"
+    if standalone is None or not pyproject.is_file():
+        return []
+    if not any(key.startswith("ruff.") for key in read_config(pyproject, "toml", None)):
+        return []
+    return [
+        Finding(
+            id="doctor.install.ruff_config_overridden",
+            severity=Severity.WARN,
+            category=_INTEGRITY,
+            title="[tool.ruff] in pyproject.toml has no effect",
+            detail=f"ruff reads {standalone} and ignores the pyproject.toml tables",
+            fix=f"move the settings you want into {standalone}, then delete the [tool.ruff] tables",
+        )
+    ]
+
+
 def legacy_verified_stamp_findings(destination: Path) -> list[Finding]:
     """WARN when the justfile still ends `check` with the pre-#382 stamp line (#442)."""
     found = _justfile_text(destination)
@@ -2118,6 +2142,7 @@ def build_doctor_findings(destination: Path, runner: Runner = probe_runner) -> l
     findings.extend(gate_relaxation_findings(destination))
     findings.extend(legacy_verified_stamp_findings(destination))
     findings.extend(check_staged_findings(destination))
+    findings.extend(ruff_config_findings(destination))
     findings.extend(merge_only_tracking_findings(destination))
     findings.extend(duplicate_block_findings(destination))
     findings.extend(codex_trust_findings(destination))

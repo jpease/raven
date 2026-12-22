@@ -96,7 +96,7 @@ docs it ships `raven-*`, so your own can keep plain names.
 - Git hooks `commit-msg`, `pre-commit` and `pre-push`: they strip and block AI attribution, run Raven's checks, and with a justfile run `just check-staged` on commit and `just check` on push. A hook manager such as husky that owns `core.hooksPath` keeps them from running; `--wire-hooks` adds the gates to husky's. [Git hooks](docs/commands.md#git-hooks) lists every check, its off switch and how to remove them.
 - Claude Code and Codex adapter files, on by default. Codex ignores a project's `.codex/` layer until you trust the project, and runs each hook only after you review it once in `/hooks`. See [Codex trust](docs/commands.md#codex-trust).
 - Antigravity CLI (`agy`) adapter files, off by default. Turn entries on under `[components.antigravity]` in `.raven/config.toml`. `raven upgrade` migrates an old Gemini CLI install; see [docs/upgrading.md](docs/upgrading.md).
-- Starter tool configuration files, when the language template ships them and the destination path does not exist yet.
+- Starter tool configuration files, when the language template ships them and the destination path does not exist yet. Beside an existing `ruff.toml`, `pyproject.toml` leaves out the `[tool.ruff]` tables ruff would ignore.
 
 ## Commands
 
