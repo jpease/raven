@@ -65,7 +65,7 @@ This repository is Raven itself: the reusable template library and installer for
 - This repository records `[mcp] optional = []` in `.raven/config.toml` and wires no code-index MCP server. Dogfooding the shipped guidance means `rg` and LSP first.
 - A maintainer who wants GitNexus or CodeGraph adds the server in `.claude/settings.local.json` or user-level MCP config. Keep `.gitnexusrc` at `{"skipContextFiles": true}` so `gitnexus analyze` does not write a MUST-style block into this file.
 
-<!-- RAVEN:BEGIN sha256=b36a16b420426e0d3369c7abc6a0f235416936573a5e0152f0eef1da7238678c -->
+<!-- RAVEN:BEGIN sha256=261d92789caf348b33355d59d9d34d2c228fd9ff27cec7767fec9a1cc87c8bce -->
 # AGENTS.md
 
 ## Canonical Context
@@ -110,11 +110,11 @@ Use the cheapest adequate source before reading full files.
 - When two literal `rg` guesses miss, switch tools rather than iterating term variations. An index query is discovery only, so verify with `rg`, LSP, or tests before changing code. Tool spellings, flags, and dot-directory caveats live in the `tool-assessment` doc.
 - Stop when two or more appropriate tools have failed to locate a credible file, symbol, or integration point. Summarize what was tried, then delegate or ask.
 - Tool availability comes from the session capability roster. If no roster is present, probe before relying on a non-baseline tool. A listed MCP server may still be unapproved or unconnected; treat a failed call as information about the session.
-- A listed code index is an optional aid whose results are discovery only; say so if it is stale. A configured MCP server is not an index.
+- Say so when a listed code index is stale. A configured MCP server is not an index.
 
 ## Delegation
 
-Delegate or ask when the scope of a task exceeds what targeted retrieval can resolve in the main context. Work inline by default, and read `.claude/docs/raven-delegation.md` before briefing a subagent. Raven ships `raven-security-reviewer`, `raven-refactor-reviewer`, `raven-code-reviewer`, `raven-test-debugger`, `raven-codebase-cartographer`, and `raven-prose-reviewer` as subagents across Claude Code, Codex, and Antigravity CLI for common audits. Sub-agent returns end with `## Out Of Scope Findings`, recorded per Editing Rules.
+Delegate or ask when the scope of a task exceeds what targeted retrieval can resolve in the main context. Work inline by default, and read `.claude/docs/raven-delegation.md` before briefing a subagent. Raven ships `raven-security-reviewer`, `raven-refactor-reviewer`, `raven-code-reviewer`, `raven-test-debugger`, `raven-codebase-cartographer`, and `raven-prose-reviewer` as subagents for common audits. Sub-agent returns end with `## Out Of Scope Findings`, recorded per Editing Rules.
 
 ## Shell Command Policy
 
@@ -147,8 +147,8 @@ Otherwise keep going; do not stop to report status or offer to continue.
 - Make minimal patches.
 - Record out-of-scope findings in a file per `raven-triage-discovery`; a reply-only mention is lost.
 - Before changing public APIs, check references with LSP, then confirm with `rg`.
-- Before large mechanical edits, use ast-grep or Semgrep.
 - For new behavior, run the new test in its own command and read its failure before writing the implementation.
+- Make a new check or guard fail when it finds nothing to look at, or less than it should; an item it cannot read is a failure. Never skip it silently.
 - Run the narrowest relevant test first.
 - If tests fail, inspect only failing output first.
 

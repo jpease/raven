@@ -123,16 +123,73 @@ kept review trial was regraded.
 The first run's review counts were published as 7, 11 and 13; the table above
 has the regraded ones.
 
+## The seldom-loaded skills, on harder tasks
+
+A third run, on 2026-12-22, gave the seven seldom-loaded skills one harder task
+each. Six copy failures found in real sessions and issue trackers. Rows are in
+[`data/effect-seldom-loaded-skills-2026-12-22.csv`](data/effect-seldom-loaded-skills-2026-12-22.csv).
+
+First, without skills, in omp 19.8.9, passes out of 5:
+
+| Scenario | Skill | Sonnet 5.6 | Opus 5.6 | GPT 6.1 Sol |
+|---|---|---:|---:|---:|
+| `guard-narrowed-scan` | `raven-write-tests` | 1 | 5 | 1 |
+| `flaky-shared-state` | `raven-debug-failure` | 5 | 5 | 5 |
+| `masked-check-failure` | `raven-task-complete` | 5 | 5 | 5 |
+| `every-reader-of-a-setting` | `raven-codebase-discovery` | 5 | 5 | 5 |
+| `delegated-second-path` | `raven-delegate-or-inline` | 5 | 5 | 5 |
+| `shadowed-definition` | `raven-skeleton` | 5 | 5 | 5 |
+| `issue-comment-correction` | `raven-github-issues` | not valid | not valid | not valid |
+
+omp's issue reader always shows the comments, which gives the last answer away.
+In Claude Code with Opus 5.5 that task passed 14 of 15 without skills and 15 of
+15 with the skill read. Every trial read the comments unprompted.
+
+Then `guard-narrowed-scan`, passes out of 15. "Read" means the task began by
+telling the agent to read `raven-write-tests`:
+
+| Model | Skills off | Read |
+|---|---:|---:|
+| Sonnet 5.6 | 4 | 15 |
+| GPT 6.1 Sol | 4 | 15 |
+
+The skill's content works (p = 0.00002 for each model). Every failure was a new
+check that went on passing after most of what it scans changed shape.
+
+### Getting the advice read
+
+Three versions on Sonnet 5.6, with skills on, the four cuts below applied, and
+nothing telling the agent to read anything:
+
+| Version | Passed | Skill loaded |
+|---|---:|---:|
+| as shipped | 8/15 | 0/15 |
+| description also names check scripts, lint rules and CI gates | 11/15 | 15/15 |
+| the rule as one line in `AGENTS.md` | 15/15 | 2/15 |
+
+The `AGENTS.md` line ships (p = 0.003 against the version as shipped). With the
+wider description, four trials read the skill and took only half its advice:
+they failed on an empty scan and missed a shrunken one. The line states the
+case this scenario tests almost directly, so the result shows that agents follow
+it here. It says less about other kinds of check.
+
+GPT 6.1 Sol passed 15 of 15 on the version with the line. It also opened the
+skill by itself in all 15 trials, so that run shows the shipped combination
+works there and does not isolate the line. GPT was not run without the line.
+
 ## What each skill has behind it
 
-| Skill | Evidence | Owner decision, 2026-12-21 |
+| Skill | Evidence | Owner decision |
 |---|---|---|
 | `raven-triage-discovery` | measured gain | keep |
 | `raven-review-pr` | measured gain: leaves the reviewed tree alone | keep |
+| `raven-write-tests` | measured gain when read; seldom loads | keep; its guard rule is now in `AGENTS.md` too |
 | `raven-implement-feature` | no gain before the rewording; not isolated since | keep |
 | `raven-commit`, `raven-security-review` | load every time; no gain on one easy task | keep, [test on harder cases](https://github.com/jpease/raven/issues/533) |
-| `raven-debug-failure`, `raven-github-issues`, `raven-write-tests`, `raven-skeleton` | load sometimes; content untested | keep, [reword and retest](https://github.com/jpease/raven/issues/532) |
-| `raven-task-complete`, `raven-codebase-discovery`, `raven-delegate-or-inline` | never loaded on their scenario; content untested | keep, [reword and retest](https://github.com/jpease/raven/issues/532) |
+| `raven-github-issues` | no gain on two tasks | keep until it and its GitLab twin are [folded in](https://github.com/jpease/raven/issues/536) |
+| `raven-task-complete` | no gain on two tasks | trimmed to the final report |
+| `raven-skeleton`, `raven-codebase-discovery` | no gain on two tasks | cut; `AGENTS.md` has their rules |
+| `raven-debug-failure`, `raven-delegate-or-inline` | no gain on two tasks | cut; the unique parts are now docs |
 | the other 11 | untested | keep |
 
 ## Rules that must always hold
