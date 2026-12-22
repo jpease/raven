@@ -1948,10 +1948,10 @@ class DoctorCollisionTests(RavenTestCase):
         (self.dest / ".claude").mkdir(parents=True)
         self.install_path = self.destination / "plugins" / "superpowers" / "6.3.0"
 
-    def _raven_skill(self, name="raven-debug-failure"):
+    def _raven_skill(self, name="raven-write-tests"):
         (self.dest / ".agents" / "skills" / name).mkdir(parents=True, exist_ok=True)
 
-    def _upstream_skill(self, name="systematic-debugging"):
+    def _upstream_skill(self, name="test-driven-development"):
         (self.install_path / "skills" / name).mkdir(parents=True, exist_ok=True)
 
     def _registry(self, *, install_paths=None):
@@ -1990,13 +1990,13 @@ class DoctorCollisionTests(RavenTestCase):
         self._raven_skill()
         self._upstream_skill()
         collisions = self._collisions()
-        self.assertEqual([f.id for f in collisions], ["doctor.sources.collision.debugging"])
+        self.assertEqual([f.id for f in collisions], ["doctor.sources.collision.testing"])
         finding = collisions[0]
         self.assertEqual(finding.severity, Severity.INFO)
         self.assertEqual(finding.category, "Sources")
-        self.assertIn("raven-debug-failure", finding.title)
-        self.assertIn("systematic-debugging", finding.title)
-        self.assertIn("debugging", finding.title)
+        self.assertIn("raven-write-tests", finding.title)
+        self.assertIn("test-driven-development", finding.title)
+        self.assertIn("testing", finding.title)
         self.assertIn("raven", finding.detail)
 
     def test_collision_absent_without_the_raven_skill_directory(self):
@@ -2036,7 +2036,7 @@ class DoctorCollisionTests(RavenTestCase):
         registry = self._registry(install_paths=[other, self.install_path])
         self.assertEqual(
             [f.id for f in self._collisions(registry=registry)],
-            ["doctor.sources.collision.debugging"],
+            ["doctor.sources.collision.testing"],
         )
 
     def test_collision_reports_every_matching_lane_in_table_order(self):
@@ -2058,7 +2058,7 @@ class DoctorCollisionTests(RavenTestCase):
     def test_collision_suppressed_entirely_on_a_codex_only_destination(self):
         codex_only = self.destination / "codex-only"
         (codex_only / ".codex").mkdir(parents=True)
-        (codex_only / ".agents" / "skills" / "raven-debug-failure").mkdir(parents=True)
+        (codex_only / ".agents" / "skills" / "raven-write-tests").mkdir(parents=True)
         self._upstream_skill()
         self.assertEqual(
             sources_findings(codex_only, self._declared(), registry=self._registry()), []
@@ -2069,8 +2069,8 @@ class DoctorCollisionTests(RavenTestCase):
         # sides still collides, so nothing can be reading SKILL.md.
         self._raven_skill()
         self._upstream_skill()
-        self.assertEqual(list((self.dest / ".agents/skills/raven-debug-failure").iterdir()), [])
-        self.assertEqual([f.id for f in self._collisions()], ["doctor.sources.collision.debugging"])
+        self.assertEqual(list((self.dest / ".agents/skills/raven-write-tests").iterdir()), [])
+        self.assertEqual([f.id for f in self._collisions()], ["doctor.sources.collision.testing"])
 
 
 class LaneClaimsTableTests(unittest.TestCase):

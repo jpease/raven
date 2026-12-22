@@ -32,7 +32,7 @@ For projects with an external issue tracker, check `[issue_tracker].platform` in
    - If found: run `raven-session.py --status` and jump to Phase 3
 2. Scan for brownfield signals: source files, dependency manifests, git history, existing configs
 3. Classify: **greenfield** (no existing code) or **brownfield** (existing codebase)
-4. If brownfield: invoke `raven-codebase-discovery` to build architecture context before scoping
+4. If brownfield: map the architecture before scoping, with the `raven-codebase-cartographer` subagent when it would take many searches
 
 ## Phase 2 — Scoping
 
@@ -50,7 +50,7 @@ For projects with an external issue tracker, check `[issue_tracker].platform` in
    - New feature or behavior → `raven-implement-feature`
    - Rename, move, or API change → `raven-safe-refactor`
    - Test coverage gap → `raven-write-tests`
-   - Failing behavior → `raven-debug-failure`
+   - Red check in CI → `.claude/docs/raven-ci-failures.md`
 3. Execute that skill for the current unit
 4. Run `raven-session.py --complete <unit-name>`
    - The checkpoint hook validates this before allowing it to succeed

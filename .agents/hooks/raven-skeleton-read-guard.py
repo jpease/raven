@@ -269,15 +269,13 @@ def main() -> int:
         message = (
             f"Skeleton-first read gate: {path} is large. Get a symbol map first with the "
             "raven-skeleton helper (.agents/scripts/raven-skeleton.py <file>), then call "
-            "read_file with StartLine/EndLine for only the ranges you need. See the "
-            "raven-skeleton skill."
+            "read_file with StartLine/EndLine for only the ranges you need."
         )
     else:
         message = (
             f"Skeleton-first read gate: {path} is large. Get a symbol map first with the "
             "raven-skeleton helper (.claude/scripts/raven-skeleton.py <file>), then Read only "
-            "the ranges you need, or pass offset/limit for a bounded read. See the "
-            "raven-skeleton skill."
+            "the ranges you need, or pass offset/limit for a bounded read."
         )
     return _deny(message, payload)
 
