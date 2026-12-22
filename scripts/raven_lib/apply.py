@@ -340,7 +340,9 @@ def pending_skill_mirror_paths(destination: Path) -> list[str]:
     return pending
 
 
-def mirror_project_skills(destination: Path) -> tuple[list[str], list[str]]:
+def mirror_project_skills(
+    destination: Path, *, gitignore: bool = True
+) -> tuple[list[str], list[str]]:
     """Copy destination-owned skills into `.claude/skills`; report written and diverged.
 
     A project's own skills live beside Raven's under `.agents/skills`, and
@@ -367,7 +369,8 @@ def mirror_project_skills(destination: Path) -> tuple[list[str], list[str]]:
     A source skill that *git* ignores (a machine-local install, e.g. a tool
     that writes its own skills) gets its mirror gitignored too. It still
     reaches Claude Code, which is the point, but a broad `git add` cannot
-    publish a skill the project deliberately kept untracked.
+    publish a skill the project deliberately kept untracked. ``gitignore=False``
+    skips that rule, for a config that excludes `.gitignore`.
 
     A source that is merely *untracked* -- nobody ignored it, nobody added it
     -- gets a mirror on a tracked path, deliberately. `git add -A` would
@@ -405,7 +408,7 @@ def mirror_project_skills(destination: Path) -> tuple[list[str], list[str]]:
     # what a rule does not already cover.
     covered = _git_ignored_skills(destination, SKILLS_COMPAT_PATH, compat_root)
     uncovered = [skill for skill in ignored if skill not in covered]
-    if uncovered:
+    if uncovered and gitignore:
         ensure_skill_mirrors_gitignored(destination, uncovered)
     return mirrored, diverged
 

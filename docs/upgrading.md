@@ -53,6 +53,11 @@ Turning off any other component, or adding an `exclude_paths` entry, stops
 Raven installing and upgrading those files but leaves existing copies in
 place; delete them by hand if you want them gone.
 
+`[exclude]` also covers `.gitignore`, `.gitattributes` and `.ignore`, which
+Raven otherwise adds lines to on every upgrade. With `.gitignore` excluded,
+ignore `.raven/merge/`, `__pycache__/` and `.claude/settings.local.json` some
+other way, such as `.git/info/exclude`.
+
 Raven no longer ships a Gemini CLI adapter; its replacement is the Antigravity
 CLI (`agy`) one. On the first upgrade, Raven rewrites `[components.gemini]` as
 `[components.antigravity]`: `hooks`, `scripts` and `subagents` keep their

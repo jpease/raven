@@ -1137,14 +1137,19 @@ def _write_merge_artifact(path: Path, text: str) -> None:
 
 
 def write_guided_merge_artifacts(
-    destination: Path, entries: dict[str, TemplateEntry], paths: list[str]
+    destination: Path,
+    entries: dict[str, TemplateEntry],
+    paths: list[str],
+    *,
+    gitignore: bool = True,
 ) -> list[str]:
     """Write ``.raven/merge/<path>.raven`` plus a patch/diff for every path needing a guided merge.
 
     Skips a path silently when its entry is missing from ``entries`` or the
     destination file doesn't exist -- both mean there is nothing meaningful to
     merge against. Returns the destination-relative paths of every artifact
-    actually written, for the caller to report.
+    actually written, for the caller to report. ``gitignore=False`` leaves
+    `.gitignore` alone, for a config that excludes it.
     """
     written: list[str] = []
     merge_dir = destination / MERGE_DIR
@@ -1213,7 +1218,7 @@ def write_guided_merge_artifacts(
             written.append(patch_rel)
         if diff_rel:
             written.append(diff_rel)
-    if written:
+    if written and gitignore:
         _ensure_merge_dir_gitignored(destination)
     return written
 

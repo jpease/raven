@@ -24,11 +24,13 @@ from .blocks import (
     ensure_settings_local_gitignored,
     write_guided_merge_artifacts,
 )
-from .config import component_disabled
+from .config import component_disabled, config_excluded
 from .constants import (
     ADOPTABLE_BY_PATH,
     ADOPTABLE_FILES,
     GITATTRIBUTES_PATH,
+    GITIGNORE_PATH,
+    IGNORE_PATH,
     SETTINGS_JSON_PATH,
     SKILLS_COMPAT_PATH,
     AdoptableFile,
@@ -622,7 +624,10 @@ def apply_plan(
     # Gitignore the user's local-overrides layer the moment Raven starts
     # owning settings.json -- fresh install or adoption -- not on every run
     # (see `ensure_settings_local_gitignored`).
-    if SETTINGS_JSON_PATH in plan.will_copy or SETTINGS_JSON_PATH in adopted_targets:
+    gitignore = not config_excluded(GITIGNORE_PATH, config)
+    if gitignore and (
+        SETTINGS_JSON_PATH in plan.will_copy or SETTINGS_JSON_PATH in adopted_targets
+    ):
         ensure_settings_local_gitignored(destination)
 
     # Raven's own skills arrive as ordinary entries above; a skill the project
@@ -630,7 +635,7 @@ def apply_plan(
     # (#274). Mirroring runs on every apply, like the `.ignore` merge below
     # and for the same reason: the source side can change between runs.
     if not component_disabled(SKILLS_COMPAT_PATH, config):
-        _, diverged = mirror_project_skills(destination)
+        _, diverged = mirror_project_skills(destination, gitignore=gitignore)
         if diverged:
             print()
             print_section(
@@ -650,13 +655,14 @@ def apply_plan(
     # (COMPONENT_PATHS registers `.gitattributes` there, see constants.py)
     # so a repo that declined hook enforcement is not handed .gitattributes
     # lines for hooks it never installed.
-    if not component_disabled(GITATTRIBUTES_PATH, config):
+    if not config_excluded(GITATTRIBUTES_PATH, config):
         ensure_gitattributes_lines(destination)
 
-    # Every apply, ungated like the `.ignore` merge below: the bytecode
+    # Every apply, whatever the components, like the `.ignore` merge below: the bytecode
     # appears the first time any shipped Python hook or script runs, which
     # can be long after the install that placed it.
-    ensure_hook_bytecode_gitignored(destination)
+    if gitignore:
+        ensure_hook_bytecode_gitignored(destination)
     failed_orphans: list[str] = []
     # The migrated symlink is already gone, and the path now holds the copies
     # written above -- letting remove_orphans near it would try to unlink a
@@ -671,7 +677,7 @@ def apply_plan(
     # only ever populated by classify_deactivated's unmodified_baseline check).
     failed_deactivated: list[str] = []
     removed_deactivated = remove_orphans(destination, deactivated.removable, failed_deactivated)
-    # `.ignore` merges on every apply like `.gitattributes`, but ungated (#238):
+    # `.ignore` merges on every apply like `.gitattributes`, but no component gates it (#238):
     # its negations cover `.agents/`, `.claude/`, `.codex/` and
     # `.raven/`, which span every component rather than belonging to one, and
     # `.raven/` exists in any installation regardless of what a config turns
@@ -679,7 +685,8 @@ def apply_plan(
     # it does not have, which costs nothing -- an ignore rule for an absent
     # path is inert. The call sits below the removals: its per-agent-copy
     # block reads the files on disk and must see a canonical copy gone.
-    ensure_ignore_lines(destination)
+    if not config_excluded(IGNORE_PATH, config):
+        ensure_ignore_lines(destination)
 
     managed_paths = (
         plan.copied + plan.will_upgrade + plan.overwritten + plan.identical + adopted_targets
@@ -705,7 +712,9 @@ def apply_plan(
             preserve_identical_block_baseline=True,
         )
 
-    merge_artifacts = write_guided_merge_artifacts(destination, entries, plan.guided_merge_paths)
+    merge_artifacts = write_guided_merge_artifacts(
+        destination, entries, plan.guided_merge_paths, gitignore=gitignore
+    )
     # Return exit code 1 if any removals failed, otherwise 0.
     exit_code = 1 if (failed_orphans or failed_deactivated) else 0
     return (

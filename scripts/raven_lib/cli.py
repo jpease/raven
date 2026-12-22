@@ -33,6 +33,7 @@ from .config import (
     ConfigError,
     _update_config_platform,
     component_disabled,
+    config_excluded,
     default_config_text,
     gemini_section_form,
     load_config,
@@ -396,7 +397,15 @@ def _build_run_plan(
     collisions = find_path_collisions(destination, write_paths)
     state_symlinks = find_state_symlink_collisions(
         destination,
-        [CONFIG_PATH.as_posix(), MANIFEST_PATH.as_posix(), *MERGE_ONLY_WRITE_PATHS],
+        [
+            CONFIG_PATH.as_posix(),
+            MANIFEST_PATH.as_posix(),
+            *(
+                path
+                for path in MERGE_ONLY_WRITE_PATHS
+                if config is None or not config_excluded(path, config)
+            ),
+        ],
     )
     backup_conflicts = [
         path

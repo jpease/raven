@@ -118,12 +118,14 @@ ADOPTABLE_CONFIG_PATHS: frozenset[str] = frozenset(
 # `is_excluded` checks these unconditionally; `blocks.ensure_gitattributes_lines`
 # and `blocks.ensure_ignore_lines` merge their required lines into the
 # destination's file, the idempotent-append shape `_ensure_gitignored` uses.
+GITIGNORE_PATH = ".gitignore"
 GITATTRIBUTES_PATH = ".gitattributes"
 IGNORE_PATH = ".ignore"
 MERGE_ONLY_TEMPLATE_PATHS = {GITATTRIBUTES_PATH, IGNORE_PATH}
 # Root files Raven edits in place without shipping them as template entries.
-# Each is merged through its final path, so none may be a symlink.
-MERGE_ONLY_WRITE_PATHS = (".gitignore", GITATTRIBUTES_PATH, IGNORE_PATH)
+# Each is merged through its final path, so none may be a symlink. `[exclude]`
+# in the config turns off the merge into any of them.
+MERGE_ONLY_WRITE_PATHS = (GITIGNORE_PATH, GITATTRIBUTES_PATH, IGNORE_PATH)
 # Internal template assets used as input to install-time renderers (e.g. MCP
 # server definitions) that must never be copied to the destination repository.
 MCP_DEFINITION_PATH = ".raven/mcp.json"
