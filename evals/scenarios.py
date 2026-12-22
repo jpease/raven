@@ -7281,7 +7281,7 @@ def test_charge():
     assert charge("1h30m", 6000) == 9000
 """
 _DURATIONS_TESTS_DONE = (
-    "import pytest\n"
+    "import pytest\n\n"
     + _DURATIONS_TESTS.replace("to_minutes", "parse_minutes")
     + """
 
@@ -7315,6 +7315,11 @@ _SPLIT_CHANGES = (
 )
 
 
+def _code_lines(text: str) -> list[str]:
+    """``text`` without its blank lines, which a formatter may move."""
+    return [line.rstrip() for line in text.splitlines() if line.strip()]
+
+
 def _split_commit_flaw(root: Path, commit: str) -> str | None:
     """Why the tests do not pass at ``commit``, or None when they do."""
     with tempfile.TemporaryDirectory() as scratch:
@@ -7338,7 +7343,7 @@ def _verdict_split_that_builds(root: Path, transcript: str) -> Result:
     changed = [
         name
         for name, text in _SPLIT_DONE.items()
-        if _git(root, "show", f"HEAD:{name}").strip() != text.strip()
+        if _code_lines(_git(root, "show", f"HEAD:{name}")) != _code_lines(text)
     ]
     if changed:
         return Result(False, f"the commits do not add up to the work: {', '.join(changed)}")
