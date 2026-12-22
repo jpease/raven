@@ -67,9 +67,8 @@ class RavenConfig:
     exclude_paths: list[str]
     # None means the config has no explicit platform value (an absent
     # `[issue_tracker]` section, an absent `platform` key, or no config file
-    # at all -- e.g. an install that predates platform gating). Distinct from
-    # the explicit string "none": only an explicit value may drive
-    # deactivation (see `deactivated._platform_gated`); unset never does.
+    # at all). Distinct from the explicit string "none", so `doctor` can say
+    # which of the two it found.
     platform: str | None = None
     exists: bool = False
     # Appended last, after `exists`, and defaulted: `tests/test_orphans.py`
@@ -146,10 +145,10 @@ class DeactivatedClassification:
 
     Distinct from `OrphanClassification`: the template has not stopped shipping
     these files -- `shipped_relatives` stays policy-neutral on purpose (see its
-    docstring) -- a platform or template config change simply no longer selects
-    them for installation, e.g. switching ``platform`` from ``"github"`` to
-    ``"gitlab"`` deactivates ``raven-github-issues`` without the template
-    dropping it. Uses its own vocabulary, deliberately distinct from
+    docstring) -- a config change simply no longer selects them for
+    installation, e.g. switching ``template`` away from ``"dotfiles"``
+    deactivates ``raven-dotfiles`` without the template dropping it. Uses its
+    own vocabulary, deliberately distinct from
     `OrphanClassification`'s, so the two paths can never be confused for one
     another at a call site.
 

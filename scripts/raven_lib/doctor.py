@@ -240,9 +240,8 @@ def _platform_findings(destination: Path, config: RavenConfig) -> list[Finding]:
     """Compare `[issue_tracker] platform` against what the ``origin`` remote implies.
 
     Dogfooding found installs tracking thousands of GitHub issues with
-    `platform` unset or "none", so `raven-github-issues` was never installed --
-    and a skill's absence is precisely what a repository in that state cannot
-    notice. Nothing reported it because nothing looked.
+    `platform` unset or "none", which tells agents the project has no tracker
+    and skips the check that its CLI is installed.
 
     Silent whenever the remote cannot settle the question (no git binary, not a
     repository, no ``origin``, or a host that implies no tracker): "cannot
@@ -266,7 +265,7 @@ def _platform_findings(destination: Path, config: RavenConfig) -> list[Finding]:
                 title="Issue tracker platform not configured for this remote",
                 detail=(
                     f"origin points at {host}, but [issue_tracker] platform is {state}, "
-                    f"so the raven-{implied}-issues skill is not installed"
+                    "so agents are told this project has no issue tracker"
                 ),
                 fix=fix,
             )
@@ -280,7 +279,7 @@ def _platform_findings(destination: Path, config: RavenConfig) -> list[Finding]:
                 title="Issue tracker platform disagrees with this remote",
                 detail=(
                     f"[issue_tracker] platform = {config.platform!r}, but origin points at "
-                    f"{host}, so the installed issue skill is for the wrong tracker"
+                    f"{host}, so agents are pointed at the wrong tracker"
                 ),
                 fix=fix,
             )

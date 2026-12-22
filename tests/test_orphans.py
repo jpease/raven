@@ -146,44 +146,9 @@ class ClassifyOrphansTests(unittest.TestCase):
         self.assertEqual(result.already_gone, [".claude/docs/raven-dropped.md"])
         self.assertEqual(result.will_remove, [])
 
-    def test_platform_gated_file_is_never_in_the_orphan_set(self) -> None:
-        # Regression guard for #97/#160: shipped_relatives is policy-neutral on
-        # purpose, so a file config gating excludes (e.g. a platform mismatch)
-        # must still be counted as shipped, and classify_orphans must never
-        # bucket it as an orphan. Folding config gating into this computation
-        # would regress #97: a platform typo or a transient config-read
-        # failure would then look like a template removal and delete the file.
-        # See raven_lib.deactivated for the distinct classification that
-        # config-gated-but-still-shipped files actually get.
-        template, dest = self._setup()
-        from raven_lib.config import RavenConfig, platform_excluded
-        from raven_lib.hashing import file_sha256
-
-        skill_rel = ".agents/skills/raven-gitlab-issues/SKILL.md"
-        _write(template / skill_rel, "gitlab skill content\n")
-        target = dest / skill_rel
-        _write(target, "gitlab skill content\n")
-        sha = file_sha256(target)
-
-        config = RavenConfig(None, False, {}, {}, {}, [], platform="github")
-        # Confirm the premise: config *would* gate this file out of a fresh
-        # install (that is exactly what makes it a meaningful test case).
-        self.assertTrue(platform_excluded(skill_rel, config))
-
-        self.assertIn(skill_rel, shipped_relatives(template, dest))
-
-        manifest = {
-            "schema": 1,
-            "files": {skill_rel: {"kind": "file", "installedSha256": sha, "sourceSha256": sha}},
-        }
-        result = classify_orphans(template, dest, manifest)
-        self.assertEqual(result.will_remove, [])
-        self.assertEqual(result.orphan_modified, [])
-        self.assertEqual(result.already_gone, [])
-
     def test_template_gated_file_is_never_in_the_orphan_set(self) -> None:
-        # Regression guard for #97/#169 (the template-axis sibling of #160's
-        # platform guard above): shipped_relatives is policy-neutral on
+        # raven-hygiene: allow -- the platform gate these tests covered is gone
+        # Regression guard for #97/#160/#169: shipped_relatives is policy-neutral on
         # purpose, so a file the template gate excludes (a template mismatch)
         # must still be counted as shipped, and classify_orphans must never
         # bucket it as an orphan. Folding config gating into this computation

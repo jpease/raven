@@ -87,12 +87,12 @@ paths = []
 checkpoint_enforcement = true
 
 [issue_tracker]
-# External issue tracker for this project. Controls which issue-tracker
-# workflow skill is active and which CLI raven-tool-bootstrap checks for.
-# This is independent of local session tracking (governed by [lifecycle]).
+# External issue tracker for this project. Tells agents where its issues live
+# and which CLI raven-tool-bootstrap checks for. This is independent of local
+# session tracking (governed by [lifecycle]).
 #
-# platform = "github"   # use raven-github-issues + gh CLI
-# platform = "gitlab"   # use raven-gitlab-issues + glab CLI
+# platform = "github"   # GitHub Issues, through the gh CLI
+# platform = "gitlab"   # GitLab issues, through the glab CLI
 platform = "github"      # dogfooding: raven repo uses GitHub Issues
 
 [sources.superpowers]

@@ -67,8 +67,8 @@ current Claude Code and was reworded.
 
 The numbers show that the agent follows the rules, which is a narrower claim
 than better code. The tasks are small and the model was a single Claude model.
-Most of `AGENTS.md` has no such test. Of the 19 skills, three have a measured
-gain, 11 are untested, and five showed none. If token cost matters more to you
+Most of `AGENTS.md` has no such test. Of the 17 skills, three have a measured
+gain, 10 are untested, and four showed none. If token cost matters more to you
 than these behaviors, Raven is a poor fit.
 
 Part of the cost is fixed. A session that makes no tool calls uses about 5,500

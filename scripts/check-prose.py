@@ -27,7 +27,6 @@ if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
 from gate_limits import limit_lines  # noqa: E402 -- needs the sys.path insert above
-from raven_lib.config import PLATFORM_GATED_SKILLS  # noqa: E402 -- needs the sys.path insert above
 from raven_lib.constants import NON_TEMPLATE_DIRS  # noqa: E402 -- needs the sys.path insert above
 from raven_lib.prose import (  # noqa: E402 -- needs the sys.path insert above
     INLINE_CODE_RE,
@@ -242,10 +241,9 @@ def _agent_text(path: str, text: str) -> str:
 def _load_sets(paths: list[str]) -> list[list[str]]:
     """The agent-loaded paths one destination can hold at once, one list per possible install.
 
-    A destination installs `common/` overlaid by one template tree, and only
-    the issue-tracker skill for its platform; this repository adds its root
-    AGENTS.md to `common/`. Subagent definitions are left out: each loads into
-    its own context, and every harness has its own copy.
+    A destination installs `common/` overlaid by one template tree; this
+    repository adds its root AGENTS.md to `common/`. Subagent definitions are
+    left out: each loads into its own context, and every harness has its own copy.
     """
     paths = [p for p in paths if not any(d in p for d in SUBAGENT_DIRS)]
     common = {p.split("/", 1)[1]: p for p in paths if p.startswith("common/")}
@@ -255,18 +253,7 @@ def _load_sets(paths: list[str]) -> list[list[str]]:
         overlay = dict(common)
         overlay.update((p.split("/", 1)[1], p) for p in paths if p.startswith(f"{tree}/"))
         installs.append(list(overlay.values()))
-    sets: list[list[str]] = []
-    for install in installs:
-        for platform in sorted(set(PLATFORM_GATED_SKILLS.values())):
-            gated_out = [
-                f"/.agents/skills/{skill}/"
-                for skill, needs in PLATFORM_GATED_SKILLS.items()
-                if needs != platform
-            ]
-            chosen = [p for p in install if not any(g in p for g in gated_out)]
-            if chosen not in sets:
-                sets.append(chosen)
-    return sets
+    return installs
 
 
 def cross_file_repeat_findings(docs: list[tuple[str, str]]) -> list[Finding]:

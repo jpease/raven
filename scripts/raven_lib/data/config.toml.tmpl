@@ -164,19 +164,12 @@ checkpoint_enforcement = true
 # read_gate_threshold_lines = 500
 
 [issue_tracker]
-# External issue tracker for this project. Controls which issue-tracker
-# workflow skill is active and which CLI raven-tool-bootstrap checks for.
-# This is independent of local session tracking (governed by [lifecycle]).
+# External issue tracker for this project. Tells agents where its issues live
+# and which CLI raven-tool-bootstrap checks for. This is independent of local
+# session tracking (governed by [lifecycle]).
 #
-# This setting also gates skill installation: raven-github-issues is
-# installed only when platform = "github", and raven-gitlab-issues only
-# when platform = "gitlab".  Neither skill is installed when platform =
-# "none".  Changing platform and running upgrade removes unmodified
-# platform-gated skills that are no longer selected; modified ones are
-# reported and kept.
-#
-# platform = "github"   # use raven-github-issues + gh CLI
-# platform = "gitlab"   # use raven-gitlab-issues + glab CLI
+# platform = "github"   # GitHub Issues, through the gh CLI
+# platform = "gitlab"   # GitLab issues, through the glab CLI
 # platform = "none"     # no external issue tracker
 platform = "${platform}"
 

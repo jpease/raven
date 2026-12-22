@@ -186,11 +186,11 @@ works there and does not isolate the line. GPT was not run without the line.
 | `raven-write-tests` | measured gain when read; seldom loads | keep; its guard rule is now in `AGENTS.md` too |
 | `raven-implement-feature` | no gain before the rewording; not isolated since | keep |
 | `raven-commit`, `raven-security-review` | load every time; no gain on one easy task | keep, [test on harder cases](https://github.com/jpease/raven/issues/533) |
-| `raven-github-issues` | no gain on two tasks | keep until it and its GitLab twin are [folded in](https://github.com/jpease/raven/issues/536) |
+| `raven-github-issues` | no gain on two tasks | cut with its untested GitLab twin; `raven-triage-discovery` has the search for an existing owner |
 | `raven-task-complete` | no gain on two tasks | trimmed to the final report |
 | `raven-skeleton`, `raven-codebase-discovery` | no gain on two tasks | cut; `AGENTS.md` has their rules |
 | `raven-debug-failure`, `raven-delegate-or-inline` | no gain on two tasks | cut; the unique parts are now docs |
-| the other 11 | untested | keep |
+| the other 10 | untested | keep |
 
 ## Rules that must always hold
 

@@ -31,7 +31,7 @@ Claude Code adapter but not the Codex one.
 Omit the language and Raven prompts for it.
 
 `--platform {github,gitlab,none}` sets `[issue_tracker].platform` in the
-config this writes, which gates which skills get installed (default: `none`).
+config this writes, which tells agents where issues live (default: `none`).
 The same flag on `install` updates it in an existing config too. Without it,
 edit `.raven/config.toml` by hand.
 
@@ -154,9 +154,8 @@ recorded at install time. Anything you edited is reported and left in place.
 removal of files the template no longer ships and switching templates.
 
 `upgrade` takes the `--platform`, `--adopt`, `--confirm-template-switch`,
-`--wire-hooks` and `--include-readme` flags `install` takes. A changed
-platform installs or removes the platform-gated issue-tracker skill to match.
-Three flags are upgrade-only:
+`--wire-hooks` and `--include-readme` flags `install` takes. Three flags are
+upgrade-only:
 
 - `--sync-config` appends config sections this install predates to
   `.raven/config.toml`, with their documented defaults. It never changes a

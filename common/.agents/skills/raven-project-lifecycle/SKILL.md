@@ -9,9 +9,10 @@ Lightweight session orchestration for tasks that span multiple units or sessions
 
 For projects with an external issue tracker, check `[issue_tracker].platform` in `.raven/config.toml`:
 
-- `platform = "github"`: use `raven-github-issues` for issue-driven execution alongside this skill
-- `platform = "gitlab"`: use `raven-gitlab-issues` alongside this skill
-- `platform = "none"`: this skill is the sole task tracker
+- `github` or `gitlab`: the issue holds the scope, acceptance criteria and status, through `gh` or `glab`; this skill tracks the local session. Update the issue when the plan changes or work stops partway
+- `none`: this skill is the sole task tracker
+
+When an issue excludes something without saying where the line falls, read the issue on the other side of it before choosing a design.
 
 ## Skip When
 

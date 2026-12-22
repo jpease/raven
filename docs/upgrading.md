@@ -47,9 +47,8 @@ Raven also removes only paths it could have shipped: anything under
 `GEMINI.md`, or a file some current Raven template ships. For a manifest entry
 naming any other path, Raven prints a warning and keeps the file.
 
-Changing `platform` in `.raven/config.toml` works the same way: skills for a
-platform you turned off are removed if untouched, reported and kept if not.
-Turning off a `[components.antigravity]` entry removes its files the same way.
+Turning off a `[components.antigravity]` entry in `.raven/config.toml` works
+the same way: its files are removed if untouched, reported and kept if not.
 Turning off any other component, or adding an `exclude_paths` entry, stops
 Raven installing and upgrading those files but leaves existing copies in
 place; delete them by hand if you want them gone.

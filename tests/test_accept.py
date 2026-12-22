@@ -6,7 +6,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from helpers import RavenTestCase, raven
+from helpers import RavenTestCase, place_deactivated_skill, raven
 from raven_lib.cli import classify_accept_requests
 from raven_lib.doctor import build_doctor_findings
 from raven_lib.render import render_mcp_json
@@ -240,22 +240,14 @@ class AcceptGatedPathTests(RavenTestCase):
     still shipped by the template.
     """
 
-    def _install(self, platform):
+    def _install(self):
         config_path = self.destination / ".raven" / "config.toml"
         config_path.parent.mkdir(parents=True, exist_ok=True)
-        config_path.write_text(
-            raven.default_config_text("python", False, platform), encoding="utf-8"
-        )
+        config_path.write_text(raven.default_config_text("python", False, "none"), encoding="utf-8")
         with contextlib.redirect_stdout(io.StringIO()):
             raven._run(
                 self.destination, raven.load_config(self.destination), "python", False, False, []
             )
-
-    def _switch_platform(self, platform):
-        from raven_lib.config import _update_config_platform
-        from raven_lib.constants import CONFIG_PATH
-
-        _update_config_platform(self.destination / CONFIG_PATH, platform)
 
     def _manifest(self):
         return json.loads(
@@ -268,9 +260,8 @@ class AcceptGatedPathTests(RavenTestCase):
         return fingerprint.sha256
 
     def test_accept_on_gated_path_records_baseline_instead_of_being_skipped(self):
-        self._install("github")
-        rel = ".agents/skills/raven-github-issues/SKILL.md"
-        self._switch_platform("gitlab")
+        self._install()
+        rel, _twin = place_deactivated_skill(self.destination)
 
         with contextlib.redirect_stdout(io.StringIO()) as buf:
             rc = raven.cmd_accept(
@@ -295,7 +286,7 @@ class AcceptGatedPathTests(RavenTestCase):
     def test_accept_still_refuses_genuinely_unmanaged_path(self):
         # Regression guard: the merge is narrowly scoped to gated-but-shipped
         # paths only, never to project-owned / non-Raven files.
-        self._install("github")
+        self._install()
         unmanaged = self.destination / "docs" / "not-ravens.md"
         unmanaged.parent.mkdir(parents=True, exist_ok=True)
         unmanaged.write_text("project-owned\n", encoding="utf-8")

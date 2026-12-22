@@ -656,10 +656,8 @@ class PlatformGatingTests(RavenTestCase):
         self.assertIsNone(config.platform)
 
     def test_load_config_predating_issue_tracker_section_yields_unset_platform(self):
-        # #173 regression: an install whose config predates `[issue_tracker]`
-        # gating entirely (no section at all) must not lose platform-gated
-        # skills on upgrade -- the root cause was this collapsing to "none",
-        # which platform_excluded treats as "exclude every gated skill".
+        # An install whose config predates `[issue_tracker]` reads as unset, so
+        # `doctor` can tell it from an explicit "none" (#173).
         config_path = self.destination / ".raven" / "config.toml"
         config_path.parent.mkdir(parents=True, exist_ok=True)
         config_path.write_text('template = "python"\ninclude_readme = false\n', encoding="utf-8")
@@ -669,8 +667,8 @@ class PlatformGatingTests(RavenTestCase):
     def test_load_config_raises_on_typo_platform_value(self):
         # #173 regression: a hand-edited or corrupted config with an
         # unrecognized platform value (e.g. "gihtub") must raise ConfigError
-        # when loaded, so callers route it through the abort path instead of
-        # ever reaching a deletion decision.
+        # when loaded, so callers route it through the abort path.
+        # raven-hygiene: allow -- the platform gate these tests covered is gone
         config_path = self.destination / ".raven" / "config.toml"
         config_path.parent.mkdir(parents=True, exist_ok=True)
         config_path.write_text(
@@ -678,26 +676,6 @@ class PlatformGatingTests(RavenTestCase):
         )
         with self.assertRaises(raven.ConfigError):
             raven.load_config(self.destination)
-
-    def test_platform_excluded_treats_unset_like_explicit_none(self):
-        # platform_excluded is the install-time gate and must keep its
-        # current effective behavior for unset config: exclude both
-        # issue-tracker skills, same as explicit platform="none" (#173).
-        config_unset = raven.RavenConfig(
-            template="python",
-            include_readme=False,
-            components={},
-            claude_components={},
-            codex_components={},
-            exclude_paths=[],
-            platform=None,
-        )
-        self.assertTrue(
-            raven.platform_excluded(".agents/skills/raven-github-issues/SKILL.md", config_unset)
-        )
-        self.assertTrue(
-            raven.platform_excluded(".agents/skills/raven-gitlab-issues/SKILL.md", config_unset)
-        )
 
     def test_load_config_raises_on_unreadable_file(self):
         # An unreadable config is a damaged install: fail closed with ConfigError
@@ -709,49 +687,10 @@ class PlatformGatingTests(RavenTestCase):
         with self.assertRaises(raven.ConfigError):
             raven.load_config(self.destination)
 
-    def test_github_platform_includes_github_skill(self):
-        entries = self._skill_entries("github")
-        self.assertTrue(
-            any("raven-github-issues" in e for e in entries),
-            f"raven-github-issues not found in entries: {sorted(entries)[:10]}",
-        )
-
-    def test_github_platform_excludes_gitlab_skill(self):
-        entries = self._skill_entries("github")
-        self.assertFalse(
-            any("raven-gitlab-issues" in e for e in entries),
-            "raven-gitlab-issues should be excluded when platform=github",
-        )
-
-    def test_gitlab_platform_includes_gitlab_skill(self):
-        entries = self._skill_entries("gitlab")
-        self.assertTrue(
-            any("raven-gitlab-issues" in e for e in entries),
-            f"raven-gitlab-issues not found in entries: {sorted(entries)[:10]}",
-        )
-
-    def test_gitlab_platform_excludes_github_skill(self):
-        entries = self._skill_entries("gitlab")
-        self.assertFalse(
-            any("raven-github-issues" in e for e in entries),
-            "raven-github-issues should be excluded when platform=gitlab",
-        )
-
-    def test_none_platform_excludes_both_issue_skills(self):
-        entries = self._skill_entries("none")
-        self.assertFalse(
-            any("raven-github-issues" in e for e in entries),
-            "raven-github-issues should be excluded when platform=none",
-        )
-        self.assertFalse(
-            any("raven-gitlab-issues" in e for e in entries),
-            "raven-gitlab-issues should be excluded when platform=none",
-        )
-
     def test_triage_discovery_skill_installs_at_every_platform(self):
-        # Deliberately absent from PLATFORM_GATED_SKILLS: FOLD IN, DROP, and the
-        # sub-agent reporting contract are all tracker-independent, so the skill
-        # must ship even where no issue tracker is configured.
+        # FOLD IN, DROP, and the sub-agent reporting contract are all
+        # tracker-independent, so the skill must ship even where no issue
+        # tracker is configured.
         for platform in ("github", "gitlab", "none"):
             with self.subTest(platform=platform):
                 entries = self._skill_entries(platform)
@@ -759,38 +698,6 @@ class PlatformGatingTests(RavenTestCase):
                     any("raven-triage-discovery" in e for e in entries),
                     f"raven-triage-discovery should install at platform={platform}",
                 )
-
-    def test_platform_excluded_helper_directly(self):
-        config_github = self._make_config("github")
-        config_gitlab = self._make_config("gitlab")
-        config_none = self._make_config("none")
-
-        # github skill gating
-        self.assertFalse(
-            raven.platform_excluded(".agents/skills/raven-github-issues/SKILL.md", config_github)
-        )
-        self.assertTrue(
-            raven.platform_excluded(".agents/skills/raven-github-issues/SKILL.md", config_gitlab)
-        )
-        self.assertTrue(
-            raven.platform_excluded(".agents/skills/raven-github-issues/SKILL.md", config_none)
-        )
-
-        # gitlab skill gating
-        self.assertTrue(
-            raven.platform_excluded(".agents/skills/raven-gitlab-issues/SKILL.md", config_github)
-        )
-        self.assertFalse(
-            raven.platform_excluded(".agents/skills/raven-gitlab-issues/SKILL.md", config_gitlab)
-        )
-        self.assertTrue(
-            raven.platform_excluded(".agents/skills/raven-gitlab-issues/SKILL.md", config_none)
-        )
-
-        # unrelated skills are never excluded by platform
-        self.assertFalse(
-            raven.platform_excluded(".agents/skills/raven-commit/SKILL.md", config_none)
-        )
 
 
 class TemplateGatingTests(RavenTestCase):
@@ -858,7 +765,7 @@ class TemplateGatingTests(RavenTestCase):
 
 
 class PlatformDryRunTests(RavenTestCase):
-    """Fresh-install dry runs must preview --platform gating without writing config."""
+    """An install dry run given --platform must not write it to the config."""
 
     def _install_args(self, dry_run: bool) -> argparse.Namespace:
         return argparse.Namespace(
@@ -871,16 +778,6 @@ class PlatformDryRunTests(RavenTestCase):
             adopt=[],
             platform="github",
         )
-
-    def test_fresh_install_dry_run_previews_platform_gating(self):
-        buffer = io.StringIO()
-        with contextlib.redirect_stdout(buffer):
-            rc = raven.cmd_install(self._install_args(dry_run=True))
-
-        self.assertEqual(rc, 0)
-        output = buffer.getvalue()
-        self.assertIn("raven-github-issues", output)
-        self.assertNotIn("raven-gitlab-issues", output)
 
     def test_fresh_install_dry_run_writes_no_config(self):
         with contextlib.redirect_stdout(io.StringIO()):
@@ -896,15 +793,11 @@ class PlatformDryRunTests(RavenTestCase):
         )
         before = config_path.read_text(encoding="utf-8")
 
-        buffer = io.StringIO()
-        with contextlib.redirect_stdout(buffer):
+        with contextlib.redirect_stdout(io.StringIO()):
             rc = raven.cmd_install(self._install_args(dry_run=True))
 
         self.assertEqual(rc, 0)
         self.assertEqual(config_path.read_text(encoding="utf-8"), before)
-        output = buffer.getvalue()
-        self.assertIn("raven-github-issues", output)
-        self.assertNotIn("raven-gitlab-issues", output)
 
 
 class ComponentSetCoverageTests(unittest.TestCase):

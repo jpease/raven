@@ -660,48 +660,18 @@ def antigravity_component_excluded(relative: str, config: RavenConfig) -> bool:
     )
 
 
-PLATFORM_GATED_SKILLS: dict[str, str] = {
-    "raven-github-issues": "github",
-    "raven-gitlab-issues": "gitlab",
-}
-
 _TEMPLATE_GATED_SKILLS: dict[str, str] = {
     "raven-dotfiles": "dotfiles",
 }
-
-
-def platform_excluded(relative: str, config: RavenConfig) -> bool:
-    """Exclude issue-tracker skills that don't match the configured platform.
-
-    Skills under .agents/skills/<name> (and their derived .claude/skills/<name>
-    twins) are gated: raven-github-issues requires platform=github, and
-    raven-gitlab-issues requires platform=gitlab.  Both are excluded when
-    platform is "none" or unset (``None``) -- for install-time purposes,
-    unset is treated identically to explicit "none".  This exclusion only
-    prevents new installations; it does not decide what happens to a
-    previously-installed skill that is now excluded here.  That is a distinct
-    decision -- the skill is still shipped by the template, just no longer
-    selected by this config -- handled by
-    ``raven_lib.deactivated.classify_deactivated``, which never treats a
-    config-gated file as an orphan (see ``orphans.shipped_relatives``), and
-    additionally never fires on an unset (as opposed to explicit) platform
-    value (see ``deactivated._platform_gated``).
-    """
-    effective_platform = config.platform or "none"
-    for skill_name, required_platform in PLATFORM_GATED_SKILLS.items():
-        is_this_skill = path_within(relative, f".agents/skills/{skill_name}") or path_within(
-            relative, f".claude/skills/{skill_name}"
-        )
-        if is_this_skill and effective_platform != required_platform:
-            return True
-    return False
 
 
 def template_excluded(relative: str, config: RavenConfig) -> bool:
     """Exclude skills that only apply to a specific template type.
 
     Skills under .agents/skills/<name> (and their .claude/skills/<name> twins)
-    are gated by template: raven-dotfiles requires template=dotfiles.
+    are gated by template: raven-dotfiles requires template=dotfiles. This only
+    prevents new installations; ``deactivated.classify_deactivated`` decides
+    what happens to a copy installed earlier.
     """
     for skill_name, required_template in _TEMPLATE_GATED_SKILLS.items():
         is_this_skill = path_within(relative, f".agents/skills/{skill_name}") or path_within(
@@ -713,10 +683,8 @@ def template_excluded(relative: str, config: RavenConfig) -> bool:
 
 
 def config_excluded(relative: str, config: RavenConfig) -> bool:
-    """Whether config excludes ``relative``: by component, platform gate, template gate, or glob."""
+    """Whether config excludes ``relative``: by component, template gate, or glob."""
     if component_disabled(relative, config):
-        return True
-    if platform_excluded(relative, config):
         return True
     if template_excluded(relative, config):
         return True

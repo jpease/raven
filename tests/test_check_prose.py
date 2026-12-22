@@ -241,10 +241,6 @@ class RepeatedSentenceTests(ProseRepoTestCase):
         pairs = {
             "language trees": ("python/.claude/rules/raven-py.md", "go/.claude/rules/raven-go.md"),
             "subagents": ("common/.claude/agents/raven-a.md", "common/.gemini/agents/raven-a.md"),
-            "platforms": (
-                "common/.agents/skills/raven-github-issues/SKILL.md",
-                "common/.agents/skills/raven-gitlab-issues/SKILL.md",
-            ),
         }
         for topic, paths in pairs.items():
             for path in paths:
