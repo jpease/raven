@@ -25,6 +25,8 @@ from .constants import (
     STARTER_TOOL_CONFIG_PATHS,
     _any_exists,
 )
+from .gate_config import overriding_ruff_config
+from .hashing import entry_fingerprint
 from .models import RavenConfig, TemplateEntry
 from .render import (
     can_render_codex_config_toml,
@@ -184,6 +186,38 @@ def iter_template_entries(
     return [entries[key] for key in sorted(entries)]
 
 
+_PYPROJECT = "pyproject.toml"
+
+
+def _without_ruff_tables(entry: TemplateEntry) -> TemplateEntry:
+    """The starter ``pyproject.toml`` with its ruff tables, and comments about them, left out."""
+    kept: list[str] = []
+    in_ruff = False
+    for line in entry.source.read_text(encoding="utf-8").splitlines(keepends=True):
+        if line.startswith("["):
+            in_ruff = line.startswith(("[tool.ruff]", "[tool.ruff."))
+        if not in_ruff and not (line.startswith("#") and "ruff" in line):
+            kept.append(line)
+    return TemplateEntry(
+        relative=entry.relative,
+        source=entry.source,
+        rendered_content="".join(kept).lstrip("\n").encode("utf-8"),
+    )
+
+
+def installed_starter_entry(entry: TemplateEntry, record: object) -> TemplateEntry:
+    """The variant of a starter config that ``record``, its manifest entry, says was installed.
+
+    Decided by the recorded hash instead of by whether a ``ruff.toml`` exists
+    now, so adding or removing one later does not read as template drift.
+    """
+    if entry.relative == _PYPROJECT and isinstance(record, dict):
+        stripped = _without_ruff_tables(entry)
+        if record.get("sourceSha256") == entry_fingerprint(stripped).sha256:
+            return stripped
+    return entry
+
+
 def entries_for_destination(
     template: Path,
     excludes: set[str],
@@ -192,10 +226,11 @@ def entries_for_destination(
 ) -> dict[str, TemplateEntry]:
     """Template entries adjusted for what already exists at ``destination``.
 
-    Two destination-aware rewrites on top of the policy-neutral `iter_template_
+    Three destination-aware rewrites on top of the policy-neutral `iter_template_
     entries` walk. A starter tool config (e.g. ``pyproject.toml``) is dropped
     entirely once the destination already has one, since Raven never re-copies
-    over a project's own config.
+    over a project's own config. A ``pyproject.toml`` installed beside a
+    ``ruff.toml`` leaves out the ruff tables, which ruff would ignore.
 
     And the ``.claude/skills`` symlink entry is always replaced with individual
     file copies (#274). The template keeps the link -- it is how one skill tree
@@ -213,6 +248,8 @@ def entries_for_destination(
     for relative in STARTER_TOOL_CONFIG_PATHS:
         if relative in entries and _any_exists(destination / relative):
             entries.pop(relative)
+    if _PYPROJECT in entries and overriding_ruff_config(destination) is not None:
+        entries[_PYPROJECT] = _without_ruff_tables(entries[_PYPROJECT])
 
     skills_entry = entries.get(SKILLS_COMPAT_PATH)
     if skills_entry and skills_entry.copy_as_symlink:

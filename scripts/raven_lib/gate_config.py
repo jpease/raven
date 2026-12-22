@@ -592,18 +592,37 @@ def gutting_reasons(settings: dict, tools: tuple, recipes: tuple) -> list:
     return reasons
 
 
+def _extends_pyproject(ruff_settings: dict) -> bool:
+    return "pyproject.toml" in str(ruff_settings.get("ruff.extend", ""))
+
+
+def overriding_ruff_config(destination: Path) -> str | None:
+    """The standalone file ruff reads in place of `[tool.ruff]`, or None when the table counts.
+
+    A standalone file that extends `pyproject.toml` builds on the table, so it
+    does not override it.
+    """
+    for name in (".ruff.toml", "ruff.toml"):
+        path = destination / name
+        if path.is_file():
+            return None if _extends_pyproject(read_config(path, "toml", "ruff")) else name
+    return None
+
+
 def read_project_settings(destination: Path) -> dict:
     """Merge every config file `destination` holds into one normalized settings dict.
 
     Files are read in `CONFIG_FILES` order, later ones winning. Ruff reads one
     file and ignores the rest, so a `ruff.toml` replaces every ruff key a
-    `[tool.ruff]` table in `pyproject.toml` set, including those it leaves out.
+    `[tool.ruff]` table in `pyproject.toml` set, including those it leaves out,
+    unless it extends that file.
     """
     merged: dict = {}
     for name, fmt, prefix in CONFIG_FILES:
         path = destination / name
         if path.is_file():
-            if prefix == "ruff":
+            settings = read_config(path, fmt, prefix)
+            if prefix == "ruff" and not _extends_pyproject(settings):
                 merged = {k: v for k, v in merged.items() if not k.startswith("ruff.")}
-            merged.update(read_config(path, fmt, prefix))
+            merged.update(settings)
     return merged

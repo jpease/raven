@@ -13,7 +13,7 @@ from pathlib import Path
 
 from .config import ConfigError, load_config
 from .findings import Finding, Severity
-from .gate_config import gutting_reasons, read_project_settings
+from .gate_config import gutting_reasons, overriding_ruff_config, read_project_settings
 from .gate_run import gate_compliance_findings
 from .gates import GateSpec, gate_spec_for, load_gate_specs, recipe_present
 from .git_hooks import git_hooks_dir, is_raven_shim_text
@@ -579,7 +579,10 @@ def _check_reach_findings(text: str, spec: GateSpec, template: str | None) -> li
 def _config_signal_findings(destination: Path, spec: GateSpec) -> list[Finding]:
     """Report whether each gate tool config file exists and holds its expected setting."""
     findings: list[Finding] = []
-    for file, substring in spec.config_signals:
+    for signal_file, signal in spec.config_signals:
+        file, substring = signal_file, signal
+        if signal == "[tool.ruff]" and (standalone := overriding_ruff_config(destination)):
+            file, substring = standalone, None
         target = destination / file
         read_error: str | None = None
         if target.is_file():
