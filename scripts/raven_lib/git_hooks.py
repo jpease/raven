@@ -353,12 +353,17 @@ def install_git_hooks(destination: Path) -> list[str]:
             file=sys.stderr,
         )
         return []
+    runs_in_place = hooks_dir.resolve() == git_hooks_src.resolve()
     installed: list[str] = []
     for name in SHIPPED_HOOKS:
         hook_src = git_hooks_src / name
         if hook_src.is_symlink() or not hook_src.is_file():
             continue
         hook_src.chmod(hook_src.stat().st_mode | 0o111)
+        if runs_in_place:
+            # `core.hooksPath` names `.raven/git-hooks`; a shim here would replace the hook.
+            installed.append(name)
+            continue
         hook_link = hooks_dir / hook_src.name
         shim = hook_shim_text(hook_src.name)
         is_symlink = hook_link.is_symlink()

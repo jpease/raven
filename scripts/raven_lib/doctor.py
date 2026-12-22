@@ -1430,6 +1430,22 @@ def _hook_link_finding(hook_src: Path, hook_link: Path) -> Finding:
             id=base_id, severity=Severity.WARN, category=_HOOKS, title=title, detail=detail, fix=fix
         )
 
+    # `core.hooksPath` can name `.raven/git-hooks` itself: Git runs the shipped
+    # hook in place, so there is no shim to look for and nothing to remove.
+    if hook_link.parent.resolve() == hook_src.parent.resolve():
+        if not os.access(hook_src, os.X_OK):
+            return warn(
+                f"{name} is not executable",
+                f"{hook_src} is missing the executable bit, so Git skips it",
+            )
+        return Finding(
+            id=base_id,
+            severity=Severity.OK,
+            category=_HOOKS,
+            title=f"{name} installed",
+            detail=f"core.hooksPath runs {hook_src} directly",
+        )
+
     if not hook_link.is_symlink():
         if hook_link.exists():
             text = _read_text_or_none(hook_link)
