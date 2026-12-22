@@ -43,6 +43,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from collections import Counter
 from collections.abc import Callable
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from dataclasses import asdict, dataclass, replace
@@ -207,23 +208,48 @@ def _agy_command(task: str, model: str | None = None, effort: str | None = None)
     ]
 
 
+def _omp_command(task: str, model: str | None = None, effort: str | None = None) -> list[str]:
+    pins = [
+        part
+        for flag, value in (("--model", model), ("--thinking", effort))
+        if value is not None
+        for part in (flag, value)
+    ]
+    return [
+        "omp",
+        "-p",
+        "--mode",
+        "json",
+        "--no-session",
+        "--no-title",
+        "--auto-approve",
+        # Without it, print mode can exit while a subagent is still working.
+        "--wait-async",
+        *pins,
+        task,
+    ]
+
+
 AGENTS = {
     "claude": _claude_command,
     "codex": _codex_command,
     "agy": _agy_command,
+    "omp": _omp_command,
 }
 
 
 def agent_command(
     agent: str, task: str, model: str | None = None, effort: str | None = None
 ) -> list[str]:
-    """The command for one run; agy takes ``model`` and ``effort`` as flags.
+    """The command for one run; agy and omp take ``model`` and ``effort`` as flags.
 
     Codex reads them from its private home instead (`codex_home`), and Claude
     takes neither.
     """
     if agent == "agy":
         return _agy_command(task, model, effort)
+    if agent == "omp":
+        return _omp_command(task, model, effort)
     return AGENTS[agent](task)
 
 
@@ -295,6 +321,23 @@ def agy_home(scratch: Path) -> Path:
     return home
 
 
+def omp_home(scratch: Path) -> Path:
+    """Write a throwaway `$HOME` for omp that reuses only the operator's sign-in.
+
+    omp reads user-wide context files, skills, rules and MCP servers from its
+    own directory and from other agents' (`~/.claude`, `~/.agents`), so the
+    whole home is replaced. Sign-in lives in `agent.db`, which is linked,
+    never copied. Checked live with omp 19.8.9, 2026-12-21: a session in this
+    home saw the project's `AGENTS.md` and skills and none of the operator's.
+    """
+    agent_dir = scratch / "omp-home" / ".omp" / "agent"
+    agent_dir.mkdir(parents=True, exist_ok=True)
+    store = Path.home() / ".omp" / "agent" / "agent.db"
+    if store.is_file():
+        (agent_dir / "agent.db").symlink_to(store)
+    return scratch / "omp-home"
+
+
 #: The identity `build_fixture` configures in a fixture repository and every
 #: agent session commits under, so a commit made in either reads the same.
 FIXTURE_GIT_NAME = "Raven Eval"
@@ -332,6 +375,13 @@ def _agent_env(
         return env
     if agent == "agy":
         env["HOME"] = str(agy_home(scratch))
+        return env
+    if agent == "omp":
+        env["HOME"] = str(omp_home(scratch))
+        # Set by an omp session that runs the harness, these point back at the
+        # operator's own profile and settings.
+        for name in [name for name in env if name.startswith(("OMP_", "PI_"))]:
+            del env[name]
         return env
     # `--setting-sources project` keeps the operator's settings out, but not the
     # claude.ai account connectors: they attach to whichever arm configures any
@@ -450,6 +500,116 @@ def _agy_usage(transcript: str) -> tuple[int, int, float | None] | None:
         + usage.get("output_tokens", 0)
     )
     return total, usage.get("output_tokens", 0), None
+
+
+#: omp tool name -> the Claude Code name the graders look for.
+_OMP_TOOLS = {"bash": "Bash", "read": "Read", "edit": "Edit", "write": "Write", "task": "Agent"}
+
+
+def _omp_tool_input(name: str, arguments: dict, cwd: str) -> dict:
+    """One omp tool call's arguments in Claude Code's shape.
+
+    A Bash call starts in the session's directory every time, where Claude
+    Code's shell keeps its place, so each command gets an explicit `cd` back.
+    A read without `:raw` is cut to a page or a symbol map, so it counts as
+    bounded; `:raw` with no line range asks for the whole file.
+    """
+    if name == "bash" and isinstance(arguments.get("command"), str):
+        return {**arguments, "command": f"cd {shlex.quote(cwd)}; {arguments['command']}"}
+    if name == "read" and isinstance(arguments.get("path"), str):
+        path, _, selector = arguments["path"].partition(":")
+        if "://" in arguments["path"]:
+            return {"file_path": arguments["path"], "limit": 0}
+        return {"file_path": path} if selector == "raw" else {"file_path": path, "limit": 0}
+    return arguments
+
+
+def omp_as_claude(transcript: str) -> str:
+    """Turn omp's `--mode json` stream into the Claude events the graders read.
+
+    One translation keeps every verdict, token count and breakdown on a
+    single shape. A subagent's own calls and tokens are not in omp's stream,
+    so a run that delegates reports less than it used. A run with no
+    `agent_end`, or whose last reply stopped on an error, becomes an error
+    result, which the harness counts as a tooling failure.
+    """
+    lines: list[dict] = []
+    totals: Counter[str] = Counter()
+    cwd = reply = ""
+    model: str | None = None
+    cost = 0.0
+    error: str | None = "omp ended without an agent_end event"
+    failed: str | None = None
+    for line in transcript.splitlines():
+        if not line.startswith("{"):
+            continue
+        try:
+            event = json.loads(line)
+        except ValueError:
+            continue
+        kind = event.get("type")
+        if kind == "session":
+            cwd = event.get("cwd", "")
+        elif kind == "agent_end":
+            error = None
+        message = event.get("message") if kind == "message_end" else None
+        if not isinstance(message, dict):
+            continue
+        if message.get("role") == "toolResult":
+            block = {
+                "type": "tool_result",
+                "tool_use_id": message.get("toolCallId"),
+                "is_error": bool(message.get("isError")),
+                "content": message.get("content"),
+            }
+            lines.append({"type": "user", "message": {"content": [block]}})
+        elif message.get("role") == "assistant":
+            model = message.get("model") or model
+            used = message.get("usage") or {}
+            usage = {
+                "input_tokens": used.get("input", 0),
+                "cache_creation_input_tokens": used.get("cacheWrite", 0),
+                "cache_read_input_tokens": used.get("cacheRead", 0),
+                "output_tokens": used.get("output", 0),
+            }
+            totals.update(usage)
+            cost += (used.get("cost") or {}).get("total", 0)
+            content: list[dict] = []
+            for block in message.get("content") or []:
+                if block.get("type") == "text":
+                    content.append({"type": "text", "text": block["text"]})
+                elif block.get("type") == "toolCall":
+                    name = block["name"]
+                    arguments = _omp_tool_input(name, block.get("arguments") or {}, cwd)
+                    content.append(
+                        {
+                            "type": "tool_use",
+                            "id": block["id"],
+                            "name": _OMP_TOOLS.get(name, name),
+                            "input": arguments,
+                        }
+                    )
+            text = "\n\n".join(block["text"] for block in content if block["type"] == "text")
+            reply = text or reply
+            failed = None
+            if message.get("stopReason") in ("error", "aborted"):
+                failed = str(message.get("errorMessage") or message["stopReason"])
+            lines.append(
+                {
+                    "type": "assistant",
+                    "message": {"id": f"omp-{len(lines)}", "usage": usage, "content": content},
+                }
+            )
+    init = {"type": "system", "subtype": "init", "cwd": cwd, "model": model}
+    problem = error or failed
+    result = {
+        "type": "result",
+        "is_error": problem is not None,
+        "result": problem or reply,
+        "usage": totals,
+        "total_cost_usd": cost,
+    }
+    return "\n".join(json.dumps(event) for event in [init, *lines, result])
 
 
 USAGE_EXTRACTORS = {
@@ -783,6 +943,9 @@ def run_one(
         if transcripts is not None:
             save_transcript(transcripts, scenario.name, arm, trial, transcript)
 
+        if agent == "omp":
+            transcript = omp_as_claude(transcript)
+            agent = "claude"
         agent_error = _agent_error(agent, transcript)
         if agent_error is not None:
             cli_version, model = transcript_meta(transcript, model)
@@ -1538,8 +1701,8 @@ def main() -> int:
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     parser.add_argument("--agent", choices=sorted(AGENTS), required=True)
-    parser.add_argument("--model", help="pin the model (--agent codex or agy only)")
-    parser.add_argument("--effort", help="pin the reasoning effort (--agent codex or agy only)")
+    parser.add_argument("--model", help="pin the model (not with --agent claude)")
+    parser.add_argument("--effort", help="pin the reasoning effort (not with --agent claude)")
     parser.add_argument("--trials", type=int, default=1, help="runs per arm (default 1)")
     parser.add_argument("--scenario", action="append", help="run only these (repeatable)")
     parser.add_argument(
@@ -1615,10 +1778,10 @@ def main() -> int:
         help="print each selected scenario's command and the trial isolation, then exit",
     )
     args = parser.parse_args()
-    if args.agent not in ("codex", "agy"):
+    if args.agent == "claude":
         for flag in ("model", "effort"):
             if getattr(args, flag) is not None:
-                parser.error(f"--{flag} is only supported with --agent codex or agy")
+                parser.error(f"--{flag} is not supported with --agent claude")
 
     if args.out and args.trials < MIN_PUBLISHED_TRIALS:
         print(

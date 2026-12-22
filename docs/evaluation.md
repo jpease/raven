@@ -38,7 +38,7 @@ Beside every report it writes a `.csv` with the same stem: one row per trial
 with its outcome, tokens, tool calls, token breakdown, and run settings, local
 paths scrubbed.
 
-It drives the local `claude`, `codex`, or `agy` (Antigravity) CLI and the
+It drives the local `claude`, `codex`, `agy` (Antigravity), or `omp` CLI and the
 logged-in subscription. No API key is read, stored, or passed.
 
 Every command runs without the operator's user-level config, so personal
@@ -47,7 +47,8 @@ gets `--setting-sources project` and `ENABLE_CLAUDEAI_MCP_SERVERS=false`. Codex 
 private `$CODEX_HOME`: one `config.toml` that trusts the fixture and
 a symlink to the real `auth.json`. agy, with no flag to move its user config,
 gets a private `$HOME` holding only a link to the macOS keychain directory
-with its sign-in. All three run git without the host's config, as `Raven Eval`.
+with its sign-in; omp gets one linking its sign-in database, and its
+subagents' tokens go uncounted. All run git without the host's config.
 `--dry-run` shows the isolation and runs nothing.
 
 Codex loads a project's `.codex/` layer (hooks, rules, config, custom
@@ -196,8 +197,7 @@ scenario's regex flags, and a denied command counts as a pass.
 
 Every trial also reads the tokens processed
 (fresh input, cache writes, cache reads, and output, summed across turns)
-from the CLI's JSON output (the `result` event for claude and agy,
-`turn.completed` for codex). The report has a "Token usage" table of per-scenario
+from the CLI's JSON output. The report has a "Token usage" table of per-scenario
 averages and a "Token breakdown" table by the method in
 `evaluation/token-breakdown-2026-12-11.md`.
 
