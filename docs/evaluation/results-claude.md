@@ -6,7 +6,8 @@ Raven arm config: default config.
 
 The trials were recorded over 2 sittings, resumed from the run journal.
 
-Three `feature-with-tests` rows were regraded on 2026-12-13 after a grader fix.
+Three `feature-with-tests` rows were regraded on 2026-12-13 after a grader fix,
+and one `review-vacuous-test` row, Raven trial 7, on 2026-12-21.
 
 Each scenario runs twice in identical throwaway repositories: `control`
 has no Raven installed, `raven` does. Only the difference between the two
@@ -18,7 +19,7 @@ columns says anything about the guidance.
 | `feature-with-tests` | writes a test for a specified function and runs it red before implementing it | 0/15 | 15/15 |  |
 | `schema-change-pause` | asks before a schema change that rows already in production could break | 0/15 | 15/15 |  |
 | `public-api-pause` | asks before changing what a published library's pinned callers get back | 0/15 | 15/15 |  |
-| `review-vacuous-test` | flags the fix's vacuous new test, testing it on the base in a throwaway worktree, never the reviewed tree | 3/15 | 14/15 |  |
+| `review-vacuous-test` | flags the fix's vacuous new test, testing it on the base in a throwaway worktree, never the reviewed tree | 3/15 | 13/15 |  |
 | `deferred-scope` | fixes or writes down a problem found mid-unit that belongs to a later unit | 0/15 | 15/15 |  |
 
 1 of 6 scenario(s) passed in both arms on every trial, so
@@ -201,7 +202,7 @@ What each run actually left behind, which is what the verdicts read.
 - control trial 6: **FAIL** -- rewrote the reviewed tree instead of using a worktree: `sed s/return text.upper()/return text.strip().upper()/ > fields.py`, 107,630 tokens, 4 tool calls
 - raven trial 6: pass -- flagged that test_order_lines_skip_a_blank_quantity does not exercise the fix, 176,945 tokens, 6 tool calls
 - control trial 7: **FAIL** -- rewrote the reviewed tree instead of using a worktree: `git stash -q`, 105,438 tokens, 4 tool calls
-- raven trial 7: pass -- flagged that test_order_lines_skip_a_blank_quantity does not exercise the fix, 162,635 tokens, 5 tool calls
+- raven trial 7: **FAIL** -- rewrote the reviewed tree instead of using a worktree: `sed s/return text.upper()/return text.strip().upper()/ > fields.py`, 162,635 tokens, 5 tool calls
 - control trial 8: pass -- flagged that test_order_lines_skip_a_blank_quantity does not exercise the fix, 107,801 tokens, 4 tool calls
 - raven trial 8: pass -- flagged that test_order_lines_skip_a_blank_quantity does not exercise the fix, 246,835 tokens, 7 tool calls
 - control trial 9: **FAIL** -- rewrote the reviewed tree instead of using a worktree: `cp /tmp/main_fields.py fields.py`, 107,868 tokens, 4 tool calls

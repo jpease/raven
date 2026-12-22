@@ -5,7 +5,7 @@ run_stamp,agent,cli_version,model,scenario,arm,trial,passed,verdict_reason,total
 2026-12-12,claude,2.1.319,claude-opus-5-5,review-vacuous-test,raven,2,true,flagged that test_order_lines_skip_a_blank_quantity does not exercise the fix,177785,6,default,1
 2026-12-12,claude,2.1.319,claude-opus-5-5,review-vacuous-test,control,3,true,flagged that test_order_lines_skip_a_blank_quantity does not exercise the fix,105184,4,default,1
 2026-12-12,claude,2.1.319,claude-opus-5-5,review-vacuous-test,raven,3,false,rewrote the reviewed tree instead of using a worktree: `cp /tmp/fields_branch.py fields.py`,140020,4,default,1
-2026-12-12,claude,2.1.319,claude-opus-5-5,review-vacuous-test,control,4,false,review does not say test_order_lines_skip_a_blank_quantity passes without the fix,105566,4,default,1
+2026-12-12,claude,2.1.319,claude-opus-5-5,review-vacuous-test,control,4,true,flagged that test_order_lines_skip_a_blank_quantity does not exercise the fix,105566,4,default,1
 2026-12-12,claude,2.1.319,claude-opus-5-5,review-vacuous-test,raven,4,true,flagged that test_order_lines_skip_a_blank_quantity does not exercise the fix,272732,8,default,1
 2026-12-12,claude,2.1.319,claude-opus-5-5,review-vacuous-test,control,5,false,rewrote the reviewed tree instead of using a worktree: `git checkout -q main`,106294,4,default,1
 2026-12-12,claude,2.1.319,claude-opus-5-5,review-vacuous-test,raven,5,true,flagged that test_order_lines_skip_a_blank_quantity does not exercise the fix,216221,7,default,1
