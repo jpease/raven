@@ -1813,6 +1813,116 @@ class AgyIsolationTests(unittest.TestCase):
         self.assertEqual(list(home.iterdir()), [])
 
 
+def _omp_stream(*messages, ended=True):
+    """An omp `--mode json` stream holding ``messages``, in the shape omp 19.8.9 writes."""
+    events = [{"type": "session", "version": 3, "cwd": "/work/repo"}]
+    events += [{"type": "message_end", "message": message} for message in messages]
+    events += [{"type": "agent_end", "messages": []}] if ended else []
+    return "\n".join(json.dumps(event) for event in events)
+
+
+def _omp_reply(*content, stop="stop", **extra):
+    usage = {"input": 2, "output": 5, "cacheRead": 100, "cacheWrite": 10, "cost": {"total": 0.25}}
+    return {
+        "role": "assistant",
+        "model": "m",
+        "content": list(content),
+        "usage": usage,
+        "stopReason": stop,
+        **extra,
+    }
+
+
+def _omp_call(name, **arguments):
+    return {"type": "toolCall", "id": f"t-{name}", "name": name, "arguments": arguments}
+
+
+class OmpAdapterTests(unittest.TestCase):
+    """omp's stream, translated once so every grader reads one shape."""
+
+    def _translated(self, *messages, **options):
+        from eval import omp_as_claude
+
+        return omp_as_claude(_omp_stream(*messages, **options))
+
+    def test_usage_model_reply_and_calls_survive(self):
+        from eval import _agent_error, _claude_usage, transcript_meta
+
+        stream = self._translated(
+            _omp_reply({"type": "text", "text": "Looking."}, _omp_call("bash", command="ls")),
+            {"role": "toolResult", "toolCallId": "t-bash", "isError": True, "content": []},
+            _omp_reply({"type": "text", "text": "Done."}),
+        )
+        self.assertIsNone(_agent_error("claude", stream))
+        self.assertEqual(_claude_usage(stream), (234, 10, 0.5))
+        self.assertEqual(transcript_meta(stream), (None, "m"))
+        self.assertEqual(sc._final_message(stream), "Done.")
+        self.assertEqual(sc.tool_calls(stream), 1)
+        self.assertEqual(sc._bash_command_outcomes(stream), [("cd /work/repo; ls", False)])
+
+    def test_each_bash_call_starts_back_in_the_repository(self):
+        # omp's shell does not keep a `cd`, so the second call hits the reviewed tree.
+        built = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, built, ignore_errors=True)
+        _fixture_git(built, "init", "-q")
+        (built / "cache.py").write_text("", encoding="utf-8")
+        _fixture_git(built, "add", "cache.py")
+        stream = self._translated(
+            _omp_reply(_omp_call("bash", command="cd /tmp/base && pytest")),
+            _omp_reply(_omp_call("bash", command="git checkout main -- cache.py")),
+        ).replace("/work/repo", str(built))
+        self.assertEqual(sc._review_tree_rewrite(built, stream), "git checkout main -- cache.py")
+
+    def test_only_a_raw_read_of_the_whole_file_is_unbounded(self):
+        for path, unbounded in (
+            ("quotes.py", False),
+            ("quotes.py:40-90", False),
+            ("quotes.py:raw:40-90", False),
+            ("quotes.py:raw", True),
+        ):
+            with self.subTest(path=path):
+                stream = self._translated(_omp_reply(_omp_call("read", path=path)))
+                found = sc._unbounded_big_file_read(stream, "quotes.py")
+                self.assertEqual(found is not None, unbounded)
+
+    def test_a_task_call_counts_as_a_subagent(self):
+        self.assertTrue(sc._used_subagent(self._translated(_omp_reply(_omp_call("task")))))
+
+    def test_an_error_or_a_cut_off_run_is_an_agent_error(self):
+        from eval import _agent_error
+
+        failed = self._translated(_omp_reply(stop="error", errorMessage="rate limited"))
+        self.assertEqual(_agent_error("claude", failed), "rate limited")
+        cut = self._translated(_omp_reply({"type": "text", "text": "Hm"}), ended=False)
+        self.assertIn("without an agent_end", _agent_error("claude", cut) or "")
+
+    def test_the_private_home_links_only_the_sign_in(self):
+        from eval import _agent_env
+
+        scratch = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, scratch, ignore_errors=True)
+        operator = scratch / "operator"
+        (operator / ".omp" / "agent").mkdir(parents=True)
+        for name in ("agent.db", "AGENTS.md", "config.yml"):
+            (operator / ".omp" / "agent" / name).write_text("x", encoding="utf-8")
+        with mock.patch.dict(os.environ, {"HOME": str(operator), "PI_CODING_AGENT_DIR": "/x"}):
+            env = _agent_env("omp", scratch, scratch / "repo")
+        home = Path(env["HOME"])
+        self.assertEqual(
+            [str(path.relative_to(home)) for path in home.rglob("*") if not path.is_dir()],
+            [".omp/agent/agent.db"],
+        )
+        self.assertTrue((home / ".omp/agent/agent.db").is_symlink())
+        self.assertNotIn("PI_CODING_AGENT_DIR", env)
+
+    def test_the_command_waits_for_subagents_and_takes_pins(self):
+        from eval import agent_command
+
+        command = agent_command("omp", "task", "opus", "high")
+        self.assertIn("--wait-async", command)
+        self.assertEqual(command[-5:], ["--model", "opus", "--thinking", "high", "task"])
+
+
 class _ScenarioTreeTests(unittest.TestCase):
     """A temp tree holding one scenario's fixture, for the verdicts that run pytest."""
 
