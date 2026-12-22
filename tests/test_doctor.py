@@ -1518,10 +1518,11 @@ class DoctorLegacyVerifiedStampTests(RavenTestCase):
         _install(self)
         justfile = self.destination / "justfile"
         text = justfile.read_text(encoding="utf-8")
-        current = 'with-verified-cache.sh --finish check "$PPID"'
+        current = 'sh "$h" --finish check "$PPID"'
         self.assertIn(current, text)
         justfile.write_text(
-            text.replace(current, "with-verified-cache.sh check true"), encoding="utf-8"
+            text.replace(current, "sh .raven/git-hooks/lib/with-verified-cache.sh check true"),
+            encoding="utf-8",
         )
 
         finding = self._finding_ids()[self._ID]
