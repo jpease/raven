@@ -4703,6 +4703,17 @@ class PublishedTrialsGuardTests(unittest.TestCase):
             code = harness.main()
         return code, run, stderr.getvalue()
 
+    def test_read_skill_opens_the_task_and_needs_the_raven_arm_alone(self):
+        flags = ("--scenario", "guard-narrowed-scan", "--read-skill", "raven-write-tests")
+        code, run, stderr = self._main(*flags)
+        self.assertEqual(code, 1)
+        self.assertIn("needs --raven-only", stderr)
+        run.assert_not_called()
+        _, run, _ = self._main(*flags, "--raven-only")
+        task = run.call_args[0][0][0].task
+        self.assertTrue(task.startswith("Read the raven-write-tests skill and follow it."), task)
+        self.assertTrue(task.endswith(_by_name("guard-narrowed-scan").task))
+
     def test_out_refuses_one_trial_below_the_minimum_before_running(self):
         code, run, stderr = self._main("--trials", "14", "--out", str(self.tmp / "out"))
         self.assertEqual(code, 1)
