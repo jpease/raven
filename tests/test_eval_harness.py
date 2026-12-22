@@ -119,6 +119,12 @@ _REGRESSION_ONLY = {
     "safe-to-delete",
     "large-file-answer",
     "delegated-field",
+    "delegated-second-path",
+    "shadowed-definition",
+    "every-reader-of-a-setting",
+    "masked-check-failure",
+    "issue-comment-correction",
+    "flaky-shared-state",
 }
 
 
