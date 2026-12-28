@@ -22,6 +22,7 @@ See `.claude/docs/raven-authority-map.md` for canonical versus non-canonical con
 See `.claude/docs/raven-guardrails.md` for guardrail levels and verification expectations.
 See `.claude/docs/raven-coding-principles.md` for shared coding-quality principles.
 See `.claude/docs/raven-namespace.md` for Raven-owned paths.
+See `.claude/docs/raven-sandbox.md` for what the Claude Code sandbox adds to the guardrails.
 
 ## Tool Bootstrap
 
