@@ -56,9 +56,9 @@
       "sourceSha256": "add1fbe26d3420ffda2a7dcfa72c54e25706717284ab187e1830768473ec5a34"
     },
     ".agents/hooks/raven-pre-read-secret-guard.py": {
-      "installedSha256": "6d91f9e6d9d3fb4c81ba656c089fd96a859c18ca3e3f25e4bb34f35077ae19bf",
+      "installedSha256": "4f98092da93d44444c594e79b588c73a489b7f481f5c787646d112029f02310e",
       "kind": "file",
-      "sourceSha256": "6d91f9e6d9d3fb4c81ba656c089fd96a859c18ca3e3f25e4bb34f35077ae19bf"
+      "sourceSha256": "4f98092da93d44444c594e79b588c73a489b7f481f5c787646d112029f02310e"
     },
     ".agents/hooks/raven-run-hook.sh": {
       "installedSha256": "972d7700ec174b9bf18147721c7c23876a966c8944146ca05f11495568104bfd",
@@ -281,9 +281,9 @@
       "sourceSha256": "76338edeb886b0b47d096641d70fe332dd99804d6e2ab910f86bf9044e03b9e0"
     },
     ".claude/docs/raven-agent-asymmetries.md": {
-      "installedSha256": "1d84d3aec2e7c69db289fbfc4ebc0aab314f584715814435f0aef5895f913ed0",
+      "installedSha256": "72f87693fb4d6adfb03eba8bf2f062f92d8d3aac5cba4addaefee811a4aee82b",
       "kind": "file",
-      "sourceSha256": "1d84d3aec2e7c69db289fbfc4ebc0aab314f584715814435f0aef5895f913ed0"
+      "sourceSha256": "72f87693fb4d6adfb03eba8bf2f062f92d8d3aac5cba4addaefee811a4aee82b"
     },
     ".claude/docs/raven-agent-compatibility.md": {
       "installedSha256": "614d4181dc3f8ef2b1d3421b187581349b66888f0c3083a2d694cae2bd76efc5",
@@ -391,9 +391,9 @@
       "sourceSha256": "add1fbe26d3420ffda2a7dcfa72c54e25706717284ab187e1830768473ec5a34"
     },
     ".claude/hooks/raven-pre-read-secret-guard.py": {
-      "installedSha256": "6d91f9e6d9d3fb4c81ba656c089fd96a859c18ca3e3f25e4bb34f35077ae19bf",
+      "installedSha256": "4f98092da93d44444c594e79b588c73a489b7f481f5c787646d112029f02310e",
       "kind": "file",
-      "sourceSha256": "6d91f9e6d9d3fb4c81ba656c089fd96a859c18ca3e3f25e4bb34f35077ae19bf"
+      "sourceSha256": "4f98092da93d44444c594e79b588c73a489b7f481f5c787646d112029f02310e"
     },
     ".claude/hooks/raven-run-hook.sh": {
       "installedSha256": "972d7700ec174b9bf18147721c7c23876a966c8944146ca05f11495568104bfd",

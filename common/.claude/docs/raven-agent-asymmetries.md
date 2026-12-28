@@ -112,7 +112,9 @@ machine's settings, hooks and permission rules.
 - Sources: <https://code.claude.com/docs/en/cloud-environments#what-carries-over-from-your-setup>,
   <https://code.claude.com/docs/en/settings#settings-in-cloud-sessions> and
   <https://code.claude.com/docs/en/claude-projects#what-threads-pick-up-from-your-repositories>.
-- Last verified: 2026-12-28, from the documentation.
+- Last verified: 2026-12-28, from the documentation. A one-repository session on Claude Code
+  2.1.358 was also observed to run the roster and the Bash guard, with every hook slot empty
+  before the install above existed. The other two columns are unobserved.
 
 ### Git hooks in a fresh clone
 

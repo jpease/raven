@@ -4,11 +4,11 @@
 Secret-path denial lives in a hook rather than in ``Read(...)`` entries in
 ``permissions.deny``. Those rules use gitignore semantics, where a bare
 filename matches at any depth (``Read(*.pem)`` covers every ``.pem``). Claude
-Code 2.1.259 and later evaluate a Bash command's implied read scope against the
-same rules at *directory* granularity, so a recursive read of the repository
-root escalates because some ``.pem`` *could* exist inside it. Every ``rg`` and
-``grep`` at the root would prompt, which trains approval reflex -- the opposite
-of what a secrets guard is for.
+Code 2.1.259 evaluated a Bash command's implied read scope against the same
+rules at *directory* granularity, so a recursive read of the repository root
+escalated because some ``.pem`` *could* exist inside it. Every ``rg`` and
+``grep`` at the root prompted, which trains approval reflex -- the opposite of
+what a secrets guard is for. 2.1.260 reverted that behavior.
 
 A settings-only fix does not exist. Rules evaluate deny -> ask -> allow
 (``raven-guardrails.md``), so no ``permissions.allow`` entry can carry an
