@@ -316,9 +316,9 @@
       "sourceSha256": "5035142062b2947e8dbbcb02a64df2b12c91edf20da97510304b27af174c3e05"
     },
     ".claude/docs/raven-guardrails.md": {
-      "installedSha256": "3ded76e8e167c9e0fcf969f20c4e87ec8ab227acedd5b7e2362a7e6caae3ed81",
+      "installedSha256": "deb1bf07e1f1b8cbb83de876679d279b504e1b0dca371a3a1b93ddb503939e98",
       "kind": "file",
-      "sourceSha256": "3ded76e8e167c9e0fcf969f20c4e87ec8ab227acedd5b7e2362a7e6caae3ed81"
+      "sourceSha256": "deb1bf07e1f1b8cbb83de876679d279b504e1b0dca371a3a1b93ddb503939e98"
     },
     ".claude/docs/raven-lsp-mcp.md": {
       "installedSha256": "9c850ee43b0357280dfe4fb4c81bc00a7c8aadbac2fbb254e4bad93bdf797ec0",
@@ -339,6 +339,11 @@
       "installedSha256": "6c29307a744ce15c5f5b054c0f8783e6209fde7a92e5cfff4e88d2b03c289081",
       "kind": "file",
       "sourceSha256": "6c29307a744ce15c5f5b054c0f8783e6209fde7a92e5cfff4e88d2b03c289081"
+    },
+    ".claude/docs/raven-sandbox.md": {
+      "installedSha256": "82871c4d7624bb91f864ba137aeb624ddcfcb19b05c0afd9c6e73ae6d7c08767",
+      "kind": "file",
+      "sourceSha256": "82871c4d7624bb91f864ba137aeb624ddcfcb19b05c0afd9c6e73ae6d7c08767"
     },
     ".claude/docs/raven-semgrep.md": {
       "installedSha256": "89dce95d326a4108ae27ff4fa206cae6d875fc8ea87f894d190efed23d9de3a0",

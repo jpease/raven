@@ -78,7 +78,7 @@ These gaps come from glob/prefix matching. Broadening a native rule to close one
 
 ### `Read(...)` pattern depth, and the `.env` family
 
-`.claude/hooks/raven-pre-read-secret-guard.py` enforces 25 secret-path patterns against the concrete path a Claude `Read` or Antigravity `read_file` names; `[hooks] block_secret_reads = false` in `.raven/config.toml` turns it off. As `Read(...)` deny rules they prompted on every recursive search of the repository root, because Claude Code checks a Bash command's read scope against them by *directory*. Settings cannot fix that: rules evaluate deny → ask → allow, so no allow entry can carry an exception, and anchoring the globs would drop `packages/api/.env`.
+`.claude/hooks/raven-pre-read-secret-guard.py` enforces 25 secret-path patterns against the concrete path a Claude `Read` or Antigravity `read_file` names; `[hooks] block_secret_reads = false` in `.raven/config.toml` turns it off. As `Read(...)` deny rules they prompted on every recursive search of the repository root under Claude Code 2.1.259; 2.1.260 reverted that. No allow entry can except a deny rule. `raven-sandbox.md` covers Bash reads.
 
 The hook matches basenames and directory segments, as the deny rules did. Read and Edit rules use gitignore syntax, where a **bare filename with no slash matches at any depth** (`Read(.env)` equals `Read(**/.env)`), so `packages/api/.env` was covered without a `**/` entry ([Claude Code permissions](https://code.claude.com/docs/en/permissions.md)). A directory segment like `secrets/**` also matches at any depth *in a deny rule*; an allow rule anchors it.
 
