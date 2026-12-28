@@ -76,7 +76,7 @@ class MatchTests(RavenTestCase):
         self.assertIsNone(module.matching_protected_pattern("src/app.py", patterns))
 
 
-class EndToEndTests(RavenTestCase):
+class _InstalledGuard(RavenTestCase):
     def _install(self, adapter: str, config: str) -> Path:
         hooks = self.destination / adapter / "hooks"
         hooks.mkdir(parents=True, exist_ok=True)
@@ -122,6 +122,14 @@ class EndToEndTests(RavenTestCase):
             check=False,
         )
 
+    def _decision(self, result: subprocess.CompletedProcess) -> str | None:
+        self.assertEqual(result.returncode, 0, result.stderr)
+        if not result.stdout:
+            return None
+        return json.loads(result.stdout)["hookSpecificOutput"].get("permissionDecision")
+
+
+class EndToEndTests(_InstalledGuard):
     PROTECTED = '[edit_guard]\nprotected_paths = ["migrations/*"]\n'
 
     def test_claude_escalates_a_protected_edit_to_a_prompt(self):
@@ -236,3 +244,114 @@ class EndToEndTests(RavenTestCase):
         output = json.loads(result.stdout)["hookSpecificOutput"]
         self.assertIn("High-churn", output["additionalContext"])
         self.assertEqual(result.stderr, "")
+
+
+class EnforcementFileTests(_InstalledGuard):
+    """Files that define Raven's checks ask by default, at a checkout root only."""
+
+    GUARDED = (
+        ".raven/config.toml",
+        ".raven/git-hooks/pre-commit",
+        ".raven/git-hooks/lib/raven_config.py",
+        ".claude/settings.json",
+        ".claude/settings.local.json",
+        ".claude/hooks/raven-pre-bash-guard.py",
+        ".claude/scripts/raven-capability-roster.py",
+        ".claude/scripts/raven-tool-check.py",
+        ".claude/scripts/raven-session.py",
+        ".codex/config.toml",
+        ".codex/hooks.json",
+        ".codex/hooks/raven-pre-edit-guard.py",
+        ".codex/rules/raven.rules",
+        ".codex/scripts/raven-capability-roster.py",
+        ".agents/hooks.json",
+        ".agents/hooks/raven-agy-hook.py",
+        ".agents/scripts/raven-capability-roster.py",
+    )
+    ORDINARY = (
+        "common/.claude/hooks/raven-pre-bash-guard.py",
+        "common/.raven/config.toml",
+        "pkg/.claude/settings.json",
+        "docs/.raven/git-hooks/pre-commit",
+        ".claude/docs/raven-guardrails.md",
+        ".claude/scripts/raven-skeleton.py",
+        ".agents/skills/raven-commit/SKILL.md",
+        ".raven/plans/plan.md",
+    )
+
+    def test_each_enforcement_file_asks_by_default(self):
+        hook = self._install(".claude", "[skeleton]\n")
+        for path in self.GUARDED:
+            for spelled in (path, str(self.destination / path)):
+                with self.subTest(path=spelled):
+                    self.assertEqual(self._decision(self._run(hook, spelled)), "ask")
+
+    def test_nested_lookalikes_and_neighbours_pass_silently(self):
+        hook = self._install(".claude", "[skeleton]\n")
+        for path in self.ORDINARY:
+            for spelled in (path, str(self.destination / path)):
+                with self.subTest(path=spelled):
+                    self.assertEqual(self._run(hook, spelled).stdout, "")
+
+    def test_case_variants_are_guarded(self):
+        hook = self._install(".claude", "[skeleton]\n")
+        swapped = str(self.destination).swapcase() + "/.Raven/Config.TOML"
+        for path in (".RAVEN/config.toml", ".Claude/Settings.json", swapped):
+            with self.subTest(path=path):
+                self.assertEqual(self._decision(self._run(hook, path)), "ask")
+
+    def test_symlinks_to_an_enforcement_file_are_guarded(self):
+        hook = self._install(".claude", "[skeleton]\n")
+        (self.destination / "tools").mkdir()
+        (self.destination / "tools" / "guard.py").symlink_to(hook)
+        adapter = self.destination / ".codex" / "hooks"
+        adapter.mkdir(parents=True)
+        (adapter / hook.name).symlink_to(hook)
+        alias = self.destination / "alias"
+        alias.symlink_to(self.destination, target_is_directory=True)
+        for path in ("tools/guard.py", f".codex/hooks/{hook.name}", f"{alias}/.raven/config.toml"):
+            with self.subTest(path=path):
+                self.assertEqual(self._decision(self._run(hook, path)), "ask")
+
+    def test_codex_patch_warns_about_the_guarded_file_only(self):
+        hook = self._install(".codex", "[skeleton]\n")
+        result = self._run_patch(hook, "src/app.py", ".raven/config.toml")
+        self.assertIsNone(self._decision(result))
+        context = json.loads(result.stdout)["hookSpecificOutput"]["additionalContext"]
+        self.assertIn(".raven/config.toml", context)
+        self.assertNotIn("src/app.py", context)
+
+    def test_warn_decision_applies_to_the_built_in_list(self):
+        hook = self._install(".claude", '[edit_guard]\nprotected_paths_decision = "warn"\n')
+        result = self._run(hook, ".raven/config.toml")
+        self.assertIsNone(self._decision(result))
+        context = json.loads(result.stdout)["hookSpecificOutput"]["additionalContext"]
+        self.assertIn("built-in Raven rule", context)
+
+    def test_linked_worktrees_of_the_project_are_guarded(self):
+        hook = self._install(".claude", "[skeleton]\n")
+
+        def git(*args: str) -> None:
+            identity = ["-c", "user.name=t", "-c", "user.email=t@example.com"]
+            subprocess.run(
+                ["git", "-C", str(self.destination), *identity, *args],
+                capture_output=True,
+                check=True,
+            )
+
+        git("init", "-q")
+        git("commit", "-q", "--allow-empty", "--no-verify", "-m", "init")
+        nested = self.destination / ".claude" / "worktrees" / "topic"
+        git("worktree", "add", "-q", "--detach", str(nested))
+
+        self.assertEqual(
+            self._decision(self._run(hook, str(nested / ".raven" / "config.toml"))), "ask"
+        )
+        self.assertEqual(self._run(hook, str(nested / "src" / "app.py")).stdout, "")
+
+        # A session inside the worktree runs the hook installed there.
+        inner = nested / ".claude" / "hooks"
+        inner.mkdir(parents=True)
+        shutil.copy(HOOK, inner / HOOK.name)
+        main_config = str(self.destination / ".raven" / "config.toml")
+        self.assertEqual(self._decision(self._run(inner / HOOK.name, main_config)), "ask")
