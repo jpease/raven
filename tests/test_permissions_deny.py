@@ -190,11 +190,11 @@ class EditGuardBlockedPathsHaveNativeCoverageTests(unittest.TestCase):
         to write must also be one the agent cannot read.
 
         The read half used to be `Read(...)` entries in `permissions.deny`.
-        Those escalated every recursive search of the repository root once
-        Claude Code 2.1.259 began evaluating them at directory granularity, so
-        they moved into `raven-pre-read-secret-guard.py`, which sees the
-        concrete path instead (#260). The invariant is unchanged; only the
-        mechanism enforcing it is.
+        Those escalated every recursive search of the repository root under
+        Claude Code 2.1.259, which evaluated them at directory granularity
+        (2.1.260 reverted it), so they moved into
+        `raven-pre-read-secret-guard.py`, which sees the concrete path instead
+        (#260). The invariant is unchanged; only the mechanism enforcing it is.
         """
         guard = _secret_read_guard_module()
         for pattern, samples in BLOCKED_PATTERN_SAMPLES.items():
