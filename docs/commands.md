@@ -82,6 +82,10 @@ worktree with no such script, such as one on a branch from before Raven was
 installed, runs the main checkout's script, which checks the linked worktree's
 index and reads its config. To remove Raven's hooks, delete the three shims.
 
+A fresh clone has no shims. The Claude Code, Codex and Antigravity CLI session
+roster names the missing ones. In a Claude Code cloud session it installs them,
+unless a slot already holds a hook or `core.hooksPath` is set.
+
 - `commit-msg` strips AI-agent attribution trailers such as `Co-Authored-By`
   from the message. It never blocks.
 - `pre-commit` runs `just check-staged` in a temporary export of the staged
