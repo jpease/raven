@@ -14,9 +14,10 @@ Guardrails are checks and procedures that make agent work more reliable. Prefer 
 ## Current Deterministic Guardrails
 
 - `raven upgrade --dry-run` previews template application; `raven upgrade` classifies identical files, protects changed files, and routes conflicts to a guided merge.
-- `.claude/scripts/raven-tool-check.py` checks recommended local tools. Agent workflows may record tool availability or reminder preferences outside the repository.
+- `.claude/scripts/raven-tool-check.py` checks recommended local tools. Workflows may record tool availability or reminder preferences outside the repository.
 - `.claude/hooks/raven-pre-bash-guard.py` blocks clearly destructive shell commands.
-- `.claude/hooks/raven-pre-edit-guard.py` blocks edits to protected secret-like files and warns on high-churn paths. For paths a project lists under `[edit_guard] protected_paths` in `.raven/config.toml`, it escalates to a permission prompt on Claude Code and Antigravity CLI, or adds a context warning on Codex. This backstops Pause-And-Ask categories expressible as paths; judgment-call categories stay prose. On Codex it checks every path an `apply_patch` touches and denies the whole patch if one is blocked. Known gap: a patch applied from a shell command (`apply_patch <<'EOF'`) reaches hooks as `Bash` and bypasses this guard, like any shell write such as `echo x > .env`.
+- `.claude/hooks/raven-pre-edit-guard.py` blocks edits to protected secret-like files and warns on high-churn paths. For enforcement files and paths a project lists under `[edit_guard] protected_paths` in `.raven/config.toml`, it asks on Claude Code and Antigravity CLI and warns on Codex. On Codex it checks every path an `apply_patch` touches and denies the whole patch if one is blocked. Shell writes such as `echo x > .env` or `apply_patch <<'EOF'` bypass this guard.
+- Enforcement files, matched at the project root and linked worktrees: `.raven/config.toml`, `.raven/git-hooks/`, `.claude/settings*.json`, `.claude/hooks/`, `.codex/config.toml`, `.codex/hooks.json`, `.codex/hooks/`, `.codex/rules/`, `.agents/hooks.json`, `.agents/hooks/`, and the `raven-capability-roster.py`, `raven-session.py` and `raven-tool-check.py` scripts of each adapter. `protected_paths_decision = "warn"` only warns.
 - `.claude/hooks/raven-pre-read-secret-guard.py` denies a Claude `Read` or Antigravity `read_file` of a secret-bearing path. See "`Read(...)` pattern depth, and the `.env` family" below.
 - `.claude/hooks/raven-pre-bash-test-scope.py` advises once when the session's first test command covers the whole suite.
 - `.claude/hooks/raven-post-bash-summarize.py` nudges noisy commands toward RTK when exact raw output is not required.
@@ -26,7 +27,7 @@ Guardrails are checks and procedures that make agent work more reliable. Prefer 
 - `.claude/settings.json`'s `permissions.deny` block adds a native, host-enforced layer over the same blocked-tier surface as the bash and edit guards. See "Two-Layer Enforcement" below.
 - Git hooks are `sh` shims that run the current worktree's `.raven/git-hooks/` scripts. A linked worktree without them, such as one on a branch from before Raven, runs the main checkout's scripts against its own index and config.
 - `.raven/git-hooks/lib/check-gate-relaxation.py` blocks a commit that stages a suppression naming no rule — a bare `# noqa`, `@ts-ignore`, `//nolint`, `#[allow(warnings)]`, `rubocop:disable all` — in the eight languages Raven ships gates for. See "Blanket Suppressions" below.
-- `.raven/git-hooks/lib/check-prose-contrast.py` blocks a commit that adds an `X, not Y` or `X — not Y` contrast to a Markdown file, unless the negated half is code. A line with a `raven-hygiene: allow` comment passes, and `[git_hooks] block_prose_contrast = false` turns the check off. The script's docstring lists what else it skips.
+- `.raven/git-hooks/lib/check-prose-contrast.py` blocks a commit that adds an `X, not Y` or `X — not Y` contrast to a Markdown file, unless the negated half is code. A `raven-hygiene: allow` line passes, and `[git_hooks] block_prose_contrast = false` turns the check off. The script's docstring lists what else it skips.
 
 ## Blanket Suppressions At Commit Time
 

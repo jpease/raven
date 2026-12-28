@@ -51,9 +51,9 @@
       "sourceSha256": "f90932a6d6ee19aeb7fbaaee69eba1f2a7b4352f6b68036f18212eaa0b428ee7"
     },
     ".agents/hooks/raven-pre-edit-guard.py": {
-      "installedSha256": "b04a172d1198a51122d9573e580affc2f139aca7c0164e61ca915ee42284de1e",
+      "installedSha256": "add1fbe26d3420ffda2a7dcfa72c54e25706717284ab187e1830768473ec5a34",
       "kind": "file",
-      "sourceSha256": "b04a172d1198a51122d9573e580affc2f139aca7c0164e61ca915ee42284de1e"
+      "sourceSha256": "add1fbe26d3420ffda2a7dcfa72c54e25706717284ab187e1830768473ec5a34"
     },
     ".agents/hooks/raven-pre-read-secret-guard.py": {
       "installedSha256": "6d91f9e6d9d3fb4c81ba656c089fd96a859c18ca3e3f25e4bb34f35077ae19bf",
@@ -316,9 +316,9 @@
       "sourceSha256": "5035142062b2947e8dbbcb02a64df2b12c91edf20da97510304b27af174c3e05"
     },
     ".claude/docs/raven-guardrails.md": {
-      "installedSha256": "5f08dcf018b77d083290363b94cdb156051979b865ef7408c9607124acbb5c58",
+      "installedSha256": "3ded76e8e167c9e0fcf969f20c4e87ec8ab227acedd5b7e2362a7e6caae3ed81",
       "kind": "file",
-      "sourceSha256": "5f08dcf018b77d083290363b94cdb156051979b865ef7408c9607124acbb5c58"
+      "sourceSha256": "3ded76e8e167c9e0fcf969f20c4e87ec8ab227acedd5b7e2362a7e6caae3ed81"
     },
     ".claude/docs/raven-lsp-mcp.md": {
       "installedSha256": "9c850ee43b0357280dfe4fb4c81bc00a7c8aadbac2fbb254e4bad93bdf797ec0",
@@ -381,9 +381,9 @@
       "sourceSha256": "dd683bed322039cd812d49fcb8c0a462fd7108b0f06ea660639a397293819f0d"
     },
     ".claude/hooks/raven-pre-edit-guard.py": {
-      "installedSha256": "b04a172d1198a51122d9573e580affc2f139aca7c0164e61ca915ee42284de1e",
+      "installedSha256": "add1fbe26d3420ffda2a7dcfa72c54e25706717284ab187e1830768473ec5a34",
       "kind": "file",
-      "sourceSha256": "b04a172d1198a51122d9573e580affc2f139aca7c0164e61ca915ee42284de1e"
+      "sourceSha256": "add1fbe26d3420ffda2a7dcfa72c54e25706717284ab187e1830768473ec5a34"
     },
     ".claude/hooks/raven-pre-read-secret-guard.py": {
       "installedSha256": "6d91f9e6d9d3fb4c81ba656c089fd96a859c18ca3e3f25e4bb34f35077ae19bf",
@@ -651,9 +651,9 @@
       "sourceSha256": "dd683bed322039cd812d49fcb8c0a462fd7108b0f06ea660639a397293819f0d"
     },
     ".codex/hooks/raven-pre-edit-guard.py": {
-      "installedSha256": "b04a172d1198a51122d9573e580affc2f139aca7c0164e61ca915ee42284de1e",
+      "installedSha256": "add1fbe26d3420ffda2a7dcfa72c54e25706717284ab187e1830768473ec5a34",
       "kind": "file",
-      "sourceSha256": "b04a172d1198a51122d9573e580affc2f139aca7c0164e61ca915ee42284de1e"
+      "sourceSha256": "add1fbe26d3420ffda2a7dcfa72c54e25706717284ab187e1830768473ec5a34"
     },
     ".codex/hooks/raven-session-checkpoint.py": {
       "installedSha256": "c02354095b486db5acba768f0b7ec6844125ecafc8ca34ddeb13ba424e1235f4",

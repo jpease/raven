@@ -142,6 +142,8 @@ checkpoint_enforcement = true
 # protected_paths = ["migrations/*", "infra/*.tf", "src/auth/*"]
 # "ask" (default) or "warn". `warn` adds context on Claude Code and Codex and
 # never prompts; Antigravity has no context channel, so there it does nothing.
+# It also covers Raven's built-in list (.npmrc and the files that define Raven's
+# checks, listed in the guardrails doc).
 # protected_paths_decision = "ask"
 
 [bash_output]

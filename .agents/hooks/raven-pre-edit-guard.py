@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""PreToolUse hook: deny edits to secret-like paths, and warn (without blocking) on high-churn ones.
+"""PreToolUse hook: deny edits to secret-like paths, ask about edits to the files that define
+Raven's checks, and warn (without blocking) on high-churn paths.
 
 Denial output is shaped differently for Claude (stderr + exit 2) vs Codex (a
 ``hookSpecificOutput`` JSON payload on stdout, exit 0) -- see `_deny` and
@@ -161,6 +162,76 @@ def matching_protected_pattern(relative: str, patterns: list[str]) -> str | None
     return None
 
 
+#: The files that switch Raven's checks on and off, or are those checks, for each
+#: adapter. Matched against the whole path below a checkout root, ignoring case
+#: (macOS file names are case-insensitive). The scripts listed are the ones a
+#: hook runs or imports.
+_HOOK_SCRIPTS = ("raven-capability-roster.py", "raven-session.py", "raven-tool-check.py")
+ENFORCEMENT_PATHS = [
+    ".raven/config.toml",
+    ".raven/git-hooks/*",
+    ".claude/settings*.json",
+    ".claude/hooks/*",
+    ".codex/config.toml",
+    ".codex/hooks.json",
+    ".codex/hooks/*",
+    ".codex/rules/*",
+    ".agents/hooks.json",
+    ".agents/hooks/*",
+    *(f"{a}/scripts/{name}" for a in (".agents", ".claude", ".codex") for name in _HOOK_SCRIPTS),
+]
+
+
+def _checkout_roots(root: Path) -> list[Path]:
+    """``root``, plus the main checkout and linked worktrees of its repository.
+
+    Read from git's own metadata, so no subprocess runs. Without readable
+    metadata the answer is ``root`` alone.
+    """
+    roots = [root]
+    try:
+        common = root / ".git"
+        if common.is_file():
+            gitdir = common.read_text(encoding="utf-8").partition("gitdir:")[2].strip()
+            private = root / gitdir
+            common = private / (private / "commondir").read_text(encoding="utf-8").strip()
+        common = common.resolve()
+        if common.name == ".git":
+            roots.append(common.parent)
+        for pointer in common.glob("worktrees/*/gitdir"):
+            linked = pointer.parent / pointer.read_text(encoding="utf-8").strip()
+            roots.append(linked.resolve().parent)
+    except (OSError, UnicodeDecodeError):
+        pass
+    return roots
+
+
+def _folded(path: str | Path) -> str:
+    return str(path).replace("\\", "/").casefold()
+
+
+def is_enforcement_file(path: str, root: Path) -> bool:
+    """Whether ``path``, or the file it links to, is on ``ENFORCEMENT_PATHS`` in a checkout."""
+    joined = os.path.join(root, path.replace("\\", "/"))
+    targets = {_folded(os.path.normpath(joined)), _folded(os.path.realpath(joined))}
+    # Cheap test at any depth first; only a candidate costs the worktree lookup.
+    candidates = [
+        target
+        for target in targets
+        if any(fnmatch.fnmatchcase(target, f"*/{pattern}") for pattern in ENFORCEMENT_PATHS)
+    ]
+    if not candidates:
+        return False
+    prefixes = [_folded(checkout).rstrip("/") + "/" for checkout in _checkout_roots(root)]
+    return any(
+        fnmatch.fnmatchcase(target[len(prefix) :], pattern)
+        for target in candidates
+        for prefix in prefixes
+        if target.startswith(prefix)
+        for pattern in ENFORCEMENT_PATHS
+    )
+
+
 def _context(message: str, payload: dict | None = None) -> None:
     """Add ``message`` to the agent's context without blocking, on any host."""
     print(
@@ -307,19 +378,25 @@ def main() -> int:
         )
 
     patterns, decision = read_protected_paths()
-    # `.npmrc` holds tokens but is also edited for registry config, so it
-    # follows the configured decision rather than the hard deny above. It is a
-    # built-in rule, not a `protected_paths` entry, so it gets its own wording.
+    # Enforcement files and `.npmrc` (tokens, but also registry config) are
+    # edited for good reasons too, so they follow the configured decision rather
+    # than the hard deny above. They are built-in rules, not `protected_paths`
+    # entries, so they get their own wording.
     matches: list[tuple[str, str]] = []
+    enforcement: list[str] = []
     builtin: list[str] = []
+    root = _project_root()
     for path in paths:
-        relative = relative_to_root(_anchored(path, payload), _project_root())
+        anchored = _anchored(path, payload)
+        relative = relative_to_root(anchored, root)
         pattern = matching_protected_pattern(relative, patterns)
         if pattern is not None:
             matches.append((relative, pattern))
+        elif is_enforcement_file(anchored, root):
+            enforcement.append(relative)
         elif matching_protected_pattern(relative, [".npmrc"]) is not None:
             builtin.append(relative)
-    if matches or builtin:
+    if matches or enforcement or builtin:
         parts: list[str] = []
         if matches:
             listing = "; ".join(f"{relative} matches `{pattern}`" for relative, pattern in matches)
@@ -327,6 +404,13 @@ def main() -> int:
                 f"{listing} in .raven/config.toml [edit_guard] "
                 "protected_paths. Pause and ask before editing it unless the user "
                 "already approved this change."
+            )
+        if enforcement:
+            parts.append(
+                f"{', '.join(enforcement)} is a built-in Raven rule for the files that define "
+                "Raven's checks. Pause and ask before editing it unless the user already "
+                "approved this change. To change this decision, set [edit_guard] "
+                "protected_paths_decision in .raven/config.toml."
             )
         if builtin:
             parts.append(
