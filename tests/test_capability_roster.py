@@ -8,14 +8,17 @@ import sys
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
+from unittest import mock
 
 from helpers import (
     REPO_ROOT,
     RavenTestCase,
     codex_script_symlink_target,
+    fixture_git_env,
     install_raven_config_lib,
     load_script_module,
 )
+from raven_lib.git_hooks import HOOK_SHIM_MARKER, SHIPPED_HOOKS, hook_shim_text
 from raven_lib.template import should_preserve_symlink
 
 ROSTER_SCRIPT = REPO_ROOT / "common" / ".claude" / "scripts" / "raven-capability-roster.py"
@@ -678,6 +681,160 @@ class SessionLineTests(RavenTestCase):
         prober = _StubProber()
         text = self.module.build_roster(self.destination, prober)
         self.assertNotIn("Session", text)
+
+
+class GitHooksLineTests(RavenTestCase):
+    """A clone carries `.raven/git-hooks/` but never the shims that run it."""
+
+    def setUp(self):
+        super().setUp()
+        self.module = load_script_module("raven_capability_roster", ROSTER_SCRIPT)
+        env = {k: v for k, v in fixture_git_env().items() if k != "CLAUDE_CODE_REMOTE"}
+        env.update(
+            GIT_AUTHOR_NAME="Raven Test",
+            GIT_AUTHOR_EMAIL="raven@example.com",
+            GIT_COMMITTER_NAME="Raven Test",
+            GIT_COMMITTER_EMAIL="raven@example.com",
+        )
+        patcher = mock.patch.dict(os.environ, env, clear=True)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.repo = self.destination / "repo"
+        self.repo.mkdir()
+        self._git("init", "--quiet")
+        shutil.copytree(
+            REPO_ROOT / "common" / ".raven" / "git-hooks", self.repo / ".raven" / "git-hooks"
+        )
+        self.hooks = self.repo / ".git" / "hooks"
+
+    def _git(self, *args, cwd=None):
+        subprocess.run(["git", *args], cwd=cwd or self.repo, check=True, capture_output=True)
+
+    def _commit(self):
+        self._git("add", ".")
+        self._git("commit", "--quiet", "-m", "init")
+
+    def _line(self, *, remote, root=None):
+        return self.module.render_git_hooks_line(root or self.repo, remote=remote)
+
+    def _present(self, hooks=None):
+        return [n for n in SHIPPED_HOOKS if os.path.lexists((hooks or self.hooks) / n)]
+
+    def _run_script(self, cwd, **env):
+        return subprocess.run(
+            [sys.executable, str(ROSTER_SCRIPT)],
+            cwd=cwd,
+            env={**os.environ, **env},
+            input=json.dumps({"cwd": str(cwd)}),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+        )
+
+    def test_shim_copy_matches_the_installer(self):
+        # The script ships without the raven package, so it carries a copy.
+        self.assertEqual(self.module.GIT_HOOK_NAMES, SHIPPED_HOOKS)
+        self.assertEqual(self.module.GIT_HOOK_SHIM_MARKER, HOOK_SHIM_MARKER)
+        for name in SHIPPED_HOOKS:
+            self.assertEqual(self.module.git_hook_shim_text(name), hook_shim_text(name))
+
+    def test_session_start_in_a_fresh_cloud_clone_installs_and_says_so(self):
+        self._commit()
+        clone = self.destination / "clone"
+        self._git("clone", "--quiet", str(self.repo), str(clone))
+        hooks = clone / ".git" / "hooks"
+
+        local = self._run_script(clone)
+        self.assertEqual((local.returncode, local.stderr), (0, ""))
+        self.assertIn("Git hooks  not installed: commit-msg pre-commit pre-push", local.stdout)
+        self.assertEqual(self._present(hooks), [])
+
+        cloud = self._run_script(clone, CLAUDE_CODE_REMOTE="true")
+        self.assertEqual((cloud.returncode, cloud.stderr), (0, ""))
+        self.assertIn("Git hooks  installed commit-msg pre-commit pre-push", cloud.stdout)
+        for name in SHIPPED_HOOKS:
+            self.assertEqual((hooks / name).read_bytes(), hook_shim_text(name).encode())
+            self.assertTrue(os.access(hooks / name, os.X_OK))
+
+        again = self._run_script(clone, CLAUDE_CODE_REMOTE="true")
+        self.assertIn("RAVEN CAPABILITIES", again.stdout)
+        self.assertNotIn("Git hooks", again.stdout)
+
+    def test_a_missing_hooks_directory_is_created_in_the_cloud(self):
+        shutil.rmtree(self.hooks, ignore_errors=True)
+        self.assertIn("installed", self._line(remote=True))
+        self.assertEqual(self._present(), list(SHIPPED_HOOKS))
+
+    def test_without_shipped_hooks_there_is_no_line_and_no_write(self):
+        shutil.rmtree(self.repo / ".raven" / "git-hooks")
+        self.assertIsNone(self._line(remote=True))
+        self.assertEqual(self._present(), [])
+
+    def test_outside_a_git_checkout_there_is_no_line(self):
+        plain = self.destination / "plain"
+        shutil.copytree(self.repo / ".raven", plain / ".raven")
+        self.assertIsNone(self._line(remote=True, root=plain))
+        self.assertFalse((plain / ".git").exists())
+
+    def test_a_linked_worktree_uses_the_shared_hooks_directory(self):
+        self._commit()
+        linked = self.destination / "linked"
+        self._git("worktree", "add", "--quiet", str(linked))
+        self.assertIn("not installed", self._line(remote=False, root=linked))
+        self.assertIn("installed commit-msg", self._line(remote=True, root=linked))
+        self.assertEqual(self._present(), list(SHIPPED_HOOKS))
+        self.assertIsNone(self._line(remote=False, root=linked))
+
+    def test_hooks_path_naming_the_shipped_directory_counts_as_installed(self):
+        self._git("config", "core.hooksPath", ".raven/git-hooks")
+        before = (self.repo / ".raven" / "git-hooks" / "pre-commit").read_bytes()
+        self.assertIsNone(self._line(remote=True))
+        self.assertEqual((self.repo / ".raven" / "git-hooks" / "pre-commit").read_bytes(), before)
+
+    def test_any_other_hooks_path_is_reported_and_left_alone(self):
+        for hooks_path in (".husky/_", ".husky", ".githooks", str(self.destination / "global")):
+            with self.subTest(hooks_path=hooks_path):
+                self._git("config", "core.hooksPath", hooks_path)
+                line = self._line(remote=True)
+                self.assertIn("not installed: commit-msg pre-commit pre-push", line)
+                self.assertIn("core.hooksPath", line)
+                self.assertFalse((self.repo / hooks_path).exists())
+                self.assertEqual(self._present(), [])
+
+    def test_an_existing_user_hook_is_kept_and_named(self):
+        self.hooks.mkdir(exist_ok=True)
+        (self.hooks / "pre-commit").write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+        dangling = self.hooks / "pre-push"
+        dangling.symlink_to(self.destination / "gone")
+        line = self._line(remote=True)
+        self.assertIn("installed commit-msg:", line)
+        self.assertIn("pre-commit pre-push", line)
+        self.assertEqual(
+            (self.hooks / "pre-commit").read_text(encoding="utf-8"), "#!/bin/sh\nexit 0\n"
+        )
+        self.assertTrue(dangling.is_symlink())
+        self.assertFalse((self.destination / "gone").exists())
+
+    @unittest.skipIf(os.name == "nt", "no executable bit")
+    def test_a_shipped_hook_without_the_executable_bit_is_named(self):
+        self._line(remote=True)
+        (self.repo / ".raven" / "git-hooks" / "pre-commit").chmod(0o644)
+        line = self._line(remote=True)
+        self.assertIn("not executable: pre-commit", line)
+
+    @unittest.skipIf(os.name == "nt", "no executable bit")
+    def test_an_unwritable_hooks_directory_is_reported(self):
+        shutil.rmtree(self.hooks, ignore_errors=True)
+        self.hooks.write_text("", encoding="utf-8")
+        self.assertIn("could not write commit-msg pre-commit pre-push", self._line(remote=True))
+
+    def test_a_repository_git_cannot_read_is_reported(self):
+        # An empty `.git` makes git look further up, at some other repository.
+        inner = self.repo / "inner"
+        (inner / ".git").mkdir(parents=True)
+        shutil.copytree(self.repo / ".raven", inner / ".raven")
+        self.assertIn("unknown", self._line(remote=True, root=inner))
+        self.assertEqual(self._present(), [])
 
 
 class _StubProber:

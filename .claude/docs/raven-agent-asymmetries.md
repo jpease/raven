@@ -92,3 +92,39 @@ re-flag them:
   Raven's agents: a subagent the user defines loses those three tools too. A main
   conversation keeps them.
 
+## Claude Code Cloud Sessions And Project Threads
+
+A cloud session starts from a fresh clone, and how much of Raven runs there depends on how it
+was started. "Project thread" here means a cloud thread; one run on your own computer uses that
+machine's settings, hooks and permission rules.
+
+| Raven piece | Cloud session, one repository | Cloud session, several repositories | Project thread |
+|---|---|---|---|
+| `CLAUDE.md` | Loaded | Loaded | Loaded |
+| `.claude/settings.json` hooks: the guards, the formatter, the session roster | Run | Do not run | Do not run |
+| `permissions.deny` and `ask` | Apply | Do not apply | Do not apply |
+| `permissions.allow` | Does not apply | Does not apply | Does not apply |
+| Git hooks | Installed at session start | Not installed | Not installed |
+| `~/.claude/settings.json` on your machine | Not read | Not read | Not read |
+
+- Adding a second repository to a running session drops it to the several-repositories column.
+- The table describes Anthropic-hosted environments. A self-hosted one can differ.
+- Sources: <https://code.claude.com/docs/en/cloud-environments#what-carries-over-from-your-setup>,
+  <https://code.claude.com/docs/en/settings#settings-in-cloud-sessions> and
+  <https://code.claude.com/docs/en/claude-projects#what-threads-pick-up-from-your-repositories>.
+- Last verified: 2026-12-28, from the documentation.
+
+### Git hooks in a fresh clone
+
+Git never clones `.git/hooks/`. When `CLAUDE_CODE_REMOTE` is `true`,
+`raven-capability-roster.py` writes Raven's shim into each empty hook slot at session start and
+says so in the roster. It leaves an existing hook alone, and any `core.hooksPath` such as
+husky's. On your own machine it reports missing hooks and writes nothing.
+
+Where settings hooks do not run, nothing installs the shims. Before the first commit, run
+`CLAUDE_CODE_REMOTE=true python3 .claude/scripts/raven-capability-roster.py < /dev/null` from
+the repository root.
+
+The `pre-commit` and `pre-push` hooks skip the `just` gates where `just` is not installed. The
+checks under `.raven/git-hooks/lib/` still run. Install `just` in the environment's setup script
+to get the rest.

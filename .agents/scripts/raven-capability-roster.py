@@ -11,6 +11,9 @@ Output is plain text. Claude and Codex both add plain stdout to model
 context; under Antigravity, ``.agents/hooks/raven-agy-hook.py`` wraps it in
 the ``injectSteps`` system message agy's SessionStart contract asks for.
 
+It writes in one case only: a cloud session starts from a fresh clone, which
+never carries git hooks, so there it installs Raven's missing hook shims.
+
 Probes inline rather than caching. Probing all recommended tools costs about
 3 ms because the prober short-circuits to ``shutil.which`` unless
 ``RAVEN_TOOL_CHECK_EXECUTE=1``; a cache plus a background refresh would have
@@ -23,7 +26,9 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import json
+import os
 import re
+import subprocess
 import sys
 from datetime import UTC, datetime
 from importlib.machinery import SourceFileLoader
@@ -42,6 +47,13 @@ MAX_FREE_TEXT = 60
 MAX_ROSTER_BYTES = 4096
 
 TRACKER_CLIS = {"github": "gh", "gitlab": "glab"}
+
+# Copies of SHIPPED_HOOKS, HOOK_SHIM_MARKER and hook_shim_text in the installer's
+# scripts/raven_lib/git_hooks.py, which does not ship to a destination.
+# test_shim_copy_matches_the_installer pins them together.
+GIT_HOOK_NAMES = ("commit-msg", "pre-commit", "pre-push")
+GIT_HOOK_SHIM_MARKER = "# raven-git-hook-shim"
+GIT_TIMEOUT_SECONDS = 10
 
 
 def _load_sibling(module_name: str, path: Path) -> Any:
@@ -289,6 +301,143 @@ def render_gates_line(tools: list, present) -> str | None:
     return _line("Gates", marks)
 
 
+def git_hook_shim_text(name: str) -> str:
+    """The installer's shim for hook ``name``, byte for byte."""
+    rel = f".raven/git-hooks/{name}"
+    return (
+        "#!/bin/sh\n"
+        f"{GIT_HOOK_SHIM_MARKER}: runs this worktree's {rel}; managed by raven, do not edit\n"
+        f'hook="$(git rev-parse --show-toplevel 2>/dev/null)/{rel}"\n'
+        'if [ -x "$hook" ]; then\n'
+        '    exec "$hook" "$@"\n'
+        "fi\n"
+        'main="$(git worktree list --porcelain 2>/dev/null | sed -n \'1s/^worktree //p\')"\n'
+        f'hook="$main/{rel}"\n'
+        'if [ -n "$main" ] && [ -x "$hook" ]; then\n'
+        '    exec "$hook" "$@"\n'
+        "fi\n"
+        f'echo "raven: {rel} is missing or not executable in this worktree; '
+        f'skipping the {name} hook" >&2\n'
+        "exit 0\n"
+    )
+
+
+def _git(root: Path, *args: str) -> str | None:
+    """Output of a git command in ``root``, or None when it fails.
+
+    GIT_* is dropped because an inherited ``GIT_DIR`` would name another repository.
+    """
+    env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+    try:
+        result = subprocess.run(
+            ["git", "-C", str(root), *args],
+            capture_output=True,
+            encoding="utf-8",
+            errors="surrogateescape",
+            check=False,
+            env=env,
+            timeout=GIT_TIMEOUT_SECONDS,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return result.stdout.rstrip("\n") if result.returncode == 0 else None
+
+
+def _git_hooks_dir(root: Path) -> Path | None:
+    """The directory git reads hooks from, or None when git does not say.
+
+    Git resolves ``core.hooksPath`` and a linked worktree's shared directory. A
+    different toplevel means ``root/.git`` is unusable and git found an
+    enclosing repository, whose hooks are not ours to touch.
+    """
+    answer = _git(root, "rev-parse", "--show-toplevel", "--git-path", "hooks")
+    toplevel, _, hooks = (answer or "").partition("\n")
+    try:
+        if not hooks or not os.path.samefile(toplevel, root):
+            return None
+    except OSError:
+        return None
+    return root / hooks
+
+
+def _runs_raven_hook(slot: Path, name: str) -> bool:
+    """True when git, running ``slot``, reaches Raven's script for hook ``name``.
+
+    That is a shim of any version, a symlink an older install wrote, or the
+    script itself when ``core.hooksPath`` names ``.raven/git-hooks``.
+    """
+    if not os.access(slot, os.X_OK):
+        return False
+    try:
+        if slot.resolve().parts[-3:] == (".raven", "git-hooks", name):
+            return True
+        return GIT_HOOK_SHIM_MARKER in slot.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return False
+
+
+def _install_shims(hooks_dir: Path, names: list[str]) -> list[str]:
+    """Write a shim into each named empty slot and return the names written."""
+    written = []
+    for name in names:
+        slot = hooks_dir / name
+        try:
+            hooks_dir.mkdir(parents=True, exist_ok=True)
+            # "x" refuses an occupied slot, a dangling symlink included.
+            with slot.open("xb") as handle:
+                handle.write(git_hook_shim_text(name).encode("utf-8"))
+            slot.chmod(0o755)
+        except OSError:
+            continue
+        written.append(name)
+    return written
+
+
+def render_git_hooks_line(root: Path, *, remote: bool) -> str | None:
+    """Report Raven's git hooks that do not run; None when all of them do.
+
+    With ``remote`` (a cloud session), first install a shim into each empty
+    slot. Elsewhere nothing is written. A slot holding another hook, and any
+    ``core.hooksPath`` that does not already run Raven's hooks, is left alone.
+    """
+    source = root / ".raven" / "git-hooks"
+    shipped = [n for n in GIT_HOOK_NAMES if (source / n).is_file()]
+    if not shipped or not (root / ".git").exists():
+        return None
+    hooks_dir = _git_hooks_dir(root)
+    if hooks_dir is None:
+        return _line("Git hooks", "unknown: git did not name this checkout's hooks directory")
+
+    notes = []
+    inert = [n for n in shipped if not os.access(source / n, os.X_OK)]
+    if inert:
+        notes.append(f"not executable: {' '.join(inert)} in .raven/git-hooks, so they are skipped")
+    idle = [n for n in shipped if n not in inert and not _runs_raven_hook(hooks_dir / n, n)]
+    if idle and _git(root, "config", "--get", "core.hooksPath") is not None:
+        notes.append(
+            f"not installed: {' '.join(idle)}; core.hooksPath names another hooks directory, "
+            "which Raven leaves alone"
+        )
+        idle = []
+    kept = [n for n in idle if os.path.lexists(hooks_dir / n)]
+    empty = [n for n in idle if n not in kept]
+    if empty and remote:
+        written = _install_shims(hooks_dir, empty)
+        failed = [n for n in empty if n not in written]
+        if written:
+            notes.append(f"installed {' '.join(written)}: this cloud clone had none")
+        if failed:
+            notes.append(f"could not write {' '.join(failed)}, so Raven's checks there do not run")
+    elif empty:
+        notes.append(
+            f"not installed: {' '.join(empty)}, so Raven's checks there do not run; "
+            "`raven upgrade` installs them"
+        )
+    if kept:
+        notes.append(f"left alone: {' '.join(kept)}, an existing hook that is not Raven's")
+    return _line("Git hooks", "; ".join(notes)) if notes else None
+
+
 def render_roster(
     *,
     probed_on: str,
@@ -299,6 +448,7 @@ def render_roster(
     tracker_line: str | None = None,
     gates_line: str | None = None,
     session_line: str | None = None,
+    git_hooks_line: str | None = None,
 ) -> str:
     """Format the roster. Pure: no I/O, no probing."""
     available = [r for r in tool_results if r.get("available")]
@@ -314,6 +464,8 @@ def render_roster(
         lines.append(_line("CLI", " ".join(str(r["name"]) for r in available)))
     if gates_line:
         lines.append(gates_line)
+    if git_hooks_line:
+        lines.append(git_hooks_line)
     if mcp_servers:
         lines.append(render_mcp_line(mcp_servers))
     if tracker_line:
@@ -383,6 +535,7 @@ def build_roster(root: Path | None, prober: Any) -> str:
     tracker_line = None
     gates_line = None
     session_line = None
+    git_hooks_line = None
     if root is not None:
         keys = read_config_keys(root)
         template = keys["template"]
@@ -399,6 +552,9 @@ def build_roster(root: Path | None, prober: Any) -> str:
             read_gate_tools(root), present=lambda tool: prober.command_works([tool, "--version"])
         )
         session_line = render_session_line(root)
+        git_hooks_line = render_git_hooks_line(
+            root, remote=os.environ.get("CLAUDE_CODE_REMOTE") == "true"
+        )
 
     return render_roster(
         probed_on=probed_on,
@@ -409,6 +565,7 @@ def build_roster(root: Path | None, prober: Any) -> str:
         tracker_line=tracker_line,
         gates_line=gates_line,
         session_line=session_line,
+        git_hooks_line=git_hooks_line,
     )
 
 
