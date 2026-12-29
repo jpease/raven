@@ -1024,6 +1024,7 @@ class GitHookInstallerTests(unittest.TestCase):
         # rewritten since the index was written, so the second commit would
         # have nothing to record (#499).
         with lagging_host_file_monitor() as behind:
+            _isolate_git_env(self)
             self._repo_commit("notes.txt", "one\n", "first")
             behind.touch()
             self._repo_commit("notes.txt", "two\n", "second")

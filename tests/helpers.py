@@ -36,6 +36,21 @@ sys.path.insert(0, str(REPO_ROOT))
 from evals.scenarios import fixture_git_env as fixture_git_env  # noqa: E402 -- needs the sys.path insert above
 
 
+def host_git_environ(home: Path) -> dict[str, str]:
+    """Environment changes that make `home/.gitconfig` the host's git config.
+
+    `HOME` alone is not enough: `conftest.py` points `GIT_CONFIG_GLOBAL` at an
+    empty file for the whole suite, so the planted config would never be read
+    and a test that code shuts it out would pass without testing anything.
+    """
+    return {
+        "HOME": str(home),
+        "XDG_CONFIG_HOME": str(home / ".cfg"),
+        "GIT_CONFIG_GLOBAL": str(home / ".gitconfig"),
+        "GIT_CONFIG_NOSYSTEM": "0",
+    }
+
+
 @contextlib.contextmanager
 def lagging_host_file_monitor() -> Iterator[Path]:
     """Put a file monitor that can fall behind into the host's git config for the block.
@@ -61,8 +76,7 @@ if [ -e "{behind}" ]; then printf 'tok\\0'; else printf 'tok\\0/\\0'; fi
         home = root / "home"
         home.mkdir()
         (home / ".gitconfig").write_text(f"[core]\n\tfsmonitor = {monitor}\n", encoding="utf-8")
-        host_env = {"HOME": str(home), "XDG_CONFIG_HOME": str(home / ".cfg")}
-        with mock.patch.dict(os.environ, host_env):
+        with mock.patch.dict(os.environ, host_git_environ(home)):
             yield behind
 
 
