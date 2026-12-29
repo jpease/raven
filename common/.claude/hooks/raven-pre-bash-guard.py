@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""PreToolUse hook: deny destructive bash commands (rm -rf /, git reset --hard, dropdb, ...).
+"""PreToolUse hook: deny destructive bash commands (rm -rf /, git reset --hard, dropdb, ...)
+and commands that print a secret-bearing file (cat .env).
 
 Every rule reasons about a tokenized command rather than its raw text: the
 program is resolved past wrappers and environment assignments, options are
@@ -16,13 +17,19 @@ the same fragility for its own Bash permission patterns.
 
 from __future__ import annotations
 
+import glob
+import importlib.util
 import itertools
 import json
 import os
 import re
 import shlex
 import sys
+from collections.abc import Iterator
 from contextlib import suppress
+from importlib.machinery import SourceFileLoader
+from pathlib import Path
+from typing import NamedTuple
 
 # Tokens made up solely of these characters are top-level shell operators that
 # separate one simple command from the next.
@@ -114,15 +121,39 @@ def _deny_message(command: str) -> str:
     )
 
 
+class _Scope:
+    """One level of parentheses: a subshell, or a substitution inside `host`'s arguments.
+
+    `directory` is where its commands run, relative to where the scan started.
+    A `cd` changes it for this level only, so it is filled in while scanning.
+    """
+
+    def __init__(self, parent: _Scope | None = None, host: list[str] | None = None) -> None:
+        self.parent = parent
+        self.host = host
+        self.directory: str | None = None
+
+
+class _Segment(NamedTuple):
+    """A simple command. See `_segments`."""
+
+    tokens: list[str]
+    #: Whether it reads stdin from its own `<` or `<<` redirect.
+    own_stdin: bool
+    #: The file a `<` redirect names.
+    stdin_file: str | None
+    scope: _Scope
+
+
 def _command_segments(command: str) -> list[list[str]]:
-    """The simple-command segments of `command`; see `_segments_with_stdin`."""
-    return [segment for segment, _ in _segments_with_stdin(command)]
+    """The tokens of each simple command in `command`; see `_segments`."""
+    return [segment.tokens for segment in _segments(command)]
 
 
-def _segments_with_stdin(command: str) -> list[tuple[list[str], bool]]:
+def _segments(command: str) -> list[_Segment]:
     """Split a command into simple-command segments of tokens.
 
-    Each segment comes with whether its command reads stdin from its own `<` or
+    Each segment records whether its command reads stdin from its own `<` or
     `<<` redirect, in which case nothing piped to it is read. A redirect from a
     process substitution, `< <(...)`, does not count: that is another command's
     output.
@@ -132,35 +163,51 @@ def _segments_with_stdin(command: str) -> list[tuple[list[str], bool]]:
     unbalanced quotes, that line falls back to a whitespace split so the
     remaining checks still run (best effort -- err toward more checking).
     """
-    segments: list[tuple[list[str], bool]] = []
+    segments: list[_Segment] = []
+    scope = _Scope()
     for line in command.splitlines():
         try:
             lexer = shlex.shlex(line, posix=True, punctuation_chars=True)
             lexer.whitespace_split = True
             tokens = list(lexer)
         except ValueError:
-            segments.append((line.split(), False))
+            segments.append(_Segment(line.split(), False, None, scope))
             continue
 
         # A redirect ends a segment without ending its command, so `owner`
         # stays on the segment holding the command's name.
         parts: list[list[str]] = [[]]
+        scopes = [scope]
         own_stdin: set[int] = set()
+        stdin_parts: dict[int, int] = {}
         owner = 0
         for token in tokens:
             if not (token and all(ch in _OPERATOR_CHARS for ch in token)):
                 parts[-1].append(token)
                 continue
+            for ch in token:
+                if ch == "(":
+                    substitutes = parts[-1] and parts[-1][-1].endswith("$")
+                    scope = _Scope(scope, parts[-1] if substitutes else None)
+                elif ch == ")":
+                    scope = scope.parent or scope
             parts.append([])
+            scopes.append(scope)
             if token in {"<", "<<"}:
                 own_stdin.add(owner)
+                if token == "<":
+                    stdin_parts[owner] = len(parts) - 1
             elif token.startswith("<("):
                 own_stdin.discard(owner)
             if not set(token) <= {"<", ">"} and token not in {">&", "<&", "&>", "&>>", ">|"}:
                 owner = len(parts) - 1
-        segments.extend((part, index in own_stdin) for index, part in enumerate(parts))
+        for index, part in enumerate(parts):
+            stdin = parts[stdin_parts[index]] if index in stdin_parts else []
+            segments.append(
+                _Segment(part, index in own_stdin, stdin[0] if stdin else None, scopes[index])
+            )
 
-    return [(segment, stdin) for segment, stdin in segments if segment]
+    return [segment for segment in segments if segment.tokens]
 
 
 def _line_program(line: str) -> str | None:
@@ -734,7 +781,7 @@ def _is_bare_interpreter(program: str, args: list[str]) -> bool:
     return True
 
 
-def _fetches_into_an_interpreter(segments: list[tuple[list[str], bool]]) -> bool:
+def _fetches_into_an_interpreter(segments: list[_Segment]) -> bool:
     """Whether one segment fetches a URL while another runs an interpreter on stdin.
 
     Segments do not keep the operator that joined them, so this cannot literally
@@ -750,15 +797,15 @@ def _fetches_into_an_interpreter(segments: list[tuple[list[str], bool]]) -> bool
     """
     fetches = False
     interprets = False
-    for segment, own_stdin in segments:
-        parsed = _program_and_args(segment)
+    for segment in segments:
+        parsed = _program_and_args(segment.tokens)
         if parsed is None:
             continue
         program, args = parsed
         program = program.rsplit("/", 1)[-1].lower()
         if program in _FETCH_PROGRAMS:
             fetches = True
-        if _is_bare_interpreter(program, args) and not own_stdin:
+        if _is_bare_interpreter(program, args) and not segment.own_stdin:
             interprets = True
     return fetches and interprets
 
@@ -811,16 +858,16 @@ def _find_destructive_rule(command: str, depth: int = 0) -> str | None:
         rule = _find_destructive_rule(payload, depth + 1)
         if rule is not None:
             return rule
-    segments = _segments_with_stdin(command)
+    segments = _segments(command)
     if _fetches_into_an_interpreter(segments):
         return _PIPE_TO_SHELL
-    for segment, _ in segments:
-        parsed = _program_and_args(segment)
+    for segment in segments:
+        parsed = _program_and_args(segment.tokens)
         if parsed is None:
             continue
         program, args = parsed
         program = program.rsplit("/", 1)[-1].lower()
-        rule = _matched_rule(program, args, segment)
+        rule = _matched_rule(program, args, segment.tokens)
         if rule is not None:
             return rule
         for payload in _nested_payloads(program, args):
@@ -1136,8 +1183,262 @@ def _unresolvable_delete_deny_message(command: str) -> str:
     )
 
 
+class _Reader(NamedTuple):
+    """How a program that prints files names them. Letters are short options.
+
+    `quiet` options make it print a count, a file name or nothing.
+    """
+
+    #: The first operand is a pattern or script, unless an option supplies it.
+    script: bool = False
+    #: Options that take a value, and those among them that supply the script.
+    values: str = ""
+    supplies: str = ""
+    quiet: str = ""
+    quiet_long: frozenset[str] = frozenset()
+
+
+_SEARCH_QUIET = frozenset(
+    {
+        "--quiet",
+        "--silent",
+        "--count",
+        "--count-matches",
+        "--files",
+        "--files-with-matches",
+        "--files-without-match",
+    }
+)
+_GREP = _Reader(True, "efmABCdD", "ef", "qclL", _SEARCH_QUIET)
+_RIPGREP = _Reader(True, "efgtTmABCrjMdE", "ef", "qcl", _SEARCH_QUIET)
+_ACK = _Reader(True, "mABCgG", "", "clL", _SEARCH_QUIET)
+_AWK = _Reader(True, "Fvf", "f")
+_PLAIN = _Reader()
+
+#: Programs whose output is the content of the files they are given.
+_READERS = {
+    **dict.fromkeys(("grep", "egrep", "fgrep", "zgrep", "ugrep"), _GREP),
+    "rg": _RIPGREP,
+    **dict.fromkeys(("ag", "ack"), _ACK),
+    **dict.fromkeys(("awk", "gawk", "mawk", "nawk"), _AWK),
+    **dict.fromkeys(("sed", "gsed"), _Reader(True, "ef", "ef", "i", frozenset({"--in-place"}))),
+    "jq": _Reader(True, "fL", "f"),
+    "yq": _Reader(True, "opI", "", "i", frozenset({"--inplace"})),
+    "diff": _Reader(quiet="q", quiet_long=frozenset({"--brief"})),
+    **dict.fromkeys(
+        (
+            "cat", "tac", "nl", "head", "tail", "less", "more", "most", "bat", "batcat",
+            "strings", "xxd", "hexdump", "hd", "od", "base64", "base32", "rev", "cut",
+            "sort", "uniq", "paste", "column", "fold", "fmt", "pr", "expand", "unexpand",
+            "comm", "zcat",
+        ),
+        _PLAIN,
+    ),
+}  # fmt: skip
+
+#: Long options of the `script` readers that take a separate value, those that
+#: supply the script, and those that name the files to search.
+_READER_GLOB_OPTIONS = frozenset({"--glob", "--iglob", "--include"})
+_READER_SCRIPT_OPTIONS = frozenset({"--regexp", "--file", "--expression", "--from-file"})
+_READER_VALUE_OPTIONS = (
+    _READER_GLOB_OPTIONS
+    | _READER_SCRIPT_OPTIONS
+    | {
+        "--after-context", "--assign", "--before-context", "--context", "--encoding",
+        "--exclude", "--exclude-dir", "--exclude-from", "--field-separator", "--max-columns",
+        "--max-count", "--max-depth", "--replace", "--sort", "--sortr", "--threads", "--type",
+        "--type-not",
+    }
+)  # fmt: skip
+
+#: `jq` options followed by a name and a value.
+_JQ_PAIR_OPTIONS = frozenset({"--arg", "--argjson", "--slurpfile", "--rawfile"})
+
+_YQ_SUBCOMMANDS = frozenset({"e", "eval", "ea", "eval-all"})
+
+
+def _printed_files(program: str, args: list[str]) -> tuple[list[str], list[str]] | None:
+    """The files this command prints and the globs it searches, or None if it prints no content."""
+    if program == "dd":
+        return [token[3:] for token in args if token.startswith("if=")], []
+    reader = _READERS.get(program)
+    if reader is None:
+        return None
+    operands: list[str] = []
+    globs: list[str] = []
+    has_script = not reader.script
+    tokens = iter(args)
+    for token in tokens:
+        if token == "--":
+            operands.extend(tokens)
+        elif token.startswith("--"):
+            name, inline, value = token.partition("=")
+            if name in reader.quiet_long:
+                return None
+            if name in _JQ_PAIR_OPTIONS:
+                next(tokens, None)
+                next(tokens, None)
+            elif reader.script and name in _READER_VALUE_OPTIONS:
+                value = value if inline else next(tokens, "")
+                has_script = has_script or name in _READER_SCRIPT_OPTIONS
+                if name in _READER_GLOB_OPTIONS:
+                    globs.append(value)
+        elif token.startswith("-") and len(token) > 1:
+            for position, letter in enumerate(token[1:], start=2):
+                if letter in reader.quiet:
+                    return None
+                if letter in reader.values:
+                    # The rest of the cluster is the value, else the next token is.
+                    value = token[position:] or next(tokens, "")
+                    has_script = has_script or letter in reader.supplies
+                    if letter == "g" and program == "rg":
+                        globs.append(value)
+                    break
+        else:
+            operands.append(token)
+    if program == "yq" and operands[:1] and operands[0] in _YQ_SUBCOMMANDS:
+        del operands[0]
+    if not has_script:
+        del operands[:1]
+    return operands, [value for value in globs if not value.startswith("!")]
+
+
+def _prints_substitutions(tokens: list[str]) -> bool:
+    """Whether a command shows the results of the substitutions in its arguments.
+
+    Others use the result: `export $(grep -v '^#' .env | xargs)` loads a file
+    the way `source .env` does.
+    """
+    parsed = _program_and_args(tokens)
+    return parsed is not None and parsed[0].rsplit("/", 1)[-1] in {"echo", "printf"}
+
+
+def _scope_directory(scope: _Scope, start: str) -> str:
+    """Where a scope's commands run, taken from the enclosing scope on first use."""
+    if scope.directory is None:
+        scope.directory = _scope_directory(scope.parent, start) if scope.parent else start
+    return scope.directory
+
+
+def _is_captured(scope: _Scope | None) -> bool:
+    """Whether output from this scope goes to a command that does not print it."""
+    while scope is not None:
+        if scope.host is not None and not _prints_substitutions(scope.host):
+            return True
+        scope = scope.parent
+    return False
+
+
+def _printed_paths(command: str, directory: str, depth: int = 0) -> Iterator[str]:
+    """Paths whose content a command prints, following `cd` and nested payloads.
+
+    Relative to where the scan started. A shell glob is yielded as written and
+    as the files it matches; `grep x *` therefore ignores directories, like a
+    recursive search. This stops accidental reads: `python3 -c`, a recursive
+    search and a copy under another name still reach the content.
+    """
+    if depth > _MAX_NESTING_DEPTH:
+        return
+    for payload in _herestring_payloads(command):
+        yield from _printed_paths(payload, directory, depth + 1)
+    for segment in _segments(command):
+        here = _scope_directory(segment.scope, directory)
+        parsed = _program_and_args(segment.tokens)
+        if parsed is None or _is_captured(segment.scope):
+            continue
+        program, args = parsed
+        program = program.rsplit("/", 1)[-1].lower()
+        if program in {"cd", "pushd"}:
+            target = next((token for token in args if not token.startswith("-")), None)
+            if target is not None:
+                segment.scope.directory = os.path.join(here, os.path.expanduser(target))
+            continue
+        if program in {"echo", "printf"}:
+            for dollar_form, backtick_form in _COMMAND_SUBSTITUTION.findall(" ".join(args)):
+                yield from _printed_paths(dollar_form or backtick_form, here, depth + 1)
+            continue
+        if program == "read" and "rtk" in segment.tokens:
+            # `rtk read FILE` prints a file; the shell's own `read` names variables.
+            program = "cat"
+        printed = _printed_files(program, args)
+        if printed is not None:
+            operands, globs = printed
+            if segment.stdin_file is not None:
+                operands.append(segment.stdin_file)
+            for name in (*operands, *globs):
+                yield os.path.normpath(os.path.join(here, name))
+            for name in operands:
+                if glob.has_magic(name):
+                    pattern = os.path.normpath(os.path.join(here, name))
+                    yield from (path for path in glob.iglob(pattern) if os.path.isfile(path))
+        for payload in _nested_payloads(program, args):
+            # A remote command starts in the remote home directory.
+            yield from _printed_paths(payload, "" if program == "ssh" else here, depth + 1)
+
+
+def _raven_secrets_module():
+    """Import the shared ``raven_secrets.py`` that ships in the same hooks component."""
+    path = Path(__file__).resolve().parents[2] / ".raven" / "git-hooks" / "lib" / "raven_secrets.py"
+    name = "raven_secrets_for_bash_guard"
+    spec = importlib.util.spec_from_file_location(
+        name, path, loader=SourceFileLoader(name, str(path))
+    )
+    if spec is None or spec.loader is None:
+        raise ImportError(f"could not load raven_secrets from {path}")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def _start_directories(payload: dict) -> tuple[Path, str]:
+    """The project directory, and the session's directory relative to it.
+
+    A session that has moved into `secrets/` is reading secrets, while a whole
+    checkout that sits under a directory with that name is ordinary work.
+    """
+    cwd = payload.get("cwd")
+    current = Path(cwd) if isinstance(cwd, str) and cwd else Path.cwd()
+    project = os.environ.get("CLAUDE_PROJECT_DIR")
+    if project:
+        with suppress(ValueError, OSError):
+            root = Path(project).resolve()
+            return root, str(current.resolve().relative_to(root))
+    return current, ""
+
+
+def _refuse_secret_read(command: str, payload: dict) -> int:
+    """Answer a command that prints a secret-bearing file, by the policy the read guard uses."""
+    start, directory = _start_directories(payload)
+    # `iglob` resolves relative patterns against the process, so scan from `start`.
+    with suppress(OSError):
+        os.chdir(start)
+    # Joined as well as split: a `\` line ending continues a command, except in a comment.
+    spellings = dict.fromkeys((command, command.replace("\\\n", "")))
+    paths = list(dict.fromkeys(p for text in spellings for p in _printed_paths(text, directory)))
+    if not paths:
+        return 0
+    try:
+        secrets = _raven_secrets_module()
+    except (ImportError, OSError) as error:
+        print(f"raven: secret reads are unchecked: {error}", file=sys.stderr)
+        return 0
+    findings = [found for path in paths if (found := secrets.find_secret(path, start))]
+    if not findings or not secrets.enabled(start):
+        return 0
+    denied = next((found for found in findings if found.rule is not None), None)
+    if denied is not None:
+        return _deny(secrets.deny_reason(denied), payload)
+    decision = secrets.token_decision(start)
+    if Path(os.path.abspath(__file__)).parents[1].name == ".codex":
+        # Codex has no `ask`.
+        decision = "warn"
+    print(json.dumps(secrets.token_file_output(findings[0], decision)))
+    return 0
+
+
 def main() -> int:
-    """Read the hook payload from stdin and deny the command if it matches a destructive pattern."""
+    """Read the hook payload from stdin and deny a destructive command or a secret read."""
     payload = _load_payload()
     if payload is None:
         return 0
@@ -1154,7 +1455,7 @@ def main() -> int:
     # left to decide here is which message the matched rule deserves.
     rule = _find_destructive_rule(scannable)
     if rule is None:
-        return 0
+        return _refuse_secret_read(scannable, payload)
     if rule == _RIPGREP_REPLACE:
         return _deny(_ripgrep_deny_message(command), payload)
     if rule == _PIPE_TO_SHELL:

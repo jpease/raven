@@ -21,6 +21,7 @@ Raven is a template installer and guidance library. Security-relevant areas incl
 - `common/.claude/hooks/raven-pre-bash-guard.py` — shell command interception
 - `common/.claude/hooks/raven-pre-edit-guard.py` — file edit interception
 - `common/.claude/hooks/raven-pre-read-secret-guard.py` — secret file read interception
+- `common/.raven/git-hooks/lib/raven_secrets.py` — secret paths and exemptions, shared by the read and shell guards
 - `common/.raven/git-hooks/` — commit and push gates installed into destination repositories
 
 ## Out of Scope

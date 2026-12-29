@@ -9,11 +9,12 @@ import sys
 from helpers import REPO_ROOT, RavenTestCase, load_script_module
 
 HOOK = REPO_ROOT / "common" / ".claude" / "hooks" / "raven-pre-read-secret-guard.py"
+SECRETS_LIB = REPO_ROOT / "common" / ".raven" / "git-hooks" / "lib" / "raven_secrets.py"
 AGY_HOOK = REPO_ROOT / "common" / ".agents" / "hooks" / "raven-agy-hook.py"
 
 
 def _module():
-    return load_script_module("raven_pre_read_secret_guard", HOOK)
+    return load_script_module("raven_secrets", SECRETS_LIB)
 
 
 class MatchTests(RavenTestCase):
@@ -73,10 +74,20 @@ class MatchTests(RavenTestCase):
         self.assertEqual(module.matches("secrets/deploy.yaml"), "secrets/**")
         self.assertEqual(module.matches("app/credentials/aws.json"), "credentials/**")
 
-    def test_env_example_is_deliberately_covered(self):
-        # Same decision as the rule this replaces (#213): enumerating the
-        # secret-bearing variants would leave an unlisted one exposed.
-        self.assertEqual(_module().matches(".env.example"), ".env.*")
+    def test_only_the_named_example_files_are_exempt(self):
+        # Listing the templates rather than the secret-bearing variants keeps an
+        # unlisted variant covered (#558).
+        module = _module()
+        for path in (".env.example", "packages/api/.env.sample", ".ENV.TEMPLATE"):
+            with self.subTest(path=path):
+                self.assertIsNone(module.matches(path))
+        for path, rule in (
+            (".env.prod", ".env.*"),
+            (".env.example.local", ".env.*"),
+            ("secrets/.env.example", "secrets/**"),
+        ):
+            with self.subTest(path=path):
+                self.assertEqual(module.matches(path), rule)
 
     def test_case_and_windows_name_aliases_are_covered(self):
         # macOS and Windows filesystems are case-insensitive, and Windows
@@ -105,7 +116,7 @@ class MatchTests(RavenTestCase):
 
 class TargetPathTests(RavenTestCase):
     def test_target_path_reads_file_path_or_path(self):
-        target = _module()._target_path
+        target = load_script_module("raven_pre_read_secret_guard", HOOK)._target_path
         self.assertEqual(target({"tool_name": "Read", "tool_input": {"file_path": "a"}}), "a")
         self.assertEqual(target({"tool_name": "Read", "tool_input": {"path": "b"}}), "b")
         self.assertIsNone(target({"tool_name": "Read", "tool_input": "x"}))

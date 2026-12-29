@@ -57,15 +57,11 @@ def _edit_guard_module():
     return load_script_module("raven_pre_edit_guard_permissions_test", EDIT_GUARD_PATH)
 
 
-SECRET_READ_GUARD_PATH = (
-    REPO_ROOT / "common" / ".claude" / "hooks" / "raven-pre-read-secret-guard.py"
-)
+SECRETS_LIB_PATH = REPO_ROOT / "common" / ".raven" / "git-hooks" / "lib" / "raven_secrets.py"
 
 
-def _secret_read_guard_module():
-    return load_script_module(
-        "raven_pre_read_secret_guard_permissions_test", SECRET_READ_GUARD_PATH
-    )
+def _secrets_module():
+    return load_script_module("raven_secrets_permissions_test", SECRETS_LIB_PATH)
 
 
 def _read_rule_matches(pattern: str, path: str) -> bool:
@@ -196,13 +192,13 @@ class EditGuardBlockedPathsHaveNativeCoverageTests(unittest.TestCase):
         `raven-pre-read-secret-guard.py`, which sees the concrete path instead
         (#260). The invariant is unchanged; only the mechanism enforcing it is.
         """
-        guard = _secret_read_guard_module()
+        secrets = _secrets_module()
         for pattern, samples in BLOCKED_PATTERN_SAMPLES.items():
             for sample in samples:
                 with self.subTest(pattern=pattern, sample=sample):
                     self.assertIsNotNone(
-                        guard.matches(sample),
-                        f"raven-pre-read-secret-guard.py does not cover {sample!r} "
+                        secrets.matches(sample),
+                        f"raven_secrets.py does not cover {sample!r} "
                         f"(from edit-guard BLOCKED pattern {pattern!r})",
                     )
 
