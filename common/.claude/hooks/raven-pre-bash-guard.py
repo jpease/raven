@@ -121,6 +121,61 @@ def _deny_message(command: str) -> str:
     )
 
 
+def _comment_start(line: str) -> int | None:
+    """Where a comment begins on `line`, or None.
+
+    `#` opens one only at the start of an unquoted word. `shlex` also accepts it
+    inside a word, which would hide the rest of `git checkout fix#5 && ...`.
+    """
+    quote = ""
+    escaped = False
+    word_start = True
+    for index, ch in enumerate(line):
+        if escaped:
+            escaped = word_start = False
+        elif ch == "\\" and quote != "'":
+            escaped = True
+        elif quote:
+            if ch == quote:
+                quote = ""
+        elif ch in "'\"":
+            quote = ch
+            word_start = False
+        elif ch == "#" and word_start:
+            return index
+        else:
+            word_start = ch.isspace() or ch in _OPERATOR_CHARS
+    return None
+
+
+def _logical_line(lines: list[str], index: int) -> tuple[str, int]:
+    """The line at `index` joined with the lines its trailing backslash continues onto.
+
+    Returns the joined text and the index after it. An even number of
+    backslashes is escaped text, and a comment never continues.
+    """
+    line = lines[index]
+    index += 1
+    while (
+        index < len(lines)
+        and (len(line) - len(line.rstrip("\\"))) % 2
+        and _comment_start(line) is None
+    ):
+        line = line[:-1] + lines[index]
+        index += 1
+    return line, index
+
+
+def _joined(lines: list[str]) -> list[str]:
+    """`lines` with every continued line joined."""
+    joined: list[str] = []
+    index = 0
+    while index < len(lines):
+        line, index = _logical_line(lines, index)
+        joined.append(line)
+    return joined
+
+
 class _Scope:
     """One level of parentheses: a subshell, or a substitution inside `host`'s arguments.
 
@@ -167,8 +222,9 @@ def _segments(command: str) -> list[_Segment]:
     scope = _Scope()
     for line in command.splitlines():
         try:
-            lexer = shlex.shlex(line, posix=True, punctuation_chars=True)
+            lexer = shlex.shlex(line[: _comment_start(line)], posix=True, punctuation_chars=True)
             lexer.whitespace_split = True
+            lexer.commenters = ""
             tokens = list(lexer)
         except ValueError:
             segments.append(_Segment(line.split(), False, None, scope))
@@ -239,8 +295,12 @@ def _heredoc_body_may_run(line: str) -> bool:
     return False
 
 
-def _strip_heredoc_bodies(command: str) -> str:
+def _strip_heredoc_bodies(command: str, join: bool = False) -> str:
     """Drop heredoc bodies that are data rather than code, keeping their introducer lines.
+
+    With `join`, lines continued by a trailing backslash are joined, except in
+    a dropped body. That happens here because a body starts after the whole
+    continued line, and its own last line must not swallow the delimiter.
 
     A heredoc body is the stdin of the program on its introducer line. When that
     program is not a shell -- `python3 - <<'PY'`, `jq -f - <<EOF`, `gh pr create
@@ -262,9 +322,8 @@ def _strip_heredoc_bodies(command: str) -> str:
     kept: list[str] = []
     index = 0
     while index < len(lines):
-        line = lines[index]
+        line, index = _logical_line(lines, index) if join else (lines[index], index + 1)
         kept.append(line)
-        index += 1
 
         delimiters = [
             quoted_single or quoted_double or bare
@@ -288,7 +347,7 @@ def _strip_heredoc_bodies(command: str) -> str:
             # An unterminated heredoc has no provable end, so its "body" may be
             # ordinary commands the author expected to run. Keep it and scan.
             if not drop_body or terminator is None:
-                kept.extend(body)
+                kept.extend(_joined(body) if join else body)
             if terminator is not None:
                 kept.append(terminator)
     return "\n".join(kept)
@@ -1407,14 +1466,12 @@ def _start_directories(payload: dict) -> tuple[Path, str]:
     return current, ""
 
 
-def _refuse_secret_read(command: str, payload: dict) -> int:
+def _refuse_secret_read(spellings: list[str], payload: dict) -> int:
     """Answer a command that prints a secret-bearing file, by the policy the read guard uses."""
     start, directory = _start_directories(payload)
     # `iglob` resolves relative patterns against the process, so scan from `start`.
     with suppress(OSError):
         os.chdir(start)
-    # Joined as well as split: a `\` line ending continues a command, except in a comment.
-    spellings = dict.fromkeys((command, command.replace("\\\n", "")))
     paths = list(dict.fromkeys(p for text in spellings for p in _printed_paths(text, directory)))
     if not paths:
         return 0
@@ -1449,13 +1506,17 @@ def main() -> int:
 
     # Every rule reasons about the command with data-only heredoc bodies removed.
     # Deny messages still quote the original, so the user sees what they typed.
-    scannable = _strip_heredoc_bodies(command)
+    # Scanned with continued lines joined, which is how the shell reads them, and
+    # line by line, so a misjudged join can only add a denial.
+    spellings = list(
+        dict.fromkeys(_strip_heredoc_bodies(command, join=join) for join in (True, False))
+    )
 
     # One entry point, so every rule sees every nesting level. The only thing
     # left to decide here is which message the matched rule deserves.
-    rule = _find_destructive_rule(scannable)
+    rule = next((found for text in spellings if (found := _find_destructive_rule(text))), None)
     if rule is None:
-        return _refuse_secret_read(scannable, payload)
+        return _refuse_secret_read(spellings, payload)
     if rule == _RIPGREP_REPLACE:
         return _deny(_ripgrep_deny_message(command), payload)
     if rule == _PIPE_TO_SHELL:
