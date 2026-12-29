@@ -639,7 +639,8 @@ def _is_destructive_git(args: list[str], flags: set[str], positionals: list[str]
     if verb == "switch":
         return force or "--discard-changes" in args
     if verb == "clean":
-        return _is_destructive_git_clean(flags, positionals)
+        verb_at = _first_operand_index(args, _value_options_for("git"))
+        return _is_destructive_git_clean(args[verb_at + 1 :])
     if verb == "reset":
         return "--hard" in args
     if verb == "stash":
@@ -1048,11 +1049,34 @@ def _is_unresolvable_delete(
     return False
 
 
-def _is_destructive_git_clean(flags: set[str], positionals: list[str]) -> bool:
-    """`git clean` deleting ignored and untracked files, in any flag spelling."""
-    if not positionals or positionals[0] != "clean":
-        return False
-    return "f" in flags and "d" in flags and "x" in flags
+def _is_destructive_git_clean(args: list[str]) -> bool:
+    """Whether the arguments after `git clean` are anything but a dry run or a help request.
+
+    What it deletes, git cannot restore. `-f` is not required here: `-i` deletes
+    without it, and so does any run under `clean.requireForce=false`, which may
+    come from `-c`, the environment or a config file this hook never sees.
+    """
+    dry_run = False
+    skip_value = False
+    for token in args:
+        if skip_value:
+            skip_value = False
+        elif token == "--":
+            break
+        elif token in {"--dry-run", "--no-dry-run"}:
+            dry_run = token == "--dry-run"
+        elif token == "--help":
+            return False
+        elif token == "--exclude":
+            skip_value = True
+        elif token.startswith("-") and not token.startswith("--"):
+            # `-e` takes the rest of the cluster, or the next token, as a pattern.
+            letters, has_exclude, pattern = token[1:].partition("e")
+            skip_value = bool(has_exclude) and not pattern
+            if "h" in letters:
+                return False
+            dry_run = dry_run or "n" in letters
+    return not dry_run
 
 
 def _is_ripgrep_replace_cluster(program: str, args: list[str]) -> bool:

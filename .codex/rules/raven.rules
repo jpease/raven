@@ -18,10 +18,10 @@ prefix_rule(
 )
 
 prefix_rule(
-    pattern = ["git", "clean", "-fdx"],
+    pattern = ["git", "clean", ["-f", "-fd", "-df", "--force", "-fx", "-xf", "-fX", "-fdX", "-fdx"]],
     decision = "prompt",
-    justification = "git clean -fdx removes untracked work and state; require explicit approval.",
-    match = ["git clean -fdx"],
+    justification = "git clean removes files git cannot restore; require explicit approval.",
+    match = ["git clean -fd", "git clean -fdx"],
 )
 
 prefix_rule(

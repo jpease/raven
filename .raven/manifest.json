@@ -46,9 +46,9 @@
       "sourceSha256": "ae1da410e5e7f865ce705ff7a18cb92223311b82ae170943f9ec304e24b39779"
     },
     ".agents/hooks/raven-pre-bash-guard.py": {
-      "installedSha256": "f90932a6d6ee19aeb7fbaaee69eba1f2a7b4352f6b68036f18212eaa0b428ee7",
+      "installedSha256": "8cbdf98f026a4bd8ca56c2aef748c85f5cbfd62c8342bc39f48e00022b3111c1",
       "kind": "file",
-      "sourceSha256": "f90932a6d6ee19aeb7fbaaee69eba1f2a7b4352f6b68036f18212eaa0b428ee7"
+      "sourceSha256": "8cbdf98f026a4bd8ca56c2aef748c85f5cbfd62c8342bc39f48e00022b3111c1"
     },
     ".agents/hooks/raven-pre-edit-guard.py": {
       "installedSha256": "add1fbe26d3420ffda2a7dcfa72c54e25706717284ab187e1830768473ec5a34",
@@ -316,9 +316,9 @@
       "sourceSha256": "5035142062b2947e8dbbcb02a64df2b12c91edf20da97510304b27af174c3e05"
     },
     ".claude/docs/raven-guardrails.md": {
-      "installedSha256": "deb1bf07e1f1b8cbb83de876679d279b504e1b0dca371a3a1b93ddb503939e98",
+      "installedSha256": "a2613793acdd472b4180194344b1af8d32df122403c5c0816fc852ef94275a6b",
       "kind": "file",
-      "sourceSha256": "deb1bf07e1f1b8cbb83de876679d279b504e1b0dca371a3a1b93ddb503939e98"
+      "sourceSha256": "a2613793acdd472b4180194344b1af8d32df122403c5c0816fc852ef94275a6b"
     },
     ".claude/docs/raven-lsp-mcp.md": {
       "installedSha256": "9c850ee43b0357280dfe4fb4c81bc00a7c8aadbac2fbb254e4bad93bdf797ec0",
@@ -376,9 +376,9 @@
       "sourceSha256": "ae1da410e5e7f865ce705ff7a18cb92223311b82ae170943f9ec304e24b39779"
     },
     ".claude/hooks/raven-pre-bash-guard.py": {
-      "installedSha256": "f90932a6d6ee19aeb7fbaaee69eba1f2a7b4352f6b68036f18212eaa0b428ee7",
+      "installedSha256": "8cbdf98f026a4bd8ca56c2aef748c85f5cbfd62c8342bc39f48e00022b3111c1",
       "kind": "file",
-      "sourceSha256": "f90932a6d6ee19aeb7fbaaee69eba1f2a7b4352f6b68036f18212eaa0b428ee7"
+      "sourceSha256": "8cbdf98f026a4bd8ca56c2aef748c85f5cbfd62c8342bc39f48e00022b3111c1"
     },
     ".claude/hooks/raven-pre-bash-test-scope.py": {
       "installedSha256": "dd683bed322039cd812d49fcb8c0a462fd7108b0f06ea660639a397293819f0d",
@@ -461,9 +461,9 @@
       "sourceSha256": "485df28178aac11eeddcbfae2a70a8e74c99b4dcabc5a9fc51aed341a693a146"
     },
     ".claude/settings.json": {
-      "installedSha256": "711e5c2a2de1ac9d7c2e29982bf541e4f871de67f7a702c6deecb399d12da9b1",
+      "installedSha256": "e79a3ecf2c79d8fffdd89d7ae6dff09baa03d8994ded15dbb42b688565735638",
       "kind": "file",
-      "sourceSha256": "711e5c2a2de1ac9d7c2e29982bf541e4f871de67f7a702c6deecb399d12da9b1"
+      "sourceSha256": "e79a3ecf2c79d8fffdd89d7ae6dff09baa03d8994ded15dbb42b688565735638"
     },
     ".claude/skills/raven-commit/SKILL.md": {
       "installedSha256": "197e9c522e56d174781d7856165028e25e52f6064a7380a6998805856390ad1a",
@@ -646,9 +646,9 @@
       "sourceSha256": "ae1da410e5e7f865ce705ff7a18cb92223311b82ae170943f9ec304e24b39779"
     },
     ".codex/hooks/raven-pre-bash-guard.py": {
-      "installedSha256": "f90932a6d6ee19aeb7fbaaee69eba1f2a7b4352f6b68036f18212eaa0b428ee7",
+      "installedSha256": "8cbdf98f026a4bd8ca56c2aef748c85f5cbfd62c8342bc39f48e00022b3111c1",
       "kind": "file",
-      "sourceSha256": "f90932a6d6ee19aeb7fbaaee69eba1f2a7b4352f6b68036f18212eaa0b428ee7"
+      "sourceSha256": "8cbdf98f026a4bd8ca56c2aef748c85f5cbfd62c8342bc39f48e00022b3111c1"
     },
     ".codex/hooks/raven-pre-bash-test-scope.py": {
       "installedSha256": "dd683bed322039cd812d49fcb8c0a462fd7108b0f06ea660639a397293819f0d",
@@ -671,9 +671,9 @@
       "sourceSha256": "ea7d9239571aa306924dbd2f0d5ec09652a0ce8b9d0995711a5e04ad3c2b766b"
     },
     ".codex/rules/raven.rules": {
-      "installedSha256": "0a40762439633bde8c21750aad9c218585c91fad8db98fc3805d4c0224fc1270",
+      "installedSha256": "a91bf012f04cd21f3a80a1f0f6b3f22a7a958fa96591226e6b05fed88b010e8a",
       "kind": "file",
-      "sourceSha256": "0a40762439633bde8c21750aad9c218585c91fad8db98fc3805d4c0224fc1270"
+      "sourceSha256": "a91bf012f04cd21f3a80a1f0f6b3f22a7a958fa96591226e6b05fed88b010e8a"
     },
     ".codex/scripts/raven-capability-roster.py": {
       "installedSha256": "6a08bd297b35c5dd819fe4f9bd4a07d628a4795561b1b1015237357801e5e6c4",
