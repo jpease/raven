@@ -42,6 +42,7 @@ Use the cheapest adequate source before reading full files.
 - When two literal `rg` guesses miss, switch tools rather than iterating term variations. An index query is discovery only, so verify with `rg`, LSP, or tests before changing code. Tool spellings, flags, and dot-directory caveats live in the `tool-assessment` doc.
 - Stop when two or more appropriate tools have failed to locate a credible file, symbol, or integration point. Summarize what was tried, then delegate or ask.
 - Tool availability comes from the session capability roster. If no roster is present, probe before relying on a non-baseline tool. A listed MCP server may still be unapproved or unconnected; treat a failed call as information about the session.
+- With no roster and `CLAUDE_CODE_REMOTE=true`, commit gates are missing: run `python3 .claude/scripts/raven-capability-roster.py < /dev/null` before committing.
 
 ## Delegation
 

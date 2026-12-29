@@ -281,9 +281,9 @@
       "sourceSha256": "76338edeb886b0b47d096641d70fe332dd99804d6e2ab910f86bf9044e03b9e0"
     },
     ".claude/docs/raven-agent-asymmetries.md": {
-      "installedSha256": "72f87693fb4d6adfb03eba8bf2f062f92d8d3aac5cba4addaefee811a4aee82b",
+      "installedSha256": "92af60bd94f156d07461dd97bcda6bc7d386e3f559caa95467b85aae96d5bdb1",
       "kind": "file",
-      "sourceSha256": "72f87693fb4d6adfb03eba8bf2f062f92d8d3aac5cba4addaefee811a4aee82b"
+      "sourceSha256": "92af60bd94f156d07461dd97bcda6bc7d386e3f559caa95467b85aae96d5bdb1"
     },
     ".claude/docs/raven-agent-compatibility.md": {
       "installedSha256": "614d4181dc3f8ef2b1d3421b187581349b66888f0c3083a2d694cae2bd76efc5",
