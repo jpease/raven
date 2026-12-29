@@ -185,8 +185,14 @@ def stale_paths() -> list[Path]:
     return [path for path in load_registry() if not (path / ".raven" / "config.toml").is_file()]
 
 
+_REPORT_ORDER = {Severity.OK: 0, Severity.INFO: 1, Severity.WARN: 2, Severity.ERROR: 3}
+
+
 def build_fleet_findings() -> list[Finding]:
     """One finding per registered repository, plus the empty-registry case.
+
+    Ordered ok, info, warn, error, so what needs action ends up next to the
+    summary; registry order holds within each severity.
 
     Read-only: nothing here upgrades, prunes, or writes. `fleet` reports what
     is behind and leaves acting on it to the reader, who is the only one who
@@ -285,4 +291,5 @@ def build_fleet_findings() -> list[Finding]:
                     fix=f"cd {label} && raven upgrade --dry-run",
                 )
             )
+    findings.sort(key=lambda f: _REPORT_ORDER[f.severity])
     return findings

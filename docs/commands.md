@@ -311,9 +311,10 @@ raven fleet --json   # machine-readable
 raven fleet --prune  # forget paths that no longer hold a Raven install
 ```
 
-Unlike every other command here, `fleet` does not run from inside a Raven
-repository -- it runs from anywhere. `install` and `upgrade` record the
-repository they ran in, in `~/.raven/repos.json`, and `fleet` reads that list.
+Repositories needing action are listed last, `--json` included.
+
+`fleet` runs from anywhere. `install` and `upgrade` record the repository they
+ran in, in `~/.raven/repos.json`, and `fleet` reads that list.
 Set `RAVEN_HOME` to move the file.
 
 The registry stores paths and nothing else. Template, pinned sha, and

@@ -204,6 +204,24 @@ class FleetFindingTests(FleetTestCase):
         with mock.patch.object(fleet, "git_ref", return_value="444444444444"):
             self.assertIn("(go)", next(f for f in self._findings() if "goapp" in f.title).title)
 
+    def test_repos_needing_action_are_listed_after_the_good_ones(self):
+        behind = self._repo("a-behind", version="111111111111").resolve()
+        current = self._repo("b-current", version="222222222222").resolve()
+        gone = Path(self.repos.name).resolve() / "c-gone"
+        also_current = self._repo("d-current", version="222222222222").resolve()
+        fleet.save_registry([behind, current, gone, also_current])
+        with mock.patch.object(fleet, "git_ref", return_value="222222222222"):
+            ids = [f.id for f in self._findings()]
+        self.assertEqual(
+            ids,
+            [
+                f"fleet.current.{current}",
+                f"fleet.current.{also_current}",
+                f"fleet.behind.{behind}",
+                f"fleet.gone.{gone}",
+            ],
+        )
+
     def test_stale_paths_lists_only_the_gone_ones(self):
         live = self._repo("live")
         missing = Path(self.repos.name) / "dead"
