@@ -91,7 +91,36 @@ DENIED_BASH_COMMANDS = [
     "git -c core.pager=cat clean -fdx",
     "git -C /tmp clean -fdx",
     "git --git-dir /srv/repo/.git clean -fdx",
+    # Every `git clean` that is not a dry run deletes files git cannot restore.
+    "git clean -f",
+    "git clean -fd",
+    "git clean -df",
+    "git clean -f -d",
+    "git clean --force",
+    "git clean -fx",
+    "git clean -xf",
+    "git clean -fX",
+    "git clean -fdX",
+    "git -C /tmp clean -fd",
     *DENIED_GIT_VERB_COMMANDS,
+]
+
+# `git clean` spellings the hook denies and no exact native rule mirrors.
+HOOK_ONLY_GIT_CLEAN_COMMANDS = [
+    "git clean -f build/",
+    "git clean --force -d",
+    "git clean -d --force",
+    # Deletes without `-f`, or lets a config that does so decide.
+    "git -c clean.requireForce=false clean -d",
+    "git clean -d",
+    "git clean",
+    "git clean -i",
+    # `-n` here is an exclude pattern or a path, so nothing makes this a dry run.
+    "git clean -f -e -n",
+    "git clean -fen",
+    "git clean -f --exclude -n",
+    "git clean -f -- -n",
+    "git clean -n --no-dry-run -f",
 ]
 
 # Safe commands / lookalike paths that MUST stay allowed (exit 0, no deny).
@@ -114,6 +143,11 @@ ALLOWED_BASH_COMMANDS = [
     # destructive verb is a value, not the verb (issue #207).
     "git -c core.pager=cat status",
     "git -C /tmp clean -n",
+    "git clean -nfd",
+    "git clean --dry-run -f",
+    "git clean -fd --dry-run",
+    "git -C /tmp clean -ndX",
+    "git clean -h",
     "git -c clean.requireForce=false status",
     # The destructive git verbs are matched on the subcommand *plus* the flag
     # that makes them destructive, never the subcommand alone -- these are
@@ -215,7 +249,7 @@ def _agy_command(command):
 
 class BashGuardDestructiveOptionTests(RavenTestCase):
     def test_claude_copy_denies_all_spellings(self):
-        for command in DENIED_BASH_COMMANDS:
+        for command in DENIED_BASH_COMMANDS + HOOK_ONLY_GIT_CLEAN_COMMANDS:
             with self.subTest(command=command):
                 payload = {"tool_input": {"command": command}}
                 result = _run_bash_guard(CLAUDE_BASH_GUARD, payload)
@@ -456,6 +490,7 @@ class BashGuardTokenizedIntentTests(RavenTestCase):
         "bash -c 'rm -rf /'",
         "zsh -c 'rm -rf $HOME'",
         "sh -c 'git clean -fdx'",
+        "sh -c 'git clean -fd'",
         "sh -c 'git push --force origin main'",
         "sh -c 'rg -rn foo'",
         # Nesting holds to _MAX_NESTING_DEPTH for the newly wired rules too,
@@ -486,6 +521,7 @@ class BashGuardTokenizedIntentTests(RavenTestCase):
         "xargs -I {} rm -rf /",
         "xargs -I{} rm -rf ~",
         "xargs git clean -fdx",
+        "xargs git clean -f",
         "xargs rg -rn foo",
         "xargs git checkout -f main",
         "xargs git branch -D topic",
