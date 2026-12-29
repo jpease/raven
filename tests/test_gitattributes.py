@@ -110,7 +110,7 @@ class GitattributesShippedCoverageTests(unittest.TestCase):
             "common/.gitattributes",
         )
 
-    def test_scan_finds_exactly_the_three_entry_points_and_seven_lib_files(self):
+    def test_scan_finds_exactly_the_three_entry_points_and_eight_lib_files(self):
         # Pins the scan's own result, not the .gitattributes coverage (the two
         # tests above already assert that) -- so a change to the shipped
         # git-hooks tree that this scan silently stops seeing (a bug in the
@@ -133,6 +133,7 @@ class GitattributesShippedCoverageTests(unittest.TestCase):
                 ".raven/git-hooks/lib/check-prose-contrast.py",
                 ".raven/git-hooks/lib/commit-msg.py",
                 ".raven/git-hooks/lib/raven_config.py",
+                ".raven/git-hooks/lib/raven_secrets.py",
             ],
         )
 

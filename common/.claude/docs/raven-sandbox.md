@@ -6,7 +6,7 @@ Raven's guard hooks and permission rules judge a tool call before it runs. The [
 
 - Anthropic states that the sandbox is not a security boundary. Whoever chooses the commands, such as a malicious repository, can get around it. Use a container or virtual machine to contain Claude Code itself.
 - Sandboxed commands can read most of your files by default. Claude Code 2.1.341 and later hide [some credential locations](https://code.claude.com/docs/en/sandbox-reference.md#credentials-hidden-by-default), such as `~/.ssh` and `~/.aws`. A project `.env`, `~/.npmrc`, `~/.kube/config` and exported variables stay readable.
-- It covers Bash, PowerShell and Monitor commands. The Read tool, hooks and local MCP servers run outside it. Raven's `raven-pre-read-secret-guard.py` covers the Read tool for secret-bearing paths.
+- It covers Bash, PowerShell and Monitor commands. The Read tool, hooks and local MCP servers run outside it. Raven's `raven-pre-read-secret-guard.py` covers the Read tool for secret-bearing paths, and `raven-pre-bash-guard.py` refuses a command that prints one directly, such as `cat .env`.
 - Claude can ask to rerun a command unsandboxed, and auto or `bypassPermissions` mode can approve that with no prompt. `allowUnsandboxedCommands: false` turns the retry off. `excludedCommands` entries still run outside.
 - When the sandbox cannot start, commands run unsandboxed unless `failIfUnavailable` is `true`.
 
