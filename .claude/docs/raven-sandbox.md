@@ -36,7 +36,7 @@ Put these in your user settings, `~/.claude/settings.json`, adjusting the paths:
 
 ## Permission Prompts
 
-Neither setting brought back a prompt on recursive search. Tested on Claude Code 2.1.352, macOS, `claude -p` in Manual mode, with fake secrets and `grep -r` from the project root:
+Neither setting brought back a prompt on recursive search. Tested on macOS in Manual mode with fake secrets and `grep -r` from the project root. The `denyRead` and `credentials.files` row ran on Claude Code 2.1.352 and the others on 2.1.358:
 
 | Configuration | Search prompted | Root and nested `.env` |
 | --- | --- | --- |
@@ -45,7 +45,10 @@ Neither setting brought back a prompt on recursive search. Tested on Claude Code
 | sandbox, no deny entries | no | both read |
 | sandbox with `denyRead` or `credentials.files` | no | both blocked |
 | sandbox with `Read(.env)` deny rule | no | only the root one blocked |
+| sandbox with `Read(**/.env)` deny rule | no | both blocked |
 
-The blocked files fail with `Operation not permitted` and the search prints its other matches. The rows with a deny entry gave the same result with auto-allow on and off. As a control, `cat .env` under the `Read(.env)` rule was refused.
+The blocked files fail with `Operation not permitted` and the search prints its other matches. `cat` on either `.env` was refused under both rule spellings in the sandbox, and under `Read(.env)` without it.
 
-The test passed settings with `--settings` and absolute paths. Interactive sessions, Linux, WSL2 and the `~/` spellings above were not tested. A `Read` deny rule did not protect the nested file from a search, so list secret paths in the sandbox settings themselves.
+The permissions docs call `Read(.env)` and `Read(**/.env)` equivalent, but the sandbox applied the bare name to the root file only. Write `**/` in a rule the sandbox should enforce. A blocked path is closed to every program in the sandbox, including an application loading its own `.env`.
+
+The 2.1.358 rows used a project `.claude/settings.json` with `claude -p`. Interactive sessions gave the same prompt result with no rules, with Raven's former `Read` rules, and with the sandbox and `Read(**/.env)`. Linux, WSL2 and the `~/` spellings above were not tested.

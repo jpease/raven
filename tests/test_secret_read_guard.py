@@ -235,8 +235,8 @@ class EndToEndTests(RavenTestCase):
 
 class SettingsParityTests(RavenTestCase):
     def test_no_read_deny_rules_remain_in_shipped_settings(self):
-        # The prompt in #260 came from these existing at all; if one is ever
-        # added back, the recursive-search escalation returns with it.
+        # A deny rule takes no exception, so it would override the hook's
+        # source-module exemption and `block_secret_reads` (#554).
         settings = json.loads(
             (REPO_ROOT / "common" / ".claude" / "settings.json").read_text(encoding="utf-8")
         )

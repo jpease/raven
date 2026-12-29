@@ -78,9 +78,11 @@ These gaps come from glob/prefix matching. Broadening a native rule to close one
 
 ### `Read(...)` pattern depth, and the `.env` family
 
-`.claude/hooks/raven-pre-read-secret-guard.py` enforces 25 secret-path patterns against the concrete path a Claude `Read` or Antigravity `read_file` names; `[hooks] block_secret_reads = false` in `.raven/config.toml` turns it off. As `Read(...)` deny rules they prompted on every recursive search of the repository root under Claude Code 2.1.259; 2.1.260 reverted that. No allow entry can except a deny rule. `raven-sandbox.md` covers Bash reads.
+`.claude/hooks/raven-pre-read-secret-guard.py` enforces 25 secret-path patterns against the concrete path a Claude `Read` or Antigravity `read_file` names; `[hooks] block_secret_reads = false` in `.raven/config.toml` turns it off. `raven-sandbox.md` covers Bash reads.
 
-The hook matches basenames and directory segments, as the deny rules did. Read and Edit rules use gitignore syntax, where a **bare filename with no slash matches at any depth** (`Read(.env)` equals `Read(**/.env)`), so `packages/api/.env` was covered without a `**/` entry ([Claude Code permissions](https://code.claude.com/docs/en/permissions.md)). A directory segment like `secrets/**` also matches at any depth *in a deny rule*; an allow rule anchors it.
+They do not ship as `Read(...)` deny rules, although those would also refuse `cat .env`. Nothing can except a deny rule, so they would refuse a committed `pkg/secrets.py` and ignore `block_secret_reads`. In the Claude Code sandbox they would also stop an application loading its own `.env`.
+
+The hook matches basenames and directory segments, as the deny rules did. Read and Edit rules use gitignore syntax, where a **bare filename with no slash matches at any depth** (`Read(.env)` equals `Read(**/.env)`, except in the sandbox), so `packages/api/.env` was covered without a `**/` entry ([Claude Code permissions](https://code.claude.com/docs/en/permissions.md)). A directory segment like `secrets/**` also matches at any depth *in a deny rule*; an allow rule anchors it.
 
 Four decisions behind the secret-path entries:
 

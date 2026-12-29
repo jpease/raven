@@ -8,15 +8,13 @@ Code 2.1.259 evaluated a Bash command's implied read scope against the same
 rules at *directory* granularity, so a recursive read of the repository root
 escalated because some ``.pem`` *could* exist inside it. Every ``rg`` and
 ``grep`` at the root prompted, which trains approval reflex -- the opposite of
-what a secrets guard is for. 2.1.260 reverted that behavior.
+what a secrets guard is for. 2.1.260 reverted that behavior, and 2.1.358 does
+not prompt with the old rules in place.
 
-A settings-only fix does not exist. Rules evaluate deny -> ask -> allow
-(``raven-guardrails.md``), so no ``permissions.allow`` entry can carry an
-exception to a deny, and anchoring the globs so they stop matching at depth
-would trade the prompt for a real hole (``packages/api/.env`` would stop being
-covered). A hook is the one place that sees the *concrete path* a read is
-about, so it can refuse ``.env`` while saying nothing about a directory scan
-that might contain one.
+The rules stay out for other reasons. Nothing can carry an exception to a deny
+rule, so they would refuse ``pkg/secrets.py`` and ignore
+``block_secret_reads``. In the Claude Code sandbox they also bind every program
+a command starts, so an application could not load its own ``.env``.
 
 The hook covers Claude ``Read`` and Antigravity ``read_file``, which
 ``.agents/hooks/raven-agy-hook.py`` hands it as a ``Read``. No hook covers a

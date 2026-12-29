@@ -207,7 +207,9 @@ class EditGuardBlockedPathsHaveNativeCoverageTests(unittest.TestCase):
                     )
 
     def test_no_read_deny_rules_came_back(self):
-        """Re-adding one would bring the #260 escalation back with it."""
+        """A deny rule takes no exception, so it would override the hook's
+        source-module exemption and `block_secret_reads` (#554).
+        """
         self.assertEqual(READ_RULES, [])
 
 
