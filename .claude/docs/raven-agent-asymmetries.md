@@ -114,7 +114,9 @@ machine's settings, hooks and permission rules.
   <https://code.claude.com/docs/en/claude-projects#what-threads-pick-up-from-your-repositories>.
 - Last verified: 2026-12-28, from the documentation. A one-repository session on Claude Code
   2.1.358 was also observed to run the roster and the Bash guard, with every hook slot empty
-  before the install above existed. The other two columns are unobserved.
+  before the install above existed. On 2026-12-29 a new one reported installing all three shims,
+  and a Project thread had no roster and no shims, and ran `git reset --hard HEAD` unblocked. Its
+  `AGENTS.md`, skills and subagents did load. The several-repositories column is unobserved.
 
 ### Git hooks in a fresh clone
 
@@ -123,7 +125,8 @@ Git never clones `.git/hooks/`. When `CLAUDE_CODE_REMOTE` is `true`,
 says so in the roster. It leaves an existing hook alone, and any `core.hooksPath` such as
 husky's. On your own machine it reports missing hooks and writes nothing.
 
-Where settings hooks do not run, nothing installs the shims. Before the first commit, run
+Where settings hooks do not run, nothing installs the shims, and `AGENTS.md` tells the agent to
+do it. Before the first commit, run
 `CLAUDE_CODE_REMOTE=true python3 .claude/scripts/raven-capability-roster.py < /dev/null` from
 the repository root.
 

@@ -60,7 +60,7 @@ This repository is Raven itself: the reusable template library and installer for
 - Do not edit inside the managed block directly; update the source template instead.
 - Implementation notes for Raven's own adapter files, hooks, and merges live in `docs/internals.md`.
 
-<!-- RAVEN:BEGIN sha256=aebdbea2d7f559fb35d2aa6f9a64d96fffa2dca8ff9e03e5d7193f515680f9f5 -->
+<!-- RAVEN:BEGIN sha256=1e1ccf0183ba74f6babfb5c0efd1248a02497a0343398912d7ba9d605c0dd6a7 -->
 # AGENTS.md
 
 ## Canonical Context
@@ -105,6 +105,7 @@ Use the cheapest adequate source before reading full files.
 - When two literal `rg` guesses miss, switch tools rather than iterating term variations. An index query is discovery only, so verify with `rg`, LSP, or tests before changing code. Tool spellings, flags, and dot-directory caveats live in the `tool-assessment` doc.
 - Stop when two or more appropriate tools have failed to locate a credible file, symbol, or integration point. Summarize what was tried, then delegate or ask.
 - Tool availability comes from the session capability roster. If no roster is present, probe before relying on a non-baseline tool. A listed MCP server may still be unapproved or unconnected; treat a failed call as information about the session.
+- With no roster and `CLAUDE_CODE_REMOTE=true`, commit gates are missing: run `python3 .claude/scripts/raven-capability-roster.py < /dev/null` before committing.
 
 ## Delegation
 
