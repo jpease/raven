@@ -32,10 +32,7 @@ class AiAttributionContentHookTests(unittest.TestCase):
         REPO_ROOT / "common" / ".raven" / "git-hooks" / "lib" / "check-ai-attribution-content.py"
     )
 
-    def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
-        self.repo = Path(self.tmp.name)
+    def _isolate_git_env(self):
         # Every git command here, and the hook it runs, goes through
         # fixture_git_env plus an explicit identity: a hook-driven run's
         # GIT_DIR would point git at the outer repo, and the developer's own
@@ -51,6 +48,12 @@ class AiAttributionContentHookTests(unittest.TestCase):
         patcher = mock.patch.dict(os.environ, env, clear=True)
         patcher.start()
         self.addCleanup(patcher.stop)
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.repo = Path(self.tmp.name)
+        self._isolate_git_env()
         subprocess.run(["git", "init", "-q", str(self.repo)], check=True)
         # _repo_root() (issue #202) is install-layout-derived from this
         # script's own __file__, not the process cwd -- so every subprocess
@@ -91,6 +94,7 @@ class AiAttributionContentHookTests(unittest.TestCase):
         # A host core.fsmonitor that is behind made `git add` skip a rewritten
         # file, so the hook scanned the previous staged content (#499).
         with lagging_host_file_monitor() as behind:
+            self._isolate_git_env()
             self._commit("notes.py", "print('hi')\n")
             behind.touch()
             self._stage("notes.py", attribution_line("Claude") + "print('hi')\n")

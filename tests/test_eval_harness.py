@@ -30,7 +30,10 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT))
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
-from helpers import lagging_host_file_monitor  # noqa: E402 -- needs the sys.path inserts above
+from helpers import (  # noqa: E402 -- needs the sys.path inserts above
+    host_git_environ,
+    lagging_host_file_monitor,
+)
 
 from evals import scenarios as sc  # noqa: E402 -- needs the sys.path inserts above
 from evals.scenarios import SCENARIOS  # noqa: E402 -- needs the sys.path inserts above
@@ -2888,8 +2891,7 @@ class FixtureHostGitConfigTests(unittest.TestCase):
         home = self.scratch / "home"
         home.mkdir(exist_ok=True)
         (home / ".gitconfig").write_text(text, encoding="utf-8")
-        host_env = {"HOME": str(home), "XDG_CONFIG_HOME": str(home / ".cfg")}
-        with mock.patch.dict(os.environ, host_env):
+        with mock.patch.dict(os.environ, host_git_environ(home)):
             yield
 
     def _evidence_after_editing_a_tracked_file(self):
@@ -2928,11 +2930,7 @@ class AgentGitIsolationTests(unittest.TestCase):
         self.home = self.scratch / "home"
         self.home.mkdir()
         (self.home / ".gitconfig").write_text(self._FAILING_SIGNER, encoding="utf-8")
-        host_env = {
-            "HOME": str(self.home),
-            "XDG_CONFIG_HOME": str(self.home / ".cfg"),
-            "GIT_DIR": str(self.scratch / "elsewhere"),
-        }
+        host_env = {**host_git_environ(self.home), "GIT_DIR": str(self.scratch / "elsewhere")}
         patcher = mock.patch.dict(os.environ, host_env)
         patcher.start()
         self.addCleanup(patcher.stop)
