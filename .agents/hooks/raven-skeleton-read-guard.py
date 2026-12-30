@@ -165,7 +165,7 @@ def _gate_config() -> tuple[bool, int]:
         return (False, DEFAULT_THRESHOLD)
     try:
         text = config.read_text(encoding="utf-8")
-    except OSError:
+    except (OSError, UnicodeDecodeError):
         return (False, DEFAULT_THRESHOLD)
     return parse_gate_config(text)
 

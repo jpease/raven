@@ -218,6 +218,12 @@ class GateConfigFileTests(_InstalledHookTestCase):
         finally:
             config.chmod(0o644)
 
+    def test_non_utf8_config_yields_safe_default(self):
+        module = self._installed_module()
+        config = self.destination / ".raven" / "config.toml"
+        config.write_bytes(b"[skeleton]\nread_gate = true\n# \xff\n")
+        self.assertEqual(module._gate_config(), (False, module.DEFAULT_THRESHOLD))
+
 
 class IsSupportedTests(RavenTestCase):
     def test_supported_source_extensions(self):

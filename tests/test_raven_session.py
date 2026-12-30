@@ -1403,6 +1403,10 @@ class EnforcementEnabledTests(unittest.TestCase):
     def test_malformed_value_fails_safe_enabled(self):
         self.assertTrue(self._enabled('[lifecycle]\ncheckpoint_enforcement = "maybe"\n'))
 
+    def test_non_utf8_config_stays_enabled(self):
+        self.config_file.write_bytes(b"[lifecycle]\ncheckpoint_enforcement = false\n# \xff\n")
+        self.assertTrue(self._enabled(None))
+
     def test_unreadable_config_stays_enabled(self):
         self.config_file.write_text(
             "[lifecycle]\ncheckpoint_enforcement = false\n", encoding="utf-8"
