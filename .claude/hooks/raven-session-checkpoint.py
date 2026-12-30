@@ -223,23 +223,11 @@ def _enforcement_enabled(root: Path) -> bool:
             file=sys.stderr,
         )
         return True
-    # Comment stripping and boolean coercion delegate to the shared
-    # .raven/git-hooks/lib/raven_config.py module (quote-aware, unlike the old
-    # `raw.split("#", 1)[0]` here); the section-aware walk and per-key
-    # precedence stay exactly as before.
+    # The line walk and boolean coercion are the shared
+    # .raven/git-hooks/lib/raven_config.py module's; the first assignment decides.
     raven_config = _raven_config_module()
-    section: str | None = None
-    for raw in text.splitlines():
-        line = raven_config.strip_comment(raw)
-        if not line:
-            continue
-        if line.startswith("[") and line.endswith("]"):
-            section = line[1:-1].strip()
-            continue
-        if section != "lifecycle" or "=" not in line:
-            continue
-        key, value = (part.strip() for part in line.split("=", 1))
-        if key != "checkpoint_enforcement":
+    for section, key, value in raven_config.iter_assignments(text):
+        if section != "lifecycle" or key != "checkpoint_enforcement":
             continue
         parsed = raven_config.parse_bool(value)
         if parsed is not None:

@@ -110,36 +110,80 @@ def _raven_config_module():
     return module
 
 
+_STRING = r""""(?:[^"\\]|\\.)*"|'[^']*'"""
 _QUOTED = re.compile(r'"((?:[^"\\]|\\.)*)"|\'([^\']*)\'')
+#: A whole array of strings on one line, the shape the line reader can read.
+_ONE_LINE_ARRAY = re.compile(rf"\[\s*(?:(?:{_STRING})\s*(?:,\s*(?:{_STRING})\s*)*(?:,\s*)?)?\]")
+_PROTECTED_KEY = re.compile(r"\bprotected_paths\b")
 
 
-def parse_protected_paths(text: str) -> tuple[list[str], str]:
-    """``[edit_guard]`` from raw config text: (patterns, decision).
+def _decision(table: dict) -> str:
+    decision = str(table.get("protected_paths_decision", "")).strip().strip("\"'").lower()
+    return decision if decision in {"ask", "warn"} else "ask"
+
+
+def parse_protected_paths(text: str) -> tuple[list[str], str, str]:
+    """``[edit_guard]`` from raw config text: (patterns, decision, problem).
 
     ``protected_paths`` is a TOML array of strings; each is an ``fnmatch``
     glob against the edited path relative to the repository root, where ``*``
     crosses directory separators, so ``migrations/*`` covers the whole tree
     beneath it. ``protected_paths_decision`` is ``"ask"`` (default) or
-    ``"warn"``. The Pause-And-Ask categories in ``AGENTS.md`` are
-    prose, and this is the backstop for the ones a project can spell as paths.
+    ``"warn"``. ``problem`` says why a ``protected_paths`` value could not be
+    read, and is empty otherwise. The Pause-And-Ask categories in ``AGENTS.md``
+    are prose, and this is the backstop for the ones a project can spell as
+    paths.
+
+    ``tomllib`` reads the file. Where it is missing (before Python 3.11) or
+    rejects the text, the shared line reader recovers the decision and any
+    one-line array.
     """
+    try:
+        import tomllib
+
+        data = tomllib.loads(text)
+    except ImportError:
+        parsed, why = False, "this Python has no TOML parser; 3.11 or later has one"
+    except ValueError as exc:
+        parsed, why = False, f"invalid TOML: {exc}"
+    else:
+        parsed, why = True, "it is not an array of strings"
+
     try:
         raven_config = _raven_config_module()
     except (ImportError, OSError):
-        return [], "ask"
-    section = raven_config.parse_config_text(text).get("edit_guard", {})
-    raw = section.get("protected_paths", "")
-    patterns = [a or b for a, b in _QUOTED.findall(raw) if (a or b)]
-    decision = section.get("protected_paths_decision", "").strip().strip("\"'").lower()
-    return patterns, decision if decision in {"ask", "warn"} else "ask"
+        raven_config = None
+    strip = raven_config.strip_comment if raven_config else str.strip
+    mentioned = any(_PROTECTED_KEY.search(strip(line)) for line in text.splitlines())
+
+    if parsed:
+        table = data.get("edit_guard", {})
+        if not isinstance(table, dict):
+            return [], "ask", why if mentioned else ""
+        value = table.get("protected_paths", [])
+        items = value if isinstance(value, list) else []
+        patterns = [item for item in items if isinstance(item, str) and item]
+        readable = isinstance(value, list) and all(isinstance(item, str) for item in items)
+        return patterns, _decision(table), "" if readable else why
+
+    table = raven_config.parse_config_text(text).get("edit_guard", {}) if raven_config else {}
+    raw = table.get("protected_paths", "")
+    complete = _ONE_LINE_ARRAY.fullmatch(raw) is not None
+    patterns = [a or b for a, b in _QUOTED.findall(raw) if a or b] if complete else []
+    # Without a parser a complete array is all there is to read; invalid TOML
+    # is reported even then.
+    readable = not mentioned or (complete and why.startswith("this Python"))
+    return patterns, _decision(table), "" if readable else why
 
 
-def read_protected_paths() -> tuple[list[str], str]:
-    """``[edit_guard]`` from the install's ``.raven/config.toml``; empty when absent."""
+def read_protected_paths() -> tuple[list[str], str, str]:
+    """``parse_protected_paths`` of the install's ``.raven/config.toml``; empty when absent."""
     try:
         text = (_project_root() / ".raven" / "config.toml").read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError):
-        return [], "ask"
+    except (FileNotFoundError, NotADirectoryError):
+        return [], "ask", ""
+    except (OSError, UnicodeDecodeError) as exc:
+        return [], "ask", f"the file could not be opened: {exc}"
     return parse_protected_paths(text)
 
 
@@ -377,7 +421,7 @@ def main() -> int:
             "Protected file path. Confirm intent before editing: " + ", ".join(blocked), payload
         )
 
-    patterns, decision = read_protected_paths()
+    patterns, decision, problem = read_protected_paths()
     # Enforcement files and `.npmrc` (tokens, but also registry config) are
     # edited for good reasons too, so they follow the configured decision rather
     # than the hard deny above. They are built-in rules, not `protected_paths`
@@ -396,8 +440,14 @@ def main() -> int:
             enforcement.append(relative)
         elif matching_protected_pattern(relative, [".npmrc"]) is not None:
             builtin.append(relative)
-    if matches or enforcement or builtin:
+    if matches or enforcement or builtin or problem:
         parts: list[str] = []
+        if problem:
+            parts.append(
+                "[edit_guard] protected_paths in .raven/config.toml could not be read "
+                f"({problem}), so paths listed there may be unprotected. Pause and ask before "
+                "editing until the setting is fixed."
+            )
         if matches:
             listing = "; ".join(f"{relative} matches `{pattern}`" for relative, pattern in matches)
             parts.append(

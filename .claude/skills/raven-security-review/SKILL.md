@@ -31,6 +31,12 @@ Three mistakes that have shipped before:
 - one field skips the check every other field gets;
 - a redaction rule covers the field, while the raw value survives in a nested copy, a number, or an error message. Search the whole output for the value itself.
 
+For what the change exposes, also ask:
+
+- What is reachable in the default configuration that no default feature uses?
+- What runs before authentication, or before the check meant to gate it?
+- Which options, each reasonable alone, together switch a control off or let it fail open without a warning?
+
 ## Unfamiliar Skills, Subagents, Plugins And Hooks
 
 These files run with the agent's full permissions, including the ones that are only Markdown. Read the whole file before trusting it. Flag:

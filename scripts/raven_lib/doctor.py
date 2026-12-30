@@ -12,7 +12,7 @@ import os
 import re
 import subprocess
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from .antigravity_trust import antigravity_settings_path, workspace_trusted
@@ -30,12 +30,15 @@ from .codex_trust import (
 from .codex_trust import (
     project_trust as codex_project_trust,
 )
-from .config import ConfigError, load_config
+from .config import ConfigError, load_config, parse_config_toml, read_config_text
 from .constants import (
     ANTIGRAVITY_MCP_CONFIG_PATH,
     CLAUDE_PATH,
     COMPONENT_PATHS,
+    CONFIG_KEYS,
+    CONFIG_PATH,
     DEFAULT_EXCLUDES,
+    GIT_HOOK_SETTINGS,
     KIND_SYMLINK,
     LANE_CLAIMS,
     REPO_ROOT,
@@ -1326,16 +1329,52 @@ def hook_integrity_findings(destination: Path) -> list[Finding]:
     if not git_hooks_src.is_dir():
         return []
     manager = detect_hook_manager(destination)
+    enabled = _enabled_git_hook_settings(_raw_config(destination))
     if manager is not None:
-        return _inert_vendored_hook_findings(git_hooks_src, destination, manager)
+        note = _toggle_note(
+            enabled, {hook for hooks in GIT_HOOK_SETTINGS.values() for hook in hooks}
+        )
+        return [
+            replace(finding, detail=finding.detail + note)
+            if finding.id == "doctor.hooks.vendored_inert"
+            else finding
+            for finding in _inert_vendored_hook_findings(git_hooks_src, destination, manager)
+        ]
     hooks_dir = git_hooks_dir(destination)
     if hooks_dir is None:
         return []
-    return [
-        _hook_link_finding(hook_src, hooks_dir / hook_src.name)
-        for hook_src in sorted(git_hooks_src.iterdir())
-        if not hook_src.name.startswith(".") and hook_src.is_file()
-    ]
+    findings = []
+    for hook_src in sorted(git_hooks_src.iterdir()):
+        if hook_src.name.startswith(".") or not hook_src.is_file():
+            continue
+        finding = _hook_link_finding(hook_src, hooks_dir / hook_src.name)
+        if finding.severity is Severity.WARN:
+            note = _toggle_note(enabled, {hook_src.name})
+            finding = replace(finding, detail=finding.detail + note)
+        findings.append(finding)
+    return findings
+
+
+def _raw_config(destination: Path) -> dict[str, object]:
+    """The config exactly as written, empty when absent; `build_config` drops what it ignores."""
+    path = destination / CONFIG_PATH
+    return parse_config_toml(read_config_text(path)) if path.exists() else {}
+
+
+def _enabled_git_hook_settings(raw: dict[str, object]) -> list[str]:
+    """The `[git_hooks]` toggles the config sets to true."""
+    table = raw.get("git_hooks")
+    if not isinstance(table, dict):
+        return []
+    return [name for name in GIT_HOOK_SETTINGS if table.get(name) is True]
+
+
+def _toggle_note(enabled: list[str], hooks: set[str]) -> str:
+    """A sentence naming the enabled toggles that act through any of ``hooks``, or ""."""
+    names = [name for name in enabled if hooks.intersection(GIT_HOOK_SETTINGS[name])]
+    if not names:
+        return ""
+    return f". Enabled settings that depend on this: [git_hooks] {', [git_hooks] '.join(names)}"
 
 
 def _inert_vendored_hook_findings(
@@ -2044,6 +2083,126 @@ def antigravity_trust_findings(destination: Path) -> list[Finding]:
     ]
 
 
+def _unknown_keys(label: str, table: dict, known: frozenset[str]) -> list[str]:
+    return [f"[{label}] {key}" for key in table if key not in known]
+
+
+def _unknown_settings(raw: dict[str, object]) -> list[str]:
+    """Every table and key in ``raw`` that nothing reads, as the config spells it."""
+    unknown: list[str] = []
+    for name, value in raw.items():
+        if name == "components" and isinstance(value, dict):
+            for key, entry in value.items():
+                section = f"components.{key}"
+                if section in CONFIG_KEYS and isinstance(entry, dict):
+                    unknown += _unknown_keys(section, entry, CONFIG_KEYS[section])
+                elif key not in CONFIG_KEYS["components"]:
+                    unknown.append(f"[components] {key}")
+        elif name == "sources" and isinstance(value, dict):
+            for source, entry in value.items():
+                unknown += _unknown_keys(f"sources.{source}", entry, CONFIG_KEYS["sources"])
+        elif name in CONFIG_KEYS and isinstance(value, dict):
+            unknown += _unknown_keys(name, value, CONFIG_KEYS[name])
+        elif name not in CONFIG_KEYS[""]:
+            unknown.append(f"[{name}]" if isinstance(value, dict | list) else name)
+    return unknown
+
+
+#: Each adapter's config switches, directory, and the files that can wire its hooks.
+_EDIT_GUARD_ADAPTERS = (
+    ("claude_components", ".claude", ("settings.json", "settings.local.json")),
+    ("codex_components", ".codex", ("hooks.json",)),
+    ("antigravity_components", ".agents", ("hooks.json",)),
+)
+_EDIT_GUARD = "raven-pre-edit-guard.py"
+
+
+def _hooks_enabled(config: RavenConfig, adapter: str) -> bool:
+    return config.components["hooks"] and getattr(config, adapter)["hooks"]
+
+
+def _edit_guard_runs(destination: Path, config: RavenConfig) -> bool:
+    """Whether any adapter has the edit guard switched on, on disk, and wired."""
+    return any(
+        _hooks_enabled(config, adapter)
+        and (destination / root / "hooks" / _EDIT_GUARD).is_file()
+        and any(_EDIT_GUARD in (_read_text_or_none(destination / root / f) or "") for f in wiring)
+        for adapter, root, wiring in _EDIT_GUARD_ADAPTERS
+    )
+
+
+def config_setting_findings(destination: Path, config: RavenConfig) -> list[Finding]:
+    """WARN for each `.raven/config.toml` setting that is accepted and has no effect."""
+    raw = _raw_config(destination)
+    findings: list[Finding] = []
+
+    def warn(slug: str, title: str, detail: str, fix: str) -> None:
+        findings.append(
+            Finding(
+                id=f"doctor.config.{slug}",
+                severity=Severity.WARN,
+                category=_INTEGRITY,
+                title=title,
+                detail=detail,
+                fix=fix,
+            )
+        )
+
+    if unknown := _unknown_settings(raw):
+        warn(
+            "unknown",
+            f"{len(unknown)} unknown config setting(s)",
+            f"nothing reads {', '.join(unknown)}",
+            "correct the spelling or delete the setting from .raven/config.toml",
+        )
+
+    guard = raw.get("edit_guard")
+    guard = guard if isinstance(guard, dict) else {}
+    if guard.get("protected_paths") and not _edit_guard_runs(destination, config):
+        warn(
+            "protected_paths",
+            "Protected paths are not enforced",
+            "[edit_guard] protected_paths is set, but no enabled agent has the edit guard "
+            "hook installed and wired",
+            "enable `hooks` under [components] and one adapter, then run `raven upgrade`; "
+            "if you own the hook settings file, wire raven-pre-edit-guard.py into it",
+        )
+    decision = guard.get("protected_paths_decision")
+    if (
+        isinstance(decision, str)
+        and decision.strip().lower() == "warn"
+        and _hooks_enabled(config, "antigravity_components")
+    ):
+        warn(
+            "warn_decision",
+            '"warn" does nothing under Antigravity',
+            '[edit_guard] protected_paths_decision = "warn" adds context, which Antigravity '
+            "hooks cannot do, so a matching edit goes through there without any notice",
+            'set protected_paths_decision = "ask" to get a permission prompt',
+        )
+
+    # Outside a git repository there are no hooks to wire, so nothing to say.
+    enabled = _enabled_git_hook_settings(raw)
+    if enabled and git_hooks_dir(destination) is not None:
+        source = destination / ".raven" / "git-hooks"
+        unwired = {
+            hook
+            for hooks in GIT_HOOK_SETTINGS.values()
+            for hook in hooks
+            if not (source / hook).is_file()
+        }
+        inert = [name for name in enabled if unwired.issuperset(GIT_HOOK_SETTINGS[name])]
+        if inert:
+            warn(
+                "git_hooks_unwired",
+                f"{len(inert)} git hook setting(s) have no effect",
+                f"[git_hooks] {', [git_hooks] '.join(inert)} enabled, but the hooks they act "
+                "through are not in .raven/git-hooks/",
+                "enable [components] hooks and run `raven upgrade`, or set these to false",
+            )
+    return findings
+
+
 def build_doctor_findings(destination: Path, runner: Runner = probe_runner) -> list[Finding]:
     """Assemble the full `raven doctor` findings list: config sanity, then every other check.
 
@@ -2080,6 +2239,7 @@ def build_doctor_findings(destination: Path, runner: Runner = probe_runner) -> l
     findings.extend(antigravity_trust_findings(destination))
     config = load_config(destination)
     if config.exists:
+        findings.extend(config_setting_findings(destination, config))
         findings.extend(drift_findings(destination))
     findings.extend(sources_findings(destination, config))
     return findings

@@ -85,6 +85,12 @@ class ShouldGateTests(RavenTestCase):
 
 
 class ParseGateConfigTests(RavenTestCase):
+    def test_dotted_key_and_quoted_header_enable_the_gate(self):
+        module = _module()
+        for text in ("skeleton.read_gate = true\n", '["skeleton"]\nread_gate = true\n'):
+            with self.subTest(text):
+                self.assertEqual(module.parse_gate_config(text), (True, 500))
+
     def test_default_is_disabled_with_default_threshold(self):
         module = _module()
         self.assertEqual(module.parse_gate_config(""), (False, 500))
