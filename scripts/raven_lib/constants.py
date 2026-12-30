@@ -230,6 +230,14 @@ ANTIGRAVITY_COMPONENT_PATHS = {
     "subagents": [".agents/agents"],
     "mcp": [ANTIGRAVITY_PLUGIN_DIR],
 }
+#: Each `[git_hooks]` toggle and the shipped hooks that act on it.
+GIT_HOOK_SETTINGS = {
+    "strip_ai_attribution": ("commit-msg",),
+    "block_ai_attribution_content": ("pre-commit", "pre-push"),
+    "block_gate_relaxation": ("pre-commit",),
+    "block_prose_contrast": ("pre-commit",),
+    "warn_negated_closing_keyword": ("commit-msg",),
+}
 #: `[components.gemini]` key -> `[components.antigravity]` key, for the keys
 #: that have a counterpart. `raven upgrade` rewrites the retired Gemini CLI
 #: section through this map; `rules` and `root_instructions` have none.
@@ -238,6 +246,29 @@ GEMINI_TO_ANTIGRAVITY_COMPONENTS = {
     "scripts": "scripts",
     "subagents": "subagents",
     "settings": "mcp",
+}
+#: Every `.raven/config.toml` setting something reads, by table; "" is the top level.
+#: `sources` lists the keys of each `[sources.<name>]` table. `doctor` reports
+#: anything else, so a new reader's key belongs here.
+CONFIG_KEYS = {
+    "": frozenset({"schema", "template", "include_readme"}),
+    "components": frozenset(DEFAULT_COMPONENTS),
+    "components.claude": frozenset(DEFAULT_CLAUDE_COMPONENTS),
+    "components.codex": frozenset(DEFAULT_CODEX_COMPONENTS),
+    "components.antigravity": frozenset(DEFAULT_ANTIGRAVITY_COMPONENTS),
+    # The retired Gemini CLI section, which upgrade still migrates.
+    "components.gemini": frozenset(
+        {*GEMINI_TO_ANTIGRAVITY_COMPONENTS, "rules", "root_instructions"}
+    ),
+    "exclude": frozenset({"paths"}),
+    "lifecycle": frozenset({"checkpoint_enforcement"}),
+    "edit_guard": frozenset({"protected_paths", "protected_paths_decision"}),
+    "bash_output": frozenset({"max_lines"}),
+    "skeleton": frozenset({"read_gate", "read_gate_threshold_lines"}),
+    "issue_tracker": frozenset({"platform"}),
+    "git_hooks": frozenset(GIT_HOOK_SETTINGS),
+    "hooks": frozenset({"block_secret_reads"}),
+    "sources": frozenset({"kind", "required"}),
 }
 #: Top-level directories that are part of Raven itself rather than an
 #: installable template. `list_language_templates` walks the repo root, so a

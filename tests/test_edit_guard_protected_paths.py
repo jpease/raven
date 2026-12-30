@@ -15,6 +15,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from unittest import mock
 
 from helpers import REPO_ROOT, RavenTestCase, load_script_module
 
@@ -28,12 +29,12 @@ def _module():
 
 class ParseTests(RavenTestCase):
     def test_absent_section_means_no_patterns_and_ask(self):
-        self.assertEqual(_module().parse_protected_paths("[skeleton]\n"), ([], "ask"))
+        self.assertEqual(_module().parse_protected_paths("[skeleton]\n"), ([], "ask", ""))
 
     def test_reads_an_array_in_either_quote_style(self):
         text = "[edit_guard]\nprotected_paths = [\"migrations/*\", 'infra/*.tf']\n"
         self.assertEqual(
-            _module().parse_protected_paths(text), (["migrations/*", "infra/*.tf"], "ask")
+            _module().parse_protected_paths(text), (["migrations/*", "infra/*.tf"], "ask", "")
         )
 
     def test_decision_warn_is_honored_and_garbage_falls_back_to_ask(self):
@@ -50,7 +51,86 @@ class ParseTests(RavenTestCase):
 
     def test_a_commented_out_example_declares_nothing(self):
         text = '[edit_guard]\n# protected_paths = ["migrations/*"]\n'
-        self.assertEqual(_module().parse_protected_paths(text), ([], "ask"))
+        self.assertEqual(_module().parse_protected_paths(text), ([], "ask", ""))
+
+
+FORMS = {
+    "multi-line array": '[edit_guard]\nprotected_paths = [\n  "migrations/*",  # schema\n]\n',
+    "dotted key": 'edit_guard.protected_paths = ["migrations/*"]\n',
+    "quoted header": '["edit_guard"]\nprotected_paths = ["migrations/*"]\n',
+}
+UNREADABLE = {
+    "invalid TOML": '[edit_guard]\nprotected_paths = ["migrations/*"\n',
+    "a string": '[edit_guard]\nprotected_paths = "migrations/*"\n',
+    "a non-string item": '[edit_guard]\nprotected_paths = ["migrations/*", 3]\n',
+    "edit_guard is no table": '[[edit_guard]]\nprotected_paths = ["migrations/*"]\n',
+}
+
+
+class SpellingTests(RavenTestCase):
+    def test_every_toml_spelling_lists_the_paths(self):
+        for name, text in FORMS.items():
+            with self.subTest(name):
+                self.assertEqual(
+                    _module().parse_protected_paths(text), (["migrations/*"], "ask", "")
+                )
+
+    def test_every_spelling_of_the_decision_is_honored(self):
+        for text in (
+            'edit_guard.protected_paths_decision = "warn"\n',
+            '["edit_guard"]\nprotected_paths_decision = "warn"\n',
+            'edit_guard = { protected_paths_decision = "warn" }\n',
+        ):
+            with self.subTest(text):
+                self.assertEqual(_module().parse_protected_paths(text)[1], "warn")
+
+    def test_a_value_it_cannot_read_is_a_problem(self):
+        for name, text in UNREADABLE.items():
+            with self.subTest(name):
+                self.assertTrue(_module().parse_protected_paths(text)[2])
+
+    def test_invalid_toml_keeps_the_configured_decision(self):
+        text = UNREADABLE["invalid TOML"] + 'protected_paths_decision = "warn"\n'
+        self.assertEqual(_module().parse_protected_paths(text)[1], "warn")
+
+    def test_invalid_toml_without_the_key_is_not_a_problem(self):
+        text = "[edit_guard]\nprotected_paths_decision = warn\n"
+        self.assertEqual(_module().parse_protected_paths(text), ([], "warn", ""))
+
+
+class NoTomlParserTests(RavenTestCase):
+    """Interpreters older than 3.11 have no ``tomllib``."""
+
+    def setUp(self):
+        super().setUp()
+        patcher = mock.patch.dict(sys.modules, {"tomllib": None})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_one_line_arrays_still_protect(self):
+        for text in (
+            '[edit_guard]\nprotected_paths = ["migrations/*",]\n',
+            FORMS["dotted key"],
+            FORMS["quoted header"],
+        ):
+            with self.subTest(text):
+                self.assertEqual(
+                    _module().parse_protected_paths(text), (["migrations/*"], "ask", "")
+                )
+
+    def test_a_value_it_cannot_read_is_a_problem(self):
+        for text in (
+            FORMS["multi-line array"],
+            UNREADABLE["a string"],
+            UNREADABLE["a non-string item"],
+            'edit_guard = { protected_paths = ["a"] }\n',
+        ):
+            with self.subTest(text):
+                self.assertTrue(_module().parse_protected_paths(text)[2])
+
+    def test_a_config_without_the_key_is_not_a_problem(self):
+        text = '[edit_guard]\nprotected_paths_decision = "warn"\n'
+        self.assertEqual(_module().parse_protected_paths(text), ([], "warn", ""))
 
 
 class MatchTests(RavenTestCase):
@@ -244,6 +324,37 @@ class EndToEndTests(_InstalledGuard):
         output = json.loads(result.stdout)["hookSpecificOutput"]
         self.assertIn("High-churn", output["additionalContext"])
         self.assertEqual(result.stderr, "")
+
+
+class ConfigFormEndToEndTests(_InstalledGuard):
+    def _output(self, config: str | bytes, path: str) -> dict:
+        hook = self._install(".claude", "")
+        data = config.encode() if isinstance(config, str) else config
+        (self.destination / ".raven" / "config.toml").write_bytes(data)
+        result = self._run(hook, path)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return json.loads(result.stdout)["hookSpecificOutput"]
+
+    def test_each_spelling_protects_the_listed_path(self):
+        for name, config in FORMS.items():
+            with self.subTest(name):
+                output = self._output(config, "migrations/0001.py")
+                self.assertEqual(output["permissionDecision"], "ask")
+                self.assertIn("matches `migrations/*`", output["permissionDecisionReason"])
+
+    def test_an_unreadable_value_asks_and_names_the_config(self):
+        for name, config in {**UNREADABLE, "not UTF-8": b"\xff\n"}.items():
+            with self.subTest(name):
+                output = self._output(config, "src/app.py")
+                self.assertEqual(output["permissionDecision"], "ask")
+                self.assertIn(".raven/config.toml", output["permissionDecisionReason"])
+                self.assertIn("could not be read", output["permissionDecisionReason"])
+
+    def test_an_unreadable_value_warns_when_configured_to(self):
+        config = 'edit_guard.protected_paths = 1\nedit_guard.protected_paths_decision = "warn"\n'
+        output = self._output(config, "src/app.py")
+        self.assertNotIn("permissionDecision", output)
+        self.assertIn("could not be read", output["additionalContext"])
 
 
 class EnforcementFileTests(_InstalledGuard):

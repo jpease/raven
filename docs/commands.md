@@ -248,6 +248,8 @@ raven doctor --json   # machine-readable
 Exit `1` means at least one `error` finding. Exit `0` means only warnings or
 OK findings — a missing optional tool is a warning, not a failure.
 
+Doctor warns about config settings with no effect (`doctor.config.*`).
+
 ### Codex trust
 
 Codex loads a project's `.codex/` layer — config, hooks, rules, custom agents —

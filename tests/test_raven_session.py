@@ -1360,6 +1360,14 @@ class EnforcementEnabledTests(unittest.TestCase):
     def test_absent_config_defaults_enabled(self):
         self.assertTrue(self._enabled(None))
 
+    def test_dotted_key_and_quoted_header_disable(self):
+        for text in (
+            "lifecycle.checkpoint_enforcement = false\n",
+            '["lifecycle"]\ncheckpoint_enforcement = false\n',
+        ):
+            with self.subTest(text):
+                self.assertFalse(self._enabled(text))
+
     def test_active_true_with_commented_false_stays_enabled(self):
         self.assertTrue(
             self._enabled(

@@ -162,6 +162,16 @@ class EndToEndTests(RavenTestCase):
         (self.destination / ".raven").mkdir(exist_ok=True)
         (self.destination / ".raven" / "config.toml").write_text(text, encoding="utf-8")
 
+    def test_npmrc_decision_reads_dotted_and_quoted_spellings(self):
+        for text in (
+            'edit_guard.protected_paths_decision = "warn"\n',
+            '["edit_guard"]\nprotected_paths_decision = "warn"\n',
+        ):
+            with self.subTest(text):
+                self._write_config(text)
+                output = json.loads(self._run(".npmrc"))["hookSpecificOutput"]
+                self.assertNotIn("permissionDecision", output)
+
     def test_npmrc_asks_by_default_and_warns_when_configured(self):
         ask = json.loads(self._run(".npmrc"))["hookSpecificOutput"]
         self.assertEqual(ask["permissionDecision"], "ask")

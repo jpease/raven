@@ -9,12 +9,13 @@ interpreters older than the one that added it.
 
 Comment stripping understands single- and double-quoted strings, including an
 escaped ``\\"`` inside a double-quoted one, so a quoted value containing ``#``
-or ``'`` survives. The rest of TOML (arrays, nested tables, typed values, errors
-on invalid input) is left out: callers need a raw string per key, and a hook
-that raised on a config the installer would reject could block a commit over a
-problem the installer already reports.
+or ``'`` survives. Dotted keys and quoted headers or keys name the same table
+and key as their bare spelling. The rest of TOML (multi-line arrays, inline
+tables, typed values, errors on invalid input) is left out: callers need a raw
+string per key, and a hook that raised on a config the installer would reject
+could block a commit over a problem the installer already reports.
 
-Two entry points:
+Entry points:
 
 ``parse_config_text(text)`` -- a pure function from raw config text to
 ``{section_name: {key: raw_value_string}}``, with pre-``[section]`` keys under
@@ -23,6 +24,9 @@ each caller does its own coercion. It never raises: a line that is neither a
 ``[section]`` header nor a ``key = value`` assignment is skipped, so the parser
 stays usable on files with constructs beyond this subset, such as
 ``.codex/config.toml``.
+
+``iter_assignments(text)`` -- the line walk under ``parse_config_text``, for a
+caller that applies its own precedence to repeated keys.
 
 ``read_config(path)`` -- the file-reading wrapper. A missing file returns
 ``None``. A file that exists but cannot be read raises `RavenConfigError`; a
@@ -42,8 +46,9 @@ environ)`` prefers the root a git hook names in ``RAVEN_REPO_ROOT``.
 from __future__ import annotations
 
 import os
+import re
 import subprocess
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from pathlib import Path
 
 #: Set by the shipped git hooks to the worktree git is committing in. A linked
@@ -98,6 +103,50 @@ def strip_comment(line: str) -> str:
     return "".join(result).strip()
 
 
+#: One part of a TOML key: bare, or a quoted string.
+_KEY_PART = r""""(?:[^"\\]|\\.)*"|'[^']*'|[A-Za-z0-9_-]+"""
+_KEY = re.compile(rf"\s*(?:{_KEY_PART})(?:\s*\.\s*(?:{_KEY_PART}))*\s*")
+_KEY_PARTS = re.compile(_KEY_PART)
+_QUOTED_BARE_NAME = re.compile(r"""(["'])([A-Za-z0-9_-]+)\1""")
+
+
+def _key_parts(key: str) -> list[str]:
+    """The parts of a dotted key, unquoting a part that could have been written bare.
+
+    A quoted part holding a ``.`` or a space keeps its quotes, so it cannot be
+    mistaken for two parts. Text that is no TOML key comes back whole.
+    """
+    if not _KEY.fullmatch(key):
+        return [key.strip()]
+    return [_QUOTED_BARE_NAME.sub(r"\2", part) for part in _KEY_PARTS.findall(key)]
+
+
+def iter_assignments(text: str) -> Iterator[tuple[str, str | None, str]]:
+    """Yield ``(section, key, raw_value)`` per assignment, in file order.
+
+    A ``[section]`` header yields ``(section, None, "")``. A dotted key counts
+    toward the table it names: ``a.b = 1`` yields ``("a", "b", "1")``. Keys
+    before any header have the section ``""``. Any other line is skipped.
+    """
+    section = ""
+    for raw_line in text.splitlines():
+        line = strip_comment(raw_line)
+        if not line:
+            continue
+        if line.startswith("[") and line.endswith("]"):
+            section = ".".join(_key_parts(line[1:-1].strip()))
+            yield section, None, ""
+            continue
+        if "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        *tables, name = _key_parts(key.strip())
+        if tables:
+            yield ".".join([section, *tables] if section else tables), name, value.strip()
+        else:
+            yield section, name, value.strip()
+
+
 def parse_config_text(text: str) -> dict[str, dict[str, str]]:
     """Parse ``text`` into ``{section_name: {key: raw_value_string}}``.
 
@@ -116,19 +165,10 @@ def parse_config_text(text: str) -> dict[str, dict[str, str]]:
     the installer's is strict.
     """
     data: dict[str, dict[str, str]] = {"": {}}
-    section = ""
-    for raw_line in text.splitlines():
-        line = strip_comment(raw_line)
-        if not line:
-            continue
-        if line.startswith("[") and line.endswith("]"):
-            section = line[1:-1].strip()
-            data.setdefault(section, {})
-            continue
-        if "=" not in line:
-            continue
-        key, value = line.split("=", 1)
-        data.setdefault(section, {})[key.strip()] = value.strip()
+    for section, key, value in iter_assignments(text):
+        table = data.setdefault(section, {})
+        if key is not None:
+            table[key] = value
     return data
 
 

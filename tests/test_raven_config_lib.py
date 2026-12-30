@@ -103,6 +103,23 @@ class ParseConfigTextTests(unittest.TestCase):
         self.assertEqual(parsed["mcp_servers.lsp"]["args"], '["--workspace", "."]')
 
 
+class KeySpellingTests(unittest.TestCase):
+    def test_dotted_keys_land_in_their_table(self):
+        parsed = _module().parse_config_text('hooks.a = 1\n"git_hooks" . b = 2\n[x]\ny.z = 3\n')
+        self.assertEqual(parsed["hooks"], {"a": "1"})
+        self.assertEqual(parsed["git_hooks"], {"b": "2"})
+        self.assertEqual(parsed["x.y"], {"z": "3"})
+
+    def test_quoted_headers_and_keys_are_the_bare_name(self):
+        parsed = _module().parse_config_text("[\"hooks\"]\n'a' = 1\n[ x . 'y' ]\nb = 2\n")
+        self.assertEqual(parsed["hooks"], {"a": "1"})
+        self.assertEqual(parsed["x.y"], {"b": "2"})
+
+    def test_a_quoted_name_holding_a_dot_stays_quoted(self):
+        parsed = _module().parse_config_text('[mcp_servers."a.b"]\n"c.d" = 1\n')
+        self.assertEqual(parsed['mcp_servers."a.b"'], {'"c.d"': "1"})
+
+
 class ReadConfigTests(RavenTestCase):
     def test_missing_file_returns_none(self):
         module = _module()

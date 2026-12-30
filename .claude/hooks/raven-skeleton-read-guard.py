@@ -82,30 +82,18 @@ def parse_gate_config(text: str) -> tuple[bool, int]:
     Returns ``(enabled, threshold)``. Default off with the default threshold.
     Only assignments inside the ``[skeleton]`` table are honored; keys in other
     tables (including the implicit root table), comments, and similarly named
-    keys have no effect. A section-aware line scan keeps the walk order and
-    per-key precedence exactly as before; only the per-line comment stripping
-    and boolean coercion are delegated to the shared
-    ``.raven/git-hooks/lib/raven_config.py`` module, which strips a ``#``
-    comment correctly even inside a quoted value (the old
-    ``line.split("#", 1)[0]`` here did not). Malformed values fall back to the
-    documented safe defaults without raising: a non-boolean ``read_gate``
-    keeps the prior value and a non-integer threshold keeps the prior
-    threshold.
+    keys have no effect. The walk is the shared
+    ``.raven/git-hooks/lib/raven_config.py`` module's ``iter_assignments``.
+    Malformed values fall back to the documented safe defaults without raising:
+    a non-boolean ``read_gate`` keeps the prior value and a non-integer
+    threshold keeps the prior threshold.
     """
     raven_config = _raven_config_module()
     enabled = False
     threshold = DEFAULT_THRESHOLD
-    section: str | None = None
-    for raw in text.splitlines():
-        line = raven_config.strip_comment(raw)
-        if not line:
+    for section, key, value in raven_config.iter_assignments(text):
+        if section != "skeleton":
             continue
-        if line.startswith("[") and line.endswith("]"):
-            section = line[1:-1].strip()
-            continue
-        if section != "skeleton" or "=" not in line:
-            continue
-        key, value = (part.strip() for part in line.split("=", 1))
         if key == "read_gate":
             parsed = raven_config.parse_bool(value)
             if parsed is not None:
