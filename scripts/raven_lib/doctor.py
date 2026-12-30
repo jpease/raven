@@ -2109,26 +2109,59 @@ def _unknown_settings(raw: dict[str, object]) -> list[str]:
 
 
 #: Each adapter's config switches, directory, and the files that can wire its hooks.
-_EDIT_GUARD_ADAPTERS = (
+_HOOK_ADAPTERS = (
     ("claude_components", ".claude", ("settings.json", "settings.local.json")),
     ("codex_components", ".codex", ("hooks.json",)),
     ("antigravity_components", ".agents", ("hooks.json",)),
 )
 _EDIT_GUARD = "raven-pre-edit-guard.py"
+#: Settings that only a hook acts on: (table, key, whether the value asks for
+#: anything, hook). The edit guard's `protected_paths` has its own finding.
+_HOOK_SETTINGS = (
+    (
+        "lifecycle",
+        "checkpoint_enforcement",
+        lambda value: value is True,
+        "raven-session-checkpoint.py",
+    ),
+    ("skeleton", "read_gate", lambda value: value is True, "raven-skeleton-read-guard.py"),
+    (
+        "bash_output",
+        "max_lines",
+        lambda value: isinstance(value, int) and value > 0,
+        "raven-post-bash-truncate.py",
+    ),
+)
 
 
 def _hooks_enabled(config: RavenConfig, adapter: str) -> bool:
     return config.components["hooks"] and getattr(config, adapter)["hooks"]
 
 
-def _edit_guard_runs(destination: Path, config: RavenConfig) -> bool:
-    """Whether any adapter has the edit guard switched on, on disk, and wired."""
+def _hook_runs(destination: Path, config: RavenConfig, hook: str) -> bool:
+    """Whether any adapter has ``hook`` switched on, on disk, and wired."""
     return any(
         _hooks_enabled(config, adapter)
-        and (destination / root / "hooks" / _EDIT_GUARD).is_file()
-        and any(_EDIT_GUARD in (_read_text_or_none(destination / root / f) or "") for f in wiring)
-        for adapter, root, wiring in _EDIT_GUARD_ADAPTERS
+        and (destination / root / "hooks" / hook).is_file()
+        and any(hook in (_read_text_or_none(destination / root / f) or "") for f in wiring)
+        for adapter, root, wiring in _HOOK_ADAPTERS
     )
+
+
+def _inert_hook_settings(
+    destination: Path, config: RavenConfig, raw: dict[str, object]
+) -> list[str]:
+    """The `_HOOK_SETTINGS` the config turns on that no hook acts on."""
+    inert = []
+    for section, key, asks, hook in _HOOK_SETTINGS:
+        table = raw.get(section)
+        if (
+            isinstance(table, dict)
+            and asks(table.get(key))
+            and not _hook_runs(destination, config, hook)
+        ):
+            inert.append(f"[{section}] {key}")
+    return inert
 
 
 def config_setting_findings(destination: Path, config: RavenConfig) -> list[Finding]:
@@ -2158,7 +2191,7 @@ def config_setting_findings(destination: Path, config: RavenConfig) -> list[Find
 
     guard = raw.get("edit_guard")
     guard = guard if isinstance(guard, dict) else {}
-    if guard.get("protected_paths") and not _edit_guard_runs(destination, config):
+    if guard.get("protected_paths") and not _hook_runs(destination, config, _EDIT_GUARD):
         warn(
             "protected_paths",
             "Protected paths are not enforced",
@@ -2166,6 +2199,15 @@ def config_setting_findings(destination: Path, config: RavenConfig) -> list[Find
             "hook installed and wired",
             "enable `hooks` under [components] and one adapter, then run `raven upgrade`; "
             "if you own the hook settings file, wire raven-pre-edit-guard.py into it",
+        )
+    if inert_settings := _inert_hook_settings(destination, config, raw):
+        warn(
+            "hook_off",
+            f"{len(inert_settings)} hook setting(s) have no effect",
+            f"{', '.join(inert_settings)} set, but no enabled agent has the hook that reads it "
+            "installed and wired",
+            "enable `hooks` under [components] and one adapter, then run `raven upgrade`, "
+            "or turn the setting off",
         )
     decision = guard.get("protected_paths_decision")
     if (

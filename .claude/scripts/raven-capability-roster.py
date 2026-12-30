@@ -266,10 +266,10 @@ def read_config_keys(root: Path) -> dict:
         return keys
     raw_template = parsed.get("", {}).get("template")
     if raw_template is not None:
-        keys["template"] = raw_template.strip('"') or None
+        keys["template"] = raw_template.strip("\"'") or None
     raw_platform = parsed.get("issue_tracker", {}).get("platform")
     if raw_platform is not None:
-        keys["platform"] = raw_platform.strip('"') or None
+        keys["platform"] = raw_platform.strip("\"'") or None
     return keys
 
 

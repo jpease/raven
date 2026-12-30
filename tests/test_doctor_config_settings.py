@@ -20,6 +20,7 @@ UNKNOWN = "doctor.config.unknown"
 UNENFORCED = "doctor.config.protected_paths"
 AGY_WARN = "doctor.config.warn_decision"
 UNWIRED = "doctor.config.git_hooks_unwired"
+HOOK_OFF = "doctor.config.hook_off"
 
 
 def _runner(cmd, cwd):
@@ -49,7 +50,7 @@ class DoctorConfigSettingsTests(RavenTestCase):
 
     def test_default_install_reports_no_setting(self):
         findings = self._findings()
-        for finding_id in (UNKNOWN, UNENFORCED, AGY_WARN, UNWIRED):
+        for finding_id in (UNKNOWN, UNENFORCED, AGY_WARN, UNWIRED, HOOK_OFF):
             self.assertNotIn(finding_id, findings)
 
     def test_unknown_keys_and_sections_are_named(self):
@@ -105,6 +106,41 @@ class DoctorConfigSettingsTests(RavenTestCase):
         self._protect()
         (self.destination / ".claude" / "settings.json").write_text("{}", encoding="utf-8")
         self.assertNotIn(UNENFORCED, self._findings())
+
+    def _turn_hook_settings_on(self):
+        self._sub("bash_output", "# max_lines", "max_lines")
+        self._sub("skeleton", "# read_gate = true", "read_gate = true")
+
+    def test_hook_settings_enforced_by_a_default_install(self):
+        self._turn_hook_settings_on()
+        self.assertNotIn(HOOK_OFF, self._findings())
+
+    def test_hook_settings_with_hooks_disabled(self):
+        self._turn_hook_settings_on()
+        self._sub("components", "hooks = true", "hooks = false")
+        finding = self._findings()[HOOK_OFF]
+        self.assertEqual(finding.severity, Severity.WARN)
+        for name in (
+            "[lifecycle] checkpoint_enforcement",
+            "[skeleton] read_gate",
+            "[bash_output] max_lines",
+        ):
+            self.assertIn(name, finding.detail)
+
+    def test_hook_settings_name_only_the_unwired_hook(self):
+        self._turn_hook_settings_on()
+        for adapter in (".claude", ".codex"):
+            (self.destination / adapter / "hooks" / "raven-session-checkpoint.py").unlink()
+        finding = self._findings()[HOOK_OFF]
+        self.assertIn("[lifecycle] checkpoint_enforcement", finding.detail)
+        self.assertNotIn("[skeleton]", finding.detail)
+        self.assertNotIn("[bash_output]", finding.detail)
+
+    def test_hook_settings_turned_off_need_no_hook(self):
+        self._sub("lifecycle", "checkpoint_enforcement = true", "checkpoint_enforcement = false")
+        self._sub("bash_output", "# max_lines = 150", "max_lines = 0")
+        self._sub("components", "hooks = true", "hooks = false")
+        self.assertNotIn(HOOK_OFF, self._findings())
 
     def test_warn_decision_with_antigravity_hooks(self):
         self._sub(

@@ -217,7 +217,7 @@ def _enforcement_enabled(root: Path) -> bool:
         return True
     try:
         text = config.read_text(encoding="utf-8")
-    except OSError as exc:
+    except (OSError, UnicodeDecodeError) as exc:
         print(
             f"raven-session-checkpoint: cannot read {config} ({exc}); keeping enforcement enabled",
             file=sys.stderr,
