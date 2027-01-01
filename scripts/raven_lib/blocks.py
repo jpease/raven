@@ -869,8 +869,41 @@ def _drop_retired_gitattributes_lines(text: str) -> str:
     return "".join(out)
 
 
+def _fold_repeated_gitattributes_headers(text: str) -> str:
+    """Join a Raven block to the one before it when only blank lines part them."""
+    out: list[str] = []
+    in_block = False
+    for raw in _lines_keepends(text):
+        line = raw.strip()
+        if line == _GITATTRIBUTES_BLOCK_HEADER:
+            if in_block:
+                while not out[-1].strip():
+                    out.pop()
+                continue
+            in_block = True
+        elif line.startswith("#") or (line and out and not out[-1].strip()):
+            in_block = False
+        out.append(raw)
+    return "".join(out)
+
+
+def _add_to_gitattributes_block(text: str, lines: list[str], eol: str) -> str | None:
+    """``text`` with ``lines`` at the end of Raven's last block, or None if it has none."""
+    existing = _lines_keepends(text)
+    headers = [i for i, raw in enumerate(existing) if raw.strip() == _GITATTRIBUTES_BLOCK_HEADER]
+    if not headers:
+        return None
+    end = headers[-1] + 1
+    while end < len(existing) and existing[end].strip() and not existing[end].startswith("#"):
+        end += 1
+    if not existing[end - 1].endswith("\n"):
+        existing[end - 1] += eol
+    existing[end:end] = [line + eol for line in lines]
+    return "".join(existing)
+
+
 def ensure_gitattributes_lines(destination: Path) -> None:
-    """Idempotently append Raven's required ``.gitattributes`` lines under a labeled header.
+    """Idempotently add Raven's required ``.gitattributes`` lines under one labeled header.
 
     Mirrors ``_ensure_gitignored``'s shape (exact-line dedup, append-only,
     correct handling of a file missing its trailing newline) but merges into
@@ -892,13 +925,18 @@ def ensure_gitattributes_lines(destination: Path) -> None:
     existing = _read_merge_text(gitattributes)
     if existing is None:
         return
-    cleaned = _drop_retired_gitattributes_lines(existing)
+    cleaned = _fold_repeated_gitattributes_headers(_drop_retired_gitattributes_lines(existing))
     if cleaned != existing:
         _write_merge_text(gitattributes, cleaned)
         existing = cleaned
     existing_patterns = _existing_gitattributes_patterns(existing)
     missing = [line for line in required if line not in existing_patterns]
     if not missing:
+        return
+    eol = "\r\n" if detect_eol(gitattributes) == b"\r\n" else "\n"
+    extended = _add_to_gitattributes_block(existing, missing, eol)
+    if extended is not None:
+        _write_merge_text(gitattributes, extended)
         return
     # Two distinct newlines, both conditional (#217). `terminator` closes an
     # existing final line that lacks its own "\n"; `separator` is the blank

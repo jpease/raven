@@ -169,6 +169,50 @@ class GitattributesInstallTests(RavenTestCase):
         for pattern_line in required_lines:
             self.assertIn(pattern_line, installed_lines)
 
+    def _header_count(self) -> int:
+        text = (self.destination / ".gitattributes").read_bytes().decode()
+        return text.count("# Raven: normalize shipped hook/script line endings")
+
+    def test_missing_lines_join_the_existing_raven_block(self):
+        for eol in ("\n", "\r\n"):
+            with self.subTest(eol=repr(eol)):
+                header = "# Raven: normalize shipped hook/script line endings (see README.md)"
+                old = [
+                    "*.png binary",
+                    "",
+                    header,
+                    "*.sh text eol=lf",
+                    "",
+                    "# mine",
+                    "*.bin -diff",
+                    "",
+                ]
+                path = self.destination / ".gitattributes"
+                path.write_bytes(eol.join(old).encode())
+
+                raven.ensure_gitattributes_lines(self.destination)
+
+                data = path.read_bytes().decode()
+                lines = data.split(eol)
+                self.assertEqual(self._header_count(), 1)
+                block = lines[lines.index(header) : lines.index("# mine")]
+                self.assertIn(".raven/git-hooks/pre-commit text eol=lf", block)
+                self.assertEqual(lines[-3:], ["# mine", "*.bin -diff", ""])
+                if eol == "\r\n":
+                    self.assertEqual(data.count("\n"), data.count("\r\n"))
+
+    def test_repeated_raven_blocks_are_folded_into_one(self):
+        header = "# Raven: normalize shipped hook/script line endings (see README.md)"
+        path = self.destination / ".gitattributes"
+        path.write_text(
+            f"{header}\n*.sh text eol=lf\n\n{header}\nmine.txt -diff\n", encoding="utf-8"
+        )
+
+        raven.ensure_gitattributes_lines(self.destination)
+
+        self.assertEqual(self._header_count(), 1)
+        self.assertIn("*.sh text eol=lf\nmine.txt -diff\n", path.read_text(encoding="utf-8"))
+
     def test_existing_gitattributes_content_is_preserved(self):
         (self.destination / ".gitattributes").write_text(
             "# pre-existing, unrelated to Raven\n*.png binary\n*.bin -diff\n", encoding="utf-8"
