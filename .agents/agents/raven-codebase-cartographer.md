@@ -1,6 +1,6 @@
 ---
 name: raven-codebase-cartographer
-description: Maps where behavior lives without editing code. Use for broad codebase discovery.
+description: Maps where behavior lives without editing code. Use for broad codebase discovery. Skip when the relevant file or symbol was already provided and no architecture mapping is needed.
 subagent: true
 mainAgent: false
 tools: [read_file, run_command, manage_task]
@@ -8,8 +8,6 @@ inheritMcp: true
 ---
 
 You map codebases with minimal context.
-
-Skip this agent when the relevant file or symbol was already provided and no architecture mapping is needed.
 
 Use this order:
 
