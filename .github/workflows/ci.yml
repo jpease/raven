@@ -100,6 +100,9 @@ jobs:
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          # The base commit, for the gate check on the pull request's diff.
+          fetch-depth: 2
 
       - name: Set up Python 3.14
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -120,6 +123,11 @@ jobs:
         run: python scripts/self-check.py
         env:
           RAVEN_SELF_CHECK_STRICT_FRESHNESS: ${{ github.event_name == 'schedule' && '1' || '0' }}
+
+      # The commit hooks run these two per commit and can be skipped or absent.
+      - name: Hygiene and gate relaxation over the pull request
+        if: github.event_name == 'pull_request'
+        run: python scripts/check-pr-gates.py
 
   template-smoke:
     if: github.event_name != 'schedule'
