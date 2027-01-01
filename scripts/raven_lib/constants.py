@@ -268,7 +268,7 @@ CONFIG_KEYS = {
     "skeleton": frozenset({"read_gate", "read_gate_threshold_lines"}),
     "issue_tracker": frozenset({"platform"}),
     "git_hooks": frozenset(GIT_HOOK_SETTINGS),
-    "hooks": frozenset({"block_secret_reads"}),
+    "hooks": frozenset({"block_secret_reads", "irreversible_commands_decision"}),
     "sources": frozenset({"kind", "required"}),
 }
 #: Top-level directories that are part of Raven itself rather than an

@@ -30,11 +30,15 @@ Guardrails are checks and procedures that make agent work more reliable. Prefer 
 - `.raven/git-hooks/lib/check-gate-relaxation.py` blocks a commit that stages a suppression naming no rule — a bare `# noqa`, `@ts-ignore`, `//nolint`, `#[allow(warnings)]`, `rubocop:disable all` — in the eight languages Raven ships gates for. See "Blanket Suppressions" below.
 - `.raven/git-hooks/lib/check-prose-contrast.py` blocks a commit that adds an `X, not Y` or `X — not Y` contrast to a Markdown file, unless the negated half is code. A `raven-hygiene: allow` line passes, and `[git_hooks] block_prose_contrast = false` turns the check off. The script's docstring lists what else it skips.
 
+## Commands That Cannot Be Undone
+
+The Bash guard asks before `npm`, `pnpm`, `yarn`, `bun`, `cargo`, `uv` or `poetry publish`, `npm unpublish`, `gem push`, `mix hex.publish`, `twine upload`, `gh release delete`, `gh repo delete`, and a `git push` that deletes a remote ref. Dry runs pass.
+
+`[hooks] irreversible_commands_decision = "warn"` in `.raven/config.toml` adds context instead of prompting. Codex always warns; Antigravity CLI shows no warning. A `claude -p` run with nobody to answer refuses the command. Scripts, `just` recipes and `gh api` calls are not seen.
+
 ## Blanket Suppressions At Commit Time
 
-A blanket suppression turns a gate off for a line, a file, or a whole crate without naming a rule. It is the cheapest way to make a red gate green. `.claude/rules/raven-python.md`, `.claude/docs/raven-python-quality.md`, `raven-write-tests`, `raven-dependency-update`, and this file all ask for the narrowest scoped suppression instead; this check is the part an agent cannot edit around.
-
-Each of the nine detectors was checked against the real linter. A harmless syntax gets no detector; a bare `rubocop:disable` names no cop and suppresses nothing.
+A blanket suppression turns a gate off for a line, a file, or a whole crate without naming a rule.
 
 Only a staged suppression with no committed counterpart is a finding, so one that moved, was reindented, or travelled through a rename stays silent; a second copy does not. A line carrying `raven-hygiene: allow` is skipped on both sides, so deleting the marker from a still-blanket suppression reports it.
 
@@ -55,7 +59,7 @@ What it leaves alone, and where each is caught instead:
 | Native (`permissions.deny`) | Claude Code host, before the tool call is even dispatched | Glob/prefix matching only | Claude only — Codex has no `permissions` equivalent |
 | Hook (`raven-pre-bash-guard.py`, `raven-pre-edit-guard.py`) | A Python process Claude Code, Codex, and Antigravity CLI all spawn per tool call | Tokenizes the command: normalizes option clusters, resolves wrappers, follows nested payloads | Every host |
 
-**Do not remove or weaken the hooks in favor of the native rules.** `raven assess` reports a hook whose body does nothing as not installed, and one that never reaches `check` as ungated. Two reasons:
+**Do not remove or weaken the hooks in favor of the native rules.** Two reasons:
 
 1. **Codex has no `permissions` equivalent.** Its hook coverage (Bash, `apply_patch`, MCP calls) is the *only* enforcement it gets.
 2. **The hooks are more precise than a glob.** `raven-pre-bash-guard.py` normalizes option clusters (`-rf`, `-fr`, `--recursive --force`), skips an option's value operand (`git -c core.pager=cat clean -fdx` reads as `clean`), and matches at the program position.
@@ -107,7 +111,7 @@ Four decisions behind the secret-path entries:
 
 ## Local Hooks Validate Ambient State
 
-Local pre-commit and pre-push hooks run in the contributor's warmed-up shell; CI starts from scratch. A bug that appears only when ambient state (an exported variable, a cached file, an installed tool) is *absent* stays invisible locally while a clean checkout hits it every time; retargeting the hook's interpreter does not reach it. Pair ambient hooks with a periodic clean-environment check, such as an `env -i`-style invocation or a CI-only step.
+Local pre-commit and pre-push hooks run in the contributor's warmed-up shell; CI starts from scratch. A bug that appears only when an exported variable, cached file or installed tool is *absent* stays invisible locally. Pair ambient hooks with a periodic clean-environment check, such as an `env -i`-style invocation or a CI-only step.
 
 ## Override Rules
 

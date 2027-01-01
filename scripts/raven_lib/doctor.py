@@ -2296,18 +2296,30 @@ def config_setting_findings(destination: Path, config: RavenConfig) -> list[Find
             "enable `hooks` under [components] and one adapter, then run `raven upgrade`, "
             "or turn the setting off",
         )
-    decision = guard.get("protected_paths_decision")
-    if (
-        isinstance(decision, str)
-        and decision.strip().lower() == "warn"
-        and _hooks_enabled(config, "antigravity_components")
-    ):
+    hooks_table = raw.get("hooks")
+    hooks_table = hooks_table if isinstance(hooks_table, dict) else {}
+    warned = [
+        (key, effect)
+        for table, key, effect in (
+            (guard, "[edit_guard] protected_paths_decision", "a matching edit goes through"),
+            (
+                hooks_table,
+                "[hooks] irreversible_commands_decision",
+                "a publish or remote delete runs",
+            ),
+        )
+        if str(table.get(key.split()[1], "")).strip().lower() == "warn"
+    ]
+    if warned and _hooks_enabled(config, "antigravity_components"):
         warn(
             "warn_decision",
             '"warn" does nothing under Antigravity',
-            '[edit_guard] protected_paths_decision = "warn" adds context, which Antigravity '
-            "hooks cannot do, so a matching edit goes through there without any notice",
-            'set protected_paths_decision = "ask" to get a permission prompt',
+            " ".join(
+                f'{key} = "warn" adds context, which Antigravity hooks cannot do, so {effect} '
+                "there without any notice."
+                for key, effect in warned
+            ),
+            'set the setting to "ask" to get a permission prompt',
         )
 
     # Outside a git repository there are no hooks to wire, so nothing to say.

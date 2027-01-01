@@ -46,9 +46,9 @@
       "sourceSha256": "ae1da410e5e7f865ce705ff7a18cb92223311b82ae170943f9ec304e24b39779"
     },
     ".agents/hooks/raven-pre-bash-guard.py": {
-      "installedSha256": "d330353cc3f8b28091aa0adece0df3a49e535fc585fcbc64ef259d1d9a0653e1",
+      "installedSha256": "eb247170aaa2db139a23eb8dbc308e89f2e3addf842270bfae3093ecde5b9174",
       "kind": "file",
-      "sourceSha256": "d330353cc3f8b28091aa0adece0df3a49e535fc585fcbc64ef259d1d9a0653e1"
+      "sourceSha256": "eb247170aaa2db139a23eb8dbc308e89f2e3addf842270bfae3093ecde5b9174"
     },
     ".agents/hooks/raven-pre-edit-guard.py": {
       "installedSha256": "bfd6958205c2c592f4dae9e5807f12a7fcbe2a54e6c5892bc4a4bdff606c3f7b",
@@ -286,9 +286,9 @@
       "sourceSha256": "92af60bd94f156d07461dd97bcda6bc7d386e3f559caa95467b85aae96d5bdb1"
     },
     ".claude/docs/raven-agent-compatibility.md": {
-      "installedSha256": "614d4181dc3f8ef2b1d3421b187581349b66888f0c3083a2d694cae2bd76efc5",
+      "installedSha256": "167b28979eec49ccca38106ace87bdb1ee79330a6a73f09bfc61a852082a44b6",
       "kind": "file",
-      "sourceSha256": "614d4181dc3f8ef2b1d3421b187581349b66888f0c3083a2d694cae2bd76efc5"
+      "sourceSha256": "167b28979eec49ccca38106ace87bdb1ee79330a6a73f09bfc61a852082a44b6"
     },
     ".claude/docs/raven-antipatterns.md": {
       "installedSha256": "555627d468a6dc850216f11189be20c714e1d78b861d26abf5d359699ee2db40",
@@ -316,9 +316,9 @@
       "sourceSha256": "5035142062b2947e8dbbcb02a64df2b12c91edf20da97510304b27af174c3e05"
     },
     ".claude/docs/raven-guardrails.md": {
-      "installedSha256": "d0aade8273a049bd4ceebc82a9b2e782765ed9230c39e50098375115459f2ad3",
+      "installedSha256": "30ce18bfe4ebeea36ab77ab0b12dbb905bdb3c31d5c7036dd01b63e8cdd4c983",
       "kind": "file",
-      "sourceSha256": "d0aade8273a049bd4ceebc82a9b2e782765ed9230c39e50098375115459f2ad3"
+      "sourceSha256": "30ce18bfe4ebeea36ab77ab0b12dbb905bdb3c31d5c7036dd01b63e8cdd4c983"
     },
     ".claude/docs/raven-lsp-mcp.md": {
       "installedSha256": "9c850ee43b0357280dfe4fb4c81bc00a7c8aadbac2fbb254e4bad93bdf797ec0",
@@ -376,9 +376,9 @@
       "sourceSha256": "ae1da410e5e7f865ce705ff7a18cb92223311b82ae170943f9ec304e24b39779"
     },
     ".claude/hooks/raven-pre-bash-guard.py": {
-      "installedSha256": "d330353cc3f8b28091aa0adece0df3a49e535fc585fcbc64ef259d1d9a0653e1",
+      "installedSha256": "eb247170aaa2db139a23eb8dbc308e89f2e3addf842270bfae3093ecde5b9174",
       "kind": "file",
-      "sourceSha256": "d330353cc3f8b28091aa0adece0df3a49e535fc585fcbc64ef259d1d9a0653e1"
+      "sourceSha256": "eb247170aaa2db139a23eb8dbc308e89f2e3addf842270bfae3093ecde5b9174"
     },
     ".claude/hooks/raven-pre-bash-test-scope.py": {
       "installedSha256": "dd683bed322039cd812d49fcb8c0a462fd7108b0f06ea660639a397293819f0d",
@@ -646,9 +646,9 @@
       "sourceSha256": "ae1da410e5e7f865ce705ff7a18cb92223311b82ae170943f9ec304e24b39779"
     },
     ".codex/hooks/raven-pre-bash-guard.py": {
-      "installedSha256": "d330353cc3f8b28091aa0adece0df3a49e535fc585fcbc64ef259d1d9a0653e1",
+      "installedSha256": "eb247170aaa2db139a23eb8dbc308e89f2e3addf842270bfae3093ecde5b9174",
       "kind": "file",
-      "sourceSha256": "d330353cc3f8b28091aa0adece0df3a49e535fc585fcbc64ef259d1d9a0653e1"
+      "sourceSha256": "eb247170aaa2db139a23eb8dbc308e89f2e3addf842270bfae3093ecde5b9174"
     },
     ".codex/hooks/raven-pre-bash-test-scope.py": {
       "installedSha256": "dd683bed322039cd812d49fcb8c0a462fd7108b0f06ea660639a397293819f0d",
