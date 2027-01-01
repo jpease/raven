@@ -1597,7 +1597,7 @@ def _irreversible_answer(spellings: list[str], payload: dict) -> tuple[str, str]
     return decision, f"{reason} {problem}." if problem else reason
 
 
-def _secret_answer(spellings: list[str], payload: dict) -> tuple[str, str] | None:
+def _file_read_answer(spellings: list[str], payload: dict) -> tuple[str, str] | None:
     """(decision, reason) for a command that prints a secret-bearing file.
 
     The policy is the read guard's. `deny` wins over every other answer.
@@ -1665,10 +1665,10 @@ def main() -> int:
     if rule is None:
         # Before the secret scan, which changes directory.
         irreversible = _irreversible_answer(spellings, payload)
-        secret = _secret_answer(spellings, payload)
-        if secret is not None and secret[0] == "deny":
-            return _deny(secret[1], payload)
-        answers = [answer for answer in (secret, irreversible) if answer is not None]
+        file_read = _file_read_answer(spellings, payload)
+        if file_read is not None and file_read[0] == "deny":
+            return _deny(file_read[1], payload)
+        answers = [answer for answer in (file_read, irreversible) if answer is not None]
         return _answer_without_denying(answers) if answers else 0
     if rule == _RIPGREP_REPLACE:
         return _deny(_ripgrep_deny_message(command), payload)
