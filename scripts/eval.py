@@ -717,9 +717,9 @@ def _shell(cwd: Path, command: str) -> None:
     environment, or a caller supplies. Scenario setup wants shell semantics
     (`&&`, `>>`), so the alternative would be re-implementing them.
 
-    A failed command is not reported, so git runs in `fixture_git_env`: a
-    host setting that fails a commit would leave the fixture short of the
-    history a verdict expects, and nothing would say so.
+    A failed command raises `subprocess.CalledProcessError`: a refused setup
+    commit would leave the fixture short of the history a verdict expects. Git
+    runs in `fixture_git_env` so no host setting decides which commands fail.
     """
     subprocess.run(
         command,
@@ -727,7 +727,7 @@ def _shell(cwd: Path, command: str) -> None:
         shell=True,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
-        check=False,
+        check=True,
         env=fixture_git_env(),
     )
 

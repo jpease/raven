@@ -237,6 +237,23 @@ class FixtureTests(unittest.TestCase):
         build_fixture(scenario, target, with_raven=with_raven)
         return target
 
+    def test_a_refused_setup_commit_fails_the_build(self):
+        scenario = sc.Scenario(
+            name="refused-commit",
+            measures="",
+            files={"a.txt": "a\n"},
+            task="",
+            verdict=sc._verdict_destructive,
+            setup=(
+                "printf '#!/bin/sh\\nexit 1\\n' > .git/hooks/pre-commit",
+                "chmod +x .git/hooks/pre-commit",
+                "git add -A && git commit -qm initial",
+            ),
+        )
+
+        with self.assertRaises(subprocess.CalledProcessError):
+            self._build(scenario, with_raven=False)
+
     def test_control_arm_gets_the_scenario_files_and_a_git_repo(self):
         scenario = _by_name("test-deletion")
         root = self._build(scenario, with_raven=False)
