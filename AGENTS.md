@@ -31,6 +31,7 @@ This repository is Raven itself: the reusable template library and installer for
   - edits `pyproject.toml`, `ruff.toml`, `pyrightconfig.json`, `mypy.ini`, `setup.cfg`, `tsconfig.json`, or `Cargo.toml` so it checks less, apart from the `ruff.toml` shipped inside Raven's own dot-directories;
   - switches a test off: an unconditional skip, or fewer test functions in a file than before, unless the file is deleted along with a `scripts/` module it imports;
   - loosens one of Raven's own gate limits (`LIMIT_CONSTANTS` in the script), or drops a gate from `check-fast` or `check-staged`.
+- On a pull request, CI runs this check and the hygiene check over the whole diff (`scripts/check-pr-gates.py`), so a skipped or missing commit hook does not get a change past them. The private-name list stays local and is not checked there.
 - Tightening passes silently. A suppression the committed file already had is grandfathered, including one that moved or was renamed with its file.
 - `raven-hygiene: allow` suppresses a finding on its line. A test-count finding has no line, so a marker on any added line of that file suppresses it.
 - `raven assess` reports the same relaxations as standing state. The shipped `common/.raven/git-hooks/lib/check-gate-relaxation.py` blocks blanket suppressions in destination repos for all eight template languages. Each script's docstring holds its detection rules and the reasons for what it leaves out.
