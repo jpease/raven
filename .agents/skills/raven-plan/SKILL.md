@@ -22,7 +22,7 @@ This complements interactive planning modes. The important output is a project-l
 
 Question the request before writing anything down. Ask what the goal leaves undefined, which constraints are assumed rather than stated, and what result the user would call wrong. Keep asking until the user says the description is complete. When the work falls in an AGENTS.md Pause And Ask category, add a pre-mortem to that list: assume this shipped and caused an incident, and say what the incident was. No specific answer means the category was recognized only as a label: stop and ask.
 
-Propose the first approach yourself. Reacting to an approach the user proposed inherits its blind spots, and AGENTS.md Safety Rules already governs ratifying it without challenge.
+Propose the first approach yourself. Reacting to an approach the user proposed inherits its blind spots, and AGENTS.md Asking And Agreeing already governs ratifying it without challenge.
 
 Write no code during this step. The Completion Criteria below make a plan terminable; they do not make an underspecified request correct, and a terminable plan built on one finishes green on the wrong work.
 

@@ -20,7 +20,7 @@ AGENTS.md Retrieval Discipline and Verification State already govern batching, v
 - Take a third-party API's shape from the installed version. Do not write it from memory; confirm the symbol with LSP against the installed package before calling it — a name renamed a major ago still writes fluently from training and fails at runtime.
 - Run at least one relevant verification command when the project has an applicable test or check.
 - Work that exceeds the stated scope ceiling requires stopping and asking per AGENTS.md Pause And Ask. Don't expand silently.
-- When no comparable pattern exists (a new project, or a module with no sibling), pause before the first file. State the 3–5 conventions you will follow: layout, error handling, naming, and the key data types. Get the user's confirmation, then record them in the project's own `AGENTS.md` above the managed block.
+- When no comparable pattern exists (a new project, or a module with no sibling), pause before the first file. State the 3–5 conventions you will follow: layout, error handling, naming, and the key data types. Get the user's confirmation, then record them in the project's own `AGENTS.md` above the managed block if it has one.
 
 ## Process
 
