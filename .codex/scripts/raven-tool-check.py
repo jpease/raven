@@ -803,6 +803,26 @@ def _resolve_install(install: object, current_os: str) -> str:
     return _GENERIC_INSTALL_HINT
 
 
+def _secret_scan_required(root: Path) -> bool:
+    """Whether the pre-commit hook refuses a commit without gitleaks, as it does unless told not to."""
+    try:
+        raven_config = _raven_config_module()
+        values = raven_config.read_config(root / ".raven" / "config.toml") or {}
+    except (ImportError, OSError):
+        return True
+    except raven_config.RavenConfigError:
+        return True
+    raw = values.get("git_hooks", {}).get("require_secret_scan")
+    return raw is None or raven_config.parse_bool(raw) is not False
+
+
+def _optional_when(tool: dict, root: Path | None) -> str | None:
+    """The tool's `optionalWhen` note, unless this project's settings require the tool."""
+    if tool["id"] == "gitleaks" and _secret_scan_required(root or project_root()):
+        return None
+    return tool.get("optionalWhen")
+
+
 def _tool_result(tool: dict, current_os: str, root: Path | None = None) -> dict:
     available, source = check_tool_with_source(tool, root)
     return {
@@ -812,7 +832,7 @@ def _tool_result(tool: dict, current_os: str, root: Path | None = None) -> dict:
         "source": source,
         "purpose": tool["purpose"],
         "install": _resolve_install(tool["install"], current_os),
-        "optionalWhen": tool.get("optionalWhen"),
+        "optionalWhen": _optional_when(tool, root),
     }
 
 
