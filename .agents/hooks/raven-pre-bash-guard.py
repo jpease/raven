@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """PreToolUse hook: deny destructive bash commands (rm -rf /, git reset --hard, dropdb, ...)
-and commands that print a secret-bearing file (cat .env).
+and commands that print a secret-bearing file (cat .env), and ask before one that
+publishes or deletes something remote (npm publish, gh repo delete).
 
 Every rule reasons about a tokenized command rather than its raw text: the
 program is resolved past wrappers and environment assignments, options are
@@ -25,7 +26,7 @@ import os
 import re
 import shlex
 import sys
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import suppress
 from importlib.machinery import SourceFileLoader
 from pathlib import Path
@@ -497,6 +498,15 @@ _VALUE_TAKING_OPTIONS = {
     "devbox": frozenset({"-c", "--config", "-e", "--env", "--env-file", "--environment"}),
     "mise": frozenset({"-C", "--cd", "-E", "--env", "-j", "--jobs"}),
     "npx": frozenset({"-p", "--package", "-w", "--workspace"}),
+    # Global options of the publishing tools, so the verb after them is found.
+    "npm": frozenset({"-w", "--workspace", "--registry", "--prefix", "--userconfig"}),
+    "pnpm": frozenset({"-C", "--dir", "-F", "--filter", "--registry"}),
+    "yarn": frozenset({"--cwd", "--registry"}),
+    "bun": frozenset({"--cwd"}),
+    "cargo": frozenset({"-C", "-Z", "--color", "--config", "--manifest-path"}),
+    "uv": frozenset({"--directory", "--project", "--config-file", "--color"}),
+    "poetry": frozenset({"-C", "--directory", "-P", "--project"}),
+    "gh": frozenset({"-R", "--repo"}),
 }  # fmt: skip
 
 
@@ -909,12 +919,68 @@ def _matched_rule(program: str, args: list[str], segment: list[str]) -> str | No
     return None
 
 
-def _find_destructive_rule(command: str, depth: int = 0) -> str | None:
-    """Scan a command, following payloads handed to a nested interpreter."""
+_IRREVERSIBLE = "irreversible"
+
+#: `(program, verb)` pairs that change something no later command can take back.
+_IRREVERSIBLE_VERBS = frozenset(
+    {
+        *((tool, "publish") for tool in ("npm", "pnpm", "yarn", "bun", "cargo", "uv", "poetry")),
+        ("npm", "unpublish"),
+        ("gem", "push"),
+        ("mix", "hex.publish"),
+        ("twine", "upload"),
+    }
+)
+
+
+def _is_dry_run(program: str, args: list[str], flags: set[str]) -> bool:
+    """Whether the invocation only previews, or only prints help."""
+    options = args[: args.index("--")] if "--" in args else args
+    if {"--dry-run", "--dry-run=true", "--help", "-h"}.intersection(options):
+        return True
+    return program in {"cargo", "git"} and "n" in flags
+
+
+def _irreversible_rule(program: str, args: list[str], segment: list[str]) -> str | None:
+    """`_IRREVERSIBLE` if this segment publishes or deletes something remote."""
+    flags, positionals = _normalize_options(args, _value_options_for(program))
+    if program == "cargo":
+        # `cargo +nightly publish` names a toolchain before the verb.
+        positionals = [word for word in positionals if not word.startswith("+")]
+    if not positionals or _is_dry_run(program, args, flags):
+        return None
+    verb = positionals[0]
+    if program == "git":
+        matched = verb == "push" and (
+            "d" in flags
+            or "--prune" in args
+            or any(spec.startswith(":") and len(spec) > 1 for spec in positionals[1:])
+        )
+    elif program == "gh":
+        matched = positionals[:2] in (["release", "delete"], ["repo", "delete"])
+    elif program.startswith("python"):
+        matched = any(args[at : at + 3] == ["-m", "twine", "upload"] for at in range(len(args) - 2))
+    else:
+        if program == "yarn" and positionals[:1] == ["npm"]:
+            verb = positionals[1] if len(positionals) > 1 else ""
+        matched = (program, verb) in _IRREVERSIBLE_VERBS
+    return _IRREVERSIBLE if matched else None
+
+
+def _find_destructive_rule(
+    command: str,
+    depth: int = 0,
+    match: Callable[[str, list[str], list[str]], str | None] = _matched_rule,
+) -> str | None:
+    """Scan a command, following payloads handed to a nested interpreter.
+
+    `match` judges one command segment, so another set of rules can walk the
+    same nesting.
+    """
     if depth > _MAX_NESTING_DEPTH:
         return None
     for payload in _herestring_payloads(command):
-        rule = _find_destructive_rule(payload, depth + 1)
+        rule = _find_destructive_rule(payload, depth + 1, match)
         if rule is not None:
             return rule
     segments = _segments(command)
@@ -926,7 +992,7 @@ def _find_destructive_rule(command: str, depth: int = 0) -> str | None:
             continue
         program, args = parsed
         program = program.rsplit("/", 1)[-1].lower()
-        rule = _matched_rule(program, args, segment.tokens)
+        rule = match(program, args, segment.tokens)
         if rule is not None:
             return rule
         for payload in _nested_payloads(program, args):
@@ -936,7 +1002,7 @@ def _find_destructive_rule(command: str, depth: int = 0) -> str | None:
                 payload
             ):
                 return _PIPE_TO_SHELL
-            rule = _find_destructive_rule(payload, depth + 1)
+            rule = _find_destructive_rule(payload, depth + 1, match)
             if rule is not None:
                 return rule
     return None
@@ -1466,36 +1532,117 @@ def _start_directories(payload: dict) -> tuple[Path, str]:
     return current, ""
 
 
-def _refuse_secret_read(spellings: list[str], payload: dict) -> int:
-    """Answer a command that prints a secret-bearing file, by the policy the read guard uses."""
+def _raven_config_module():
+    """Import the ``raven_config.py`` that ships in the same hooks component."""
+    path = Path(__file__).resolve().parents[2] / ".raven" / "git-hooks" / "lib" / "raven_config.py"
+    name = "raven_config_for_bash_guard"
+    spec = importlib.util.spec_from_file_location(
+        name, path, loader=SourceFileLoader(name, str(path))
+    )
+    if spec is None or spec.loader is None:
+        raise ImportError(f"could not load raven_config from {path}")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def _irreversible_decision(start: Path) -> tuple[str, str]:
+    """`[hooks] irreversible_commands_decision`, and why it could not be read, if it could not.
+
+    `ask` unless the nearest `.raven/config.toml` says `warn`.
+    """
+    config = next(
+        (
+            path
+            for directory in (start, *start.parents)
+            if (path := directory / ".raven" / "config.toml").is_file()
+        ),
+        None,
+    )
+    if config is None:
+        return "ask", ""
+    problem = f"[hooks] irreversible_commands_decision in {config} could not be read"
+    try:
+        raven_config = _raven_config_module()
+    except (ImportError, OSError) as error:
+        return "ask", f"{problem}: {error}"
+    try:
+        values = raven_config.read_config(config) or {}
+    except raven_config.RavenConfigError as error:
+        return "ask", f"{problem}: {error}"
+    raw = values.get("hooks", {}).get("irreversible_commands_decision")
+    if raw is None:
+        return "ask", ""
+    decision = raw.strip().strip("\"'").lower()
+    if decision in {"ask", "warn"}:
+        return decision, ""
+    return "ask", (
+        f'[hooks] irreversible_commands_decision in .raven/config.toml is {raw}, not "ask" or "warn"'
+    )
+
+
+def _irreversible_answer(spellings: list[str], payload: dict) -> tuple[str, str] | None:
+    """(decision, reason) for a command that publishes or deletes something remote."""
+    if not any(_find_destructive_rule(text, match=_irreversible_rule) for text in spellings):
+        return None
+    decision, problem = _irreversible_decision(_start_directories(payload)[0])
+    if Path(os.path.abspath(__file__)).parents[1].name == ".codex":
+        # Codex has no `ask`.
+        decision = "warn"
+    reason = (
+        "This command publishes or deletes something remote, which cannot be undone. Raven asks "
+        "first; if the user has not approved it, stop and ask rather than running it another way."
+    )
+    return decision, f"{reason} {problem}." if problem else reason
+
+
+def _secret_answer(spellings: list[str], payload: dict) -> tuple[str, str] | None:
+    """(decision, reason) for a command that prints a secret-bearing file.
+
+    The policy is the read guard's. `deny` wins over every other answer.
+    """
     start, directory = _start_directories(payload)
     # `iglob` resolves relative patterns against the process, so scan from `start`.
     with suppress(OSError):
         os.chdir(start)
     paths = list(dict.fromkeys(p for text in spellings for p in _printed_paths(text, directory)))
     if not paths:
-        return 0
+        return None
     try:
         secrets = _raven_secrets_module()
     except (ImportError, OSError) as error:
         print(f"raven: secret reads are unchecked: {error}", file=sys.stderr)
-        return 0
+        return None
     findings = [found for path in paths if (found := secrets.find_secret(path, start))]
     if not findings or not secrets.enabled(start):
-        return 0
+        return None
     denied = next((found for found in findings if found.rule is not None), None)
     if denied is not None:
-        return _deny(secrets.deny_reason(denied), payload)
+        return "deny", secrets.deny_reason(denied)
     decision = secrets.token_decision(start)
     if Path(os.path.abspath(__file__)).parents[1].name == ".codex":
         # Codex has no `ask`.
         decision = "warn"
-    print(json.dumps(secrets.token_file_output(findings[0], decision)))
+    output = secrets.token_file_output(findings[0], decision)["hookSpecificOutput"]
+    return decision, output.get("permissionDecisionReason") or output["additionalContext"]
+
+
+def _answer_without_denying(answers: list[tuple[str, str]]) -> int:
+    """Ask if any answer asks, otherwise add every reason to the agent's context."""
+    reason = " ".join(text for _, text in answers)
+    output = {"hookEventName": "PreToolUse"}
+    if any(decision == "ask" for decision, _ in answers):
+        output["permissionDecision"] = "ask"
+        output["permissionDecisionReason"] = reason
+    else:
+        output["additionalContext"] = reason
+    print(json.dumps({"hookSpecificOutput": output}))
     return 0
 
 
 def main() -> int:
-    """Read the hook payload from stdin and deny a destructive command or a secret read."""
+    """Read the hook payload from stdin; deny, ask about, or warn on the command."""
     payload = _load_payload()
     if payload is None:
         return 0
@@ -1516,7 +1663,13 @@ def main() -> int:
     # left to decide here is which message the matched rule deserves.
     rule = next((found for text in spellings if (found := _find_destructive_rule(text))), None)
     if rule is None:
-        return _refuse_secret_read(spellings, payload)
+        # Before the secret scan, which changes directory.
+        irreversible = _irreversible_answer(spellings, payload)
+        secret = _secret_answer(spellings, payload)
+        if secret is not None and secret[0] == "deny":
+            return _deny(secret[1], payload)
+        answers = [answer for answer in (secret, irreversible) if answer is not None]
+        return _answer_without_denying(answers) if answers else 0
     if rule == _RIPGREP_REPLACE:
         return _deny(_ripgrep_deny_message(command), payload)
     if rule == _PIPE_TO_SHELL:

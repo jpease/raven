@@ -142,6 +142,16 @@ class DoctorConfigSettingsTests(RavenTestCase):
         self._sub("components", "hooks = true", "hooks = false")
         self.assertNotIn(HOOK_OFF, self._findings())
 
+    def test_warn_for_irreversible_commands_with_antigravity_hooks(self):
+        self._sub(
+            "hooks",
+            '# irreversible_commands_decision = "ask"',
+            'irreversible_commands_decision = "warn"',
+        )
+        self.assertNotIn(AGY_WARN, self._findings())
+        self._sub("components.antigravity", "hooks = false", "hooks = true")
+        self.assertIn("irreversible_commands_decision", self._findings()[AGY_WARN].detail)
+
     def test_warn_decision_with_antigravity_hooks(self):
         self._sub(
             "edit_guard", '# protected_paths_decision = "ask"', 'protected_paths_decision = "warn"'

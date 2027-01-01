@@ -146,6 +146,13 @@ checkpoint_enforcement = true
 # checks, listed in the guardrails doc).
 # protected_paths_decision = "ask"
 
+[hooks]
+# Before a command that publishes or deletes something remote (npm publish,
+# gh repo delete, git push --delete), the Bash guard asks. "warn" adds context
+# instead and never prompts; Antigravity has no context channel, so there it
+# does nothing. Codex always warns.
+# irreversible_commands_decision = "ask"
+
 [bash_output]
 # Claude Code only. A PostToolUse hook replaces a Bash result longer than this
 # many lines with its first 40 lines, its last lines up to the limit, and the
