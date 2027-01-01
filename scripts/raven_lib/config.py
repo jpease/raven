@@ -195,6 +195,14 @@ def build_config(raw: dict, *, exists: bool) -> RavenConfig:
     raw_include_readme = raw.get("include_readme", False)
     if not isinstance(raw_include_readme, bool):
         raise ConfigError(f"include_readme must be true or false, got {raw_include_readme!r}")
+    raw_git_hooks = raw.get("git_hooks")
+    require_secret_scan = (
+        raw_git_hooks.get("require_secret_scan") if isinstance(raw_git_hooks, dict) else None
+    )
+    if require_secret_scan is not None and not isinstance(require_secret_scan, bool):
+        raise ConfigError(
+            f"[git_hooks].require_secret_scan must be true or false, got {require_secret_scan!r}"
+        )
     raw_components = raw.get("components")
     per_agent = raw_components if isinstance(raw_components, dict) else {}
     return RavenConfig(
@@ -216,6 +224,7 @@ def build_config(raw: dict, *, exists: bool) -> RavenConfig:
         platform=platform,
         exists=exists,
         sources=_build_sources(raw),
+        require_secret_scan=require_secret_scan,
     )
 
 
@@ -432,8 +441,17 @@ def append_missing_config_sections(text: str, template_text: str) -> tuple[str, 
     return "".join(parts), missing
 
 
-def sync_config_sections(destination: Path, template_name: str) -> list[str]:
+_SECRET_SCAN_DEFAULT = "\nrequire_secret_scan = true\n"
+
+
+def sync_config_sections(
+    destination: Path, template_name: str, require_secret_scan: bool | None = None
+) -> list[str]:
     """Append the starter config's missing sections to the destination's config.
+
+    An appended `[git_hooks]` section carries ``require_secret_scan`` as the
+    user's answer, or commented out when there is none, so the starter default
+    never stands in for a decision nobody made.
 
     Returns the headers appended, empty when the config is already current.
     `.raven/config.toml` is destination-owned and no upgrade has ever touched
@@ -446,6 +464,12 @@ def sync_config_sections(destination: Path, template_name: str) -> list[str]:
     config = build_config(parse_config_toml(text), exists=True)
     template_text = default_config_text(
         template_name, config.include_readme, config.platform or "none"
+    )
+    template_text = template_text.replace(
+        _SECRET_SCAN_DEFAULT,
+        "\n# require_secret_scan = true\n"
+        if require_secret_scan is None
+        else f"\n{_secret_scan_line(require_secret_scan)}",
     )
     updated, appended = append_missing_config_sections(text, template_text)
     if appended:
@@ -725,3 +749,20 @@ def _update_config_platform(config_path: Path, platform: str) -> None:
         replace_platform_line(text, platform),
         lambda parsed: _lookup(parsed, "issue_tracker", "platform") == platform,
     )
+
+
+def _secret_scan_line(required: bool) -> str:
+    return f"require_secret_scan = {str(required).lower()}\n"
+
+
+def update_config_require_secret_scan(config_path: Path, required: bool) -> None:
+    """Record the repository's `[git_hooks] require_secret_scan` answer in the config."""
+    line = _secret_scan_line(required)
+    try:
+        write_config_text(
+            config_path,
+            _upsert_key(read_config_text(config_path), "git_hooks", "require_secret_scan", line),
+            lambda parsed: _lookup(parsed, "git_hooks", "require_secret_scan") is required,
+        )
+    except ConfigError as exc:
+        raise ConfigError(f"{exc}; set [git_hooks] {line.strip()} by hand") from exc

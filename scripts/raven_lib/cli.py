@@ -40,6 +40,7 @@ from .config import (
     migrate_gemini_config,
     sync_config_sections,
     template_excluded,
+    update_config_require_secret_scan,
 )
 from .constants import (
     ADOPTABLE_BY_PATH,
@@ -88,6 +89,12 @@ from .plan import (
     print_section,
 )
 from .report import render_human, render_json, supports_unicode_marks
+from .secret_scan import (
+    prompt_for_secret_scan,
+    report_secret_scan_answer,
+    report_secret_scan_dry_run,
+    secret_scan_undecided,
+)
 from .template import (
     broken_template_symlinks,
     entries_for_destination,
@@ -921,6 +928,9 @@ def cmd_upgrade(args: argparse.Namespace) -> int:
     # under --sync-config: `config` already reads it as the Antigravity one.
     gemini_form = gemini_section_form(destination)
     migrate_gemini = gemini_form is not None
+    require_secret_scan = getattr(args, "require_secret_scan", None)
+    undecided = require_secret_scan is None and secret_scan_undecided(config)
+    answer: bool | None = require_secret_scan
 
     if args.dry_run and gemini_form == "header":
         print(
@@ -932,10 +942,15 @@ def cmd_upgrade(args: argparse.Namespace) -> int:
         print(DOTTED_GEMINI_WARNING, file=sys.stderr)
 
     def write_config() -> int:
+        nonlocal answer
         # Staged as a callback for the same reason `cmd_install` stages its
         # own: `_run` can still reject the request, and a rejected upgrade
         # must not leave a changed config behind. Platform first, so the
-        # sync sees (and therefore keeps) the value this run just set.
+        # sync sees (and therefore keeps) the value this run just set. The
+        # secret-scan question comes before any write, so an interrupt there
+        # changes nothing, and before the sync, which appends the answer.
+        if undecided:
+            answer = prompt_for_secret_scan(destination)
         if platform is not None:
             _update_config_platform(destination / CONFIG_PATH, platform)
         if migrate_gemini:
@@ -955,12 +970,14 @@ def cmd_upgrade(args: argparse.Namespace) -> int:
                         or ["no Gemini setting has an Antigravity counterpart"],
                     )
         if sync_config:
-            appended = sync_config_sections(destination, template_name)
+            appended = sync_config_sections(destination, template_name, answer)
             print()
             if appended:
                 print_section("Appended config section(s) this install predated:", appended)
             else:
                 print("Config already declares every section Raven ships.")
+        if answer is not None and answer is not config.require_secret_scan:
+            update_config_require_secret_scan(destination / CONFIG_PATH, answer)
         return 0
 
     rc = _run(
@@ -974,10 +991,12 @@ def cmd_upgrade(args: argparse.Namespace) -> int:
         wire_hooks=getattr(args, "wire_hooks", False),
         confirm_template_switch_requested=getattr(args, "confirm_template_switch", False),
         platform_override=platform,
-        write_config=(
-            write_config if (platform is not None or sync_config or migrate_gemini) else None
-        ),
+        write_config=write_config,
     )
+    if rc == 0 and args.dry_run:
+        report_secret_scan_dry_run(require_secret_scan, config)
+    elif rc == 0 and (undecided or answer is not None):
+        report_secret_scan_answer(answer)
     _register_for_fleet(destination, rc, args.dry_run)
     return rc
 
@@ -1510,6 +1529,24 @@ Adoption:
             "append config sections this install predates to .raven/config.toml, with their "
             "documented defaults; never changes a value the config already sets"
         ),
+    )
+    secret_scan_flags = upgrade_parser.add_mutually_exclusive_group()
+    secret_scan_flags.add_argument(
+        "--require-secret-scan",
+        action="store_const",
+        const=True,
+        default=None,
+        help=(
+            "record in .raven/config.toml, without asking, that the pre-commit hook refuses a "
+            "commit when gitleaks is missing"
+        ),
+    )
+    secret_scan_flags.add_argument(
+        "--no-require-secret-scan",
+        dest="require_secret_scan",
+        action="store_const",
+        const=False,
+        help="record, without asking, that a commit passes unscanned when gitleaks is missing",
     )
     upgrade_parser.add_argument(
         "--wire-hooks",

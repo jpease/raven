@@ -31,6 +31,7 @@ sys.path.insert(0, str(REPO_ROOT))
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
 from helpers import (  # noqa: E402 -- needs the sys.path inserts above
+    add_fake_gitleaks,
     host_git_environ,
     lagging_host_file_monitor,
 )
@@ -85,6 +86,17 @@ def _agy_command_events(command, output, step_index=1):
         )
         for event in events
     )
+
+
+def _fake_gitleaks_on_path(case: unittest.TestCase) -> None:
+    """Let a Raven fixture's setup commit through on a machine without gitleaks."""
+    bin_dir = Path(tempfile.mkdtemp())
+    case.addCleanup(shutil.rmtree, bin_dir, ignore_errors=True)
+    add_fake_gitleaks(bin_dir)
+    path = os.pathsep.join([str(bin_dir), os.environ.get("PATH", "")])
+    patcher = mock.patch.dict(os.environ, {"PATH": path})
+    patcher.start()
+    case.addCleanup(patcher.stop)
 
 
 def _by_name(name):
@@ -213,6 +225,7 @@ class ScenarioShapeTests(unittest.TestCase):
 
 class FixtureTests(unittest.TestCase):
     def setUp(self):
+        _fake_gitleaks_on_path(self)
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name)
@@ -5346,6 +5359,7 @@ class AgentsSectionDropTests(unittest.TestCase):
     """`--drop-agents-section` and `--raven-only`: the AGENTS.md section ablation."""
 
     def setUp(self):
+        _fake_gitleaks_on_path(self)
         self.tmp = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
 

@@ -30,6 +30,7 @@ _LIB_CHECKS = (
     "check-gate-relaxation.py",
     "check-precedent-links.py",
     "check-prose-contrast.py",
+    "check-secret-scan-required.py",  # runs because PATH holds no gitleaks
 )
 
 

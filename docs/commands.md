@@ -103,8 +103,11 @@ unless a slot already holds a hook or `core.hooksPath` is set.
   `AGENTS.md` managed block, adds a blanket lint suppression, names a
   `raven-precedent:` slug the precedent log lacks, or adds an `X, not Y`
   contrast to a Markdown file. A contrast whose negated half is code passes,
-  as does a line with a `raven-hygiene: allow` comment. If `gitleaks` is
-  installed, it also scans the staged change for secrets.
+  as does a line with a `raven-hygiene: allow` comment.
+
+  Last, gitleaks scans the staged change for secrets. Without gitleaks the
+  commit fails, unless the repository [opts
+  out](upgrading.md#requiring-the-secret-scan).
 - `pre-push` scans the commits being pushed for AI-attribution content, then
   runs `just check` (lint, format, typecheck and test) when a justfile is
   present. It skips `just check` when the pushed commit is HEAD and HEAD
@@ -114,7 +117,8 @@ unless a slot already holds a hook or `core.hooksPath` is set.
 Any failure blocks the commit or push. Under `[git_hooks]` in
 `.raven/config.toml`, `block_ai_attribution_content = false` turns off both
 attribution scans, `block_gate_relaxation = false` turns off the suppression
-check, `block_prose_contrast = false` turns off the contrast check, and
+check, `block_prose_contrast = false` turns off the contrast check,
+`require_secret_scan = false` lets a commit through without gitleaks, and
 `strip_ai_attribution = false` keeps the trailers.
 
 A justfile whose `check` recipe still ends with `with-verified-cache.sh check
@@ -125,7 +129,8 @@ When a hook manager such as husky owns `core.hooksPath`, git never runs
 Raven's hooks, and `install` and `upgrade` say so. `--wire-hooks` appends
 `just check-fast` to `.husky/pre-commit` and `just check` to
 `.husky/pre-push`, leaving the rest of each file alone. It supports husky only,
-and Raven's other checks still do not run.
+and Raven's other checks, [the secret scan
+among them](upgrading.md#requiring-the-secret-scan), still do not run.
 
 ### Merged files
 
@@ -158,20 +163,18 @@ recorded at install time. Anything you edited is reported and left in place.
 removal of files the template no longer ships and switching templates.
 
 `upgrade` takes the `--platform`, `--adopt`, `--confirm-template-switch`,
-`--wire-hooks` and `--include-readme` flags `install` takes. One flag is
+`--wire-hooks` and `--include-readme` flags `install` takes. These are
 upgrade-only:
 
 - `--sync-config` appends config sections this install predates to
   `.raven/config.toml`, with their documented defaults. It never changes a
   value the config already sets.
+- `--require-secret-scan` and `--no-require-secret-scan` answer [the secret-scan
+  question](upgrading.md#requiring-the-secret-scan) without a prompt.
 
-An upgrade rewrites a `[components.gemini]` table left by the retired Gemini
-CLI adapter as `[components.antigravity]`, and `--dry-run` prints the line it
-would replace. A gemini table written as dotted keys, such as
-`gemini.hooks = true` under `[components]`, is left as it is: the upgrade and
-its dry run both print a warning. Move those keys under
-`[components.antigravity]` by hand, renaming `gemini.settings` to
-`antigravity.mcp`.
+An upgrade also [migrates](upgrading.md#removing-files-the-template-dropped) a
+`[components.gemini]` table left by the retired Gemini CLI adapter, and
+`--dry-run` says what it would replace.
 
 ### Restoring one file
 
@@ -237,8 +240,8 @@ instruction file and any second managed block in it, the installed git hooks,
 Codex and agy trust, optional MCP servers, declared external sources, and the
 local toolchain. The hook checks report a hook manager that owns
 `core.hooksPath`, hooks git cannot run, and a `check` recipe that still uses
-the old verified-stamp line. The toolchain checks include whether the Python
-that Raven's hooks run under is present and 3.11 or later.
+the old verified-stamp line. They also report a secret scan left undecided or
+unenforced. The toolchain checks include whether the Python that Raven's hooks run under is present and 3.11 or later.
 
 ```sh
 raven doctor          # human-readable report

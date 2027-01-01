@@ -77,6 +77,9 @@ class RavenConfig:
     # `[sources.<name>]` section suffix; empty when the config declares none.
     sources: dict[str, SourceSpec] = field(default_factory=dict)
     antigravity_components: dict[str, bool] = field(default_factory=dict)
+    # `[git_hooks] require_secret_scan`. None means the repository has not
+    # answered: the hook then requires the scan, and `raven upgrade` asks.
+    require_secret_scan: bool | None = None
 
 
 @dataclass(frozen=True)

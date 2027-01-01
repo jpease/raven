@@ -535,6 +535,8 @@ class BuildParserContractTests(unittest.TestCase):
             all_flags,
             {
                 "--adopt",
+                "--no-require-secret-scan",
+                "--require-secret-scan",
                 "--sync-config",
                 "--wire-hooks",
                 "--confirm-template-switch",

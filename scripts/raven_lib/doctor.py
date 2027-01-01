@@ -75,6 +75,11 @@ from .models import (
 )
 from .orphans import classify_orphans
 from .runner import Runner, RunResult, probe_runner
+from .secret_scan import (
+    GITLEAKS_INSTALL_URL,
+    PRE_COMMIT_PATH,
+    SECRET_SCAN_SCRIPT,
+)
 from .template import (
     broken_template_symlinks,
     entries_for_destination,
@@ -1658,6 +1663,88 @@ def check_staged_findings(destination: Path) -> list[Finding]:
     ]
 
 
+def _manager_hook_runs_gitleaks(destination: Path, manager: str) -> bool:
+    """Whether the pre-commit hook ``manager`` runs names gitleaks itself."""
+    if manager == "husky":
+        hook: Path | None = destination / ".husky" / "pre-commit"
+    else:
+        hooks_dir = git_hooks_dir(destination)
+        hook = hooks_dir / "pre-commit" if hooks_dir is not None else None
+    return hook is not None and "gitleaks" in (_read_text_or_none(hook) or "")
+
+
+def secret_scan_findings(
+    destination: Path, config: RavenConfig, runner: Runner = probe_runner
+) -> list[Finding]:
+    """WARN when the secret scan is undecided, or required and not enforced here.
+
+    Required is the setting's value and also its absence, as the hook reads it.
+    The scan goes missing silently in two places: a hook manager runs its own
+    pre-commit hook, or an edited Raven hook predates the requirement.
+    """
+    hook = destination / PRE_COMMIT_PATH
+    if config.require_secret_scan is False or not hook.is_file():
+        return []
+    findings: list[Finding] = []
+
+    def warn(finding_id: str, title: str, detail: str, fix: str) -> None:
+        category = _INTEGRITY if finding_id.startswith("doctor.config.") else _HOOKS
+        findings.append(
+            Finding(
+                id=finding_id,
+                severity=Severity.WARN,
+                category=category,
+                title=title,
+                detail=detail,
+                fix=fix,
+            )
+        )
+
+    if config.require_secret_scan is None:
+        warn(
+            "doctor.config.secret_scan_undecided",
+            "secret-scan requirement not decided",
+            "[git_hooks] require_secret_scan is not set, which Raven's pre-commit hook reads as "
+            "true: without gitleaks a commit fails",
+            "run `raven upgrade` and answer, or pass --require-secret-scan or "
+            "--no-require-secret-scan",
+        )
+    enforced = False
+    manager = detect_hook_manager(destination)
+    if manager is not None:
+        if not _manager_hook_runs_gitleaks(destination, manager):
+            warn(
+                "doctor.hooks.secret_scan_inert",
+                "the required secret scan does not run",
+                f"Raven's pre-commit hook is not active here ({manager}), and the pre-commit "
+                "hook that is does not mention gitleaks",
+                "add `gitleaks git --staged --redact` to that hook, or set [git_hooks] "
+                "require_secret_scan = false if something else scans for secrets",
+            )
+    elif SECRET_SCAN_SCRIPT not in (_read_text_or_none(hook) or ""):
+        warn(
+            "doctor.hooks.secret_scan_stale",
+            "pre-commit hook does not enforce the secret scan",
+            f"{PRE_COMMIT_PATH} lacks the step that refuses a commit when gitleaks is missing, "
+            "so such a commit can pass unscanned",
+            "run `raven upgrade`; if you edited the hook, merge .raven/merge/"
+            f"{PRE_COMMIT_PATH}.raven into it, then run `raven accept {PRE_COMMIT_PATH}`",
+        )
+    else:
+        enforced = True
+    if not runner(["gitleaks", "version"], destination).found:
+        warn(
+            "doctor.hooks.gitleaks_missing",
+            "gitleaks is not installed, but the secret scan is required",
+            "Raven's pre-commit hook refuses every commit on this machine"
+            if enforced
+            else "no commit on this machine can be scanned",
+            f"install gitleaks ({GITLEAKS_INSTALL_URL}), or set [git_hooks] "
+            "require_secret_scan = false",
+        )
+    return findings
+
+
 def ruff_config_findings(destination: Path) -> list[Finding]:
     """WARN when `[tool.ruff]` settings look enforced but a standalone file overrides them."""
     standalone = overriding_ruff_config(destination)
@@ -2282,6 +2369,7 @@ def build_doctor_findings(destination: Path, runner: Runner = probe_runner) -> l
     config = load_config(destination)
     if config.exists:
         findings.extend(config_setting_findings(destination, config))
+        findings.extend(secret_scan_findings(destination, config, runner))
         findings.extend(drift_findings(destination))
     findings.extend(sources_findings(destination, config))
     return findings

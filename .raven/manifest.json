@@ -351,9 +351,9 @@
       "sourceSha256": "89dce95d326a4108ae27ff4fa206cae6d875fc8ea87f894d190efed23d9de3a0"
     },
     ".claude/docs/raven-tool-assessment.md": {
-      "installedSha256": "346e41d647c1cd21e018cbbe321e232b00d1251262963967d620958ecbb599a1",
+      "installedSha256": "81e54a129027467e4783ad21624d2822cb945a6fe2de954bb7fd87ac83e75564",
       "kind": "file",
-      "sourceSha256": "346e41d647c1cd21e018cbbe321e232b00d1251262963967d620958ecbb599a1"
+      "sourceSha256": "81e54a129027467e4783ad21624d2822cb945a6fe2de954bb7fd87ac83e75564"
     },
     ".claude/hooks/raven-post-bash-cwd.py": {
       "installedSha256": "edb8100e712e4377ab2ef52cf2bdab4ad6e7c03438b2358bf883de764420e32a",
@@ -740,6 +740,11 @@
       "kind": "file",
       "sourceSha256": "79441dba07208e70c7ff8233c2f23c64e5fc24ae41c815d2a52c701acb6766ac"
     },
+    ".raven/git-hooks/lib/check-secret-scan-required.py": {
+      "installedSha256": "73cd170c1df50a31e2e9f39d655099f7436b047ebb58f3fcf6ce87100d247b54",
+      "kind": "file",
+      "sourceSha256": "73cd170c1df50a31e2e9f39d655099f7436b047ebb58f3fcf6ce87100d247b54"
+    },
     ".raven/git-hooks/lib/commit-msg.py": {
       "installedSha256": "51e4147fc7b9b6ca59e06afb1be31b920338ceafc8b295172aabc2f0391d961c",
       "kind": "file",
@@ -766,9 +771,9 @@
       "sourceSha256": "cfc7e533aecfa80565f98935ebda70f6d57d9fe5caf2575401b0781a2a8ce286"
     },
     ".raven/git-hooks/pre-commit": {
-      "installedSha256": "07b6ddea4d1e8d8585db34c787e52755550a4789ad42446c96c2c7cf564cf976",
+      "installedSha256": "35d8127f0b398e0edf59e22c1696e4b835a488640186aaf6f2a33c42662f8d04",
       "kind": "file",
-      "sourceSha256": "07b6ddea4d1e8d8585db34c787e52755550a4789ad42446c96c2c7cf564cf976"
+      "sourceSha256": "35d8127f0b398e0edf59e22c1696e4b835a488640186aaf6f2a33c42662f8d04"
     },
     ".raven/git-hooks/pre-push": {
       "installedSha256": "33bed4ca0902f76320b7fdf9541f8b23945bd30781134e3937335867a8cdd711",

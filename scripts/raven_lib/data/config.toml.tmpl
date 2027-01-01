@@ -201,6 +201,11 @@ block_gate_relaxation = true
 # does a line carrying a `raven-hygiene: allow` comment.
 block_prose_contrast = true
 
+# Refuse a commit on a machine without gitleaks, since the pre-commit secret
+# scan cannot run there. Set to false to let such a commit through with a
+# one-line notice. With gitleaks installed the scan always runs.
+require_secret_scan = true
+
 # Warn (never block) when a commit message pairs a closing keyword with a
 # negation near an issue number, e.g. `did not fix #123` -- GitHub's and
 # GitLab's closing-keyword parsers match keyword+number proximity only, not
