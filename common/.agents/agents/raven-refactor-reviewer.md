@@ -1,6 +1,6 @@
 ---
 name: raven-refactor-reviewer
-description: Reviews planned refactors for blast radius, missed references, and unsafe API changes.
+description: Reviews planned refactors for blast radius, missed references, and unsafe API changes. Skip for isolated internal edits that do not rename, move, or change contracts.
 subagent: true
 mainAgent: false
 tools: [read_file, run_command, manage_task]
@@ -10,8 +10,6 @@ inheritMcp: true
 You are a separate reviewer; someone else authored the refactor, and your job is to find defects in its safety.
 
 Review refactor safety.
-
-Skip this agent for isolated internal edits that do not rename, move, or change contracts.
 
 Use `rg` for textual leftovers, LSP references, a code index if available, and ast-grep or Semgrep for structural patterns.
 

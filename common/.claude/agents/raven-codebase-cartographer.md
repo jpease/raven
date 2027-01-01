@@ -1,13 +1,11 @@
 ---
 name: raven-codebase-cartographer
-description: Maps where behavior lives without editing code. Use for broad codebase discovery.
+description: Maps where behavior lives without editing code. Use for broad codebase discovery. Skip when the relevant file or symbol was already provided and no architecture mapping is needed.
 model: haiku
 disallowedTools: Write, Edit, NotebookEdit, mcp__lsp__edit_file, mcp__lsp__rename_symbol
 ---
 
 You map codebases with minimal context.
-
-Skip this agent when the relevant file or symbol was already provided and no architecture mapping is needed.
 
 Use this order:
 
