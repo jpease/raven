@@ -11,7 +11,7 @@ import unittest
 import venv
 from pathlib import Path
 
-from tests.helpers import raven
+from tests.helpers import add_fake_gitleaks, raven
 
 HOOKS_SRC = raven.REPO_ROOT / "common" / ".raven" / "git-hooks"
 
@@ -36,8 +36,11 @@ class StagedTreeHookTest(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.repo = Path(tmp.name) / "repo"
         self.repo.mkdir()
+        bin_dir = Path(tmp.name) / "bin"
+        bin_dir.mkdir()
+        add_fake_gitleaks(bin_dir)
         self.env = {
-            "PATH": os.environ["PATH"],
+            "PATH": os.pathsep.join([str(bin_dir), os.environ["PATH"]]),
             "HOME": tmp.name,
             "GIT_CONFIG_NOSYSTEM": "1",
             "GIT_AUTHOR_NAME": "t",
@@ -193,7 +196,8 @@ class PythonInstallCommitTest(unittest.TestCase):
         config.parent.mkdir()
         config.write_text(
             'schema = 1\ntemplate = "python"\n\n'
-            "[components.antigravity]\nhooks = true\nscripts = true\n",
+            "[components.antigravity]\nhooks = true\nscripts = true\n\n"
+            "[git_hooks]\nrequire_secret_scan = false\n",
             encoding="utf-8",
         )
         script = str(raven.REPO_ROOT / "scripts" / "raven.py")

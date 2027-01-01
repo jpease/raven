@@ -108,6 +108,17 @@ def load_script_module(name: str, path: Path) -> Any:
     return module
 
 
+def add_fake_gitleaks(bin_dir: Path) -> None:
+    """Put a gitleaks that finds nothing in ``bin_dir``.
+
+    The shipped pre-commit hook refuses a commit when gitleaks is missing, so a
+    test that commits through it for another reason needs one on its PATH.
+    """
+    fake = bin_dir / "gitleaks"
+    fake.write_text('#!/bin/sh\n[ "$1" = version ] && echo 8.24.0\nexit 0\n', encoding="utf-8")
+    fake.chmod(0o755)
+
+
 def install_raven_config_lib(destination: Path) -> Path:
     """Copy raven_config.py into a fabricated project's ``.raven/git-hooks/lib/``.
 

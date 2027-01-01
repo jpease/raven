@@ -13,6 +13,7 @@ from pathlib import Path
 from unittest import mock
 
 from helpers import (
+    add_fake_gitleaks,
     attribution_line,
     fixture_git_env,
     install_ns,
@@ -92,6 +93,8 @@ class GitHookInstallerTests(unittest.TestCase):
         # absent, and bin_dir-first keeps a fake `just` ahead of any system one.
         env = {k: v for k, v in os.environ.items() if k != "PATH"}
         env["PATH"] = os.pathsep.join([str(bin_dir), "/usr/bin", "/bin"])
+        if not (bin_dir / "gitleaks").exists():
+            add_fake_gitleaks(bin_dir)
         return env
 
     def _write_justfile(self) -> None:
@@ -342,7 +345,7 @@ class GitHookInstallerTests(unittest.TestCase):
     def test_raven_git_hooks_path_included_in_hooks_component(self):
         self.assertIn(".raven/git-hooks", raven.COMPONENT_PATHS["hooks"])
 
-    def test_gitleaks_pre_commit_hook_is_optional_when_missing(self):
+    def test_gitleaks_pre_commit_hook_is_optional_when_opted_out(self):
         hook = raven.REPO_ROOT / "common" / ".raven" / "git-hooks" / "pre-commit"
         git_path = subprocess.run(
             ["which", "git"],
@@ -354,7 +357,14 @@ class GitHookInstallerTests(unittest.TestCase):
         bin_dir.mkdir()
         (bin_dir / "git").symlink_to(git_path)
 
+        for name in ("check-secret-scan-required.py", "raven_config.py"):
+            shutil.copy2(hook.parent / "lib" / name, self.git_hooks_src / "lib" / name)
+        (self.destination / ".raven" / "config.toml").write_text(
+            "[git_hooks]\nrequire_secret_scan = false\n", encoding="utf-8"
+        )
+
         env = self._hook_env(bin_dir)
+        (bin_dir / "gitleaks").unlink()
         result = subprocess.run(
             ["/bin/sh", str(hook)],
             cwd=self.destination,
@@ -365,6 +375,7 @@ class GitHookInstallerTests(unittest.TestCase):
         )
 
         self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("not scanned for secrets", result.stderr)
 
     def _run_hook_with_python(self, hook_name: str, version_probe_exit: int):
         """Run a shipped hook with a `python3` whose `-c` version probe exits as given."""
@@ -2224,6 +2235,9 @@ class WorktreeHookShimTests(unittest.TestCase):
         (wt / ".raven" / "git-hooks" / "pre-commit").unlink()
         self._git(wt, "update-index", "--assume-unchanged", ".raven/git-hooks/pre-commit")
         self._git(wt, "config", "commit.gpgsign", "false")
+        (wt / ".raven" / "config.toml").write_text(
+            "[git_hooks]\nrequire_secret_scan = false\n", encoding="utf-8"
+        )
 
         doc = wt / "guide.md"
         for contrast in (

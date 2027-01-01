@@ -146,6 +146,43 @@ A source whose name contains a dot needs quotes: `[sources."a.b"]`.
 The hooks installed in your repository keep their own lenient reader and are
 unaffected.
 
+## Requiring the secret scan
+
+Raven's pre-commit hook scans staged changes with gitleaks. Earlier releases
+skipped the scan without a word on a machine that had no gitleaks. The hook now
+refuses the commit there, unless `.raven/config.toml` opts out:
+
+```toml
+[git_hooks]
+require_secret_scan = false
+```
+
+The key applies only when gitleaks is missing; an installed gitleaks always
+scans. Unset counts as `true`, and new installs ship `true`.
+
+`raven upgrade` asks once, while the key is unset, and writes your answer.
+Answering yes without gitleaks prints where to get it; Raven installs nothing.
+
+- `--require-secret-scan` or `--no-require-secret-scan` answers without the
+  prompt, and replaces an earlier answer.
+- Without a terminal, as in CI, nothing is recorded, and the upgrade says that
+  commits will fail on a machine without gitleaks.
+- `--dry-run` only reports that the decision is pending.
+- `--sync-config` writes your answer into a `[git_hooks]` section it appends, or
+  leaves the key commented out when there is no answer.
+- A repository whose config keeps Raven's pre-commit hook out is not asked.
+
+If you edited `.raven/git-hooks/pre-commit`, the upgrade leaves it alone, and it
+keeps its old behavior until you merge the new version from `.raven/merge/` and
+run `raven accept`. Under husky or another hook manager Raven's hook does not run
+at all; add `gitleaks git --staged --redact` to the manager's pre-commit hook to
+scan there. `raven doctor` warns in both cases while the scan is required, until
+the active hook mentions gitleaks.
+
+The pre-commit framework writes its own `.git/hooks/pre-commit`, which Raven
+leaves alone, so Raven's scan does not run there either. `raven doctor` reports
+that file and the settings it disables.
+
 ## When a file already exists
 
 ### Guided merge

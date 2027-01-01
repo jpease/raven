@@ -171,7 +171,8 @@ if [ -f "$prose_check" ]; then
     with_commit_index raven_run_python "$prose_check" || exit 1
 fi
 
-# Optional secret scan for staged changes; a detected leak blocks the commit.
+# Secret scan for staged changes. A detected leak blocks the commit, and so does a
+# missing gitleaks unless `[git_hooks] require_secret_scan` is false.
 if command -v gitleaks >/dev/null 2>&1; then
     # gitleaks added the `git` subcommand in 8.19 and deprecated `protect`;
     # a pre-8.19 gitleaks has no `git` subcommand at all. Decide the
@@ -217,4 +218,11 @@ if command -v gitleaks >/dev/null 2>&1; then
         printf '%s\n' "$gitleaks_output" >&2
         exit 1
     fi
+else
+    secret_scan_check="$hook_lib/check-secret-scan-required.py"
+    if [ ! -f "$secret_scan_check" ]; then
+        echo "raven: gitleaks is not installed and git hook helper lib/check-secret-scan-required.py is missing; run \`raven upgrade\`" >&2
+        exit 1
+    fi
+    with_commit_index raven_run_python "$secret_scan_check" || exit 1
 fi

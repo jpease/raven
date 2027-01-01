@@ -9,8 +9,8 @@ These tests drive a real `git commit` and a real `git push` rather than calling
 the hook script directly: the guard sits inside the hook, and a test that runs
 the script by hand cannot tell a blocked commit from a passing one. `just` is
 stubbed so the result depends on the guard rather than on what the test machine
-happens to have installed, and PATH is narrowed so an installed `gitleaks` (a
-later, unrelated step in pre-commit) cannot influence the outcome.
+happens to have installed. `gitleaks`, a later, unrelated step in pre-commit that
+refuses a commit when it is missing, is a stub that finds nothing.
 """
 
 from __future__ import annotations
@@ -21,7 +21,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from helpers import REPO_ROOT
+from helpers import REPO_ROOT, add_fake_gitleaks
 
 HOOKS_SRC = REPO_ROOT / "common" / ".raven" / "git-hooks"
 
@@ -49,6 +49,7 @@ class JustfileGuardHookTests(unittest.TestCase):
             encoding="utf-8",
         )
         stub.chmod(0o755)
+        add_fake_gitleaks(self.stub_dir)
 
         self.repo = root / "repo"
         self.repo.mkdir()

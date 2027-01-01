@@ -236,6 +236,7 @@ GIT_HOOK_SETTINGS = {
     "block_ai_attribution_content": ("pre-commit", "pre-push"),
     "block_gate_relaxation": ("pre-commit",),
     "block_prose_contrast": ("pre-commit",),
+    "require_secret_scan": ("pre-commit",),
     "warn_negated_closing_keyword": ("commit-msg",),
 }
 #: `[components.gemini]` key -> `[components.antigravity]` key, for the keys
