@@ -109,7 +109,10 @@ def load_script_module(name: str, path: Path) -> Any:
 
 
 def add_fake_gitleaks(bin_dir: Path) -> None:
-    """Put a gitleaks that finds nothing in ``bin_dir``.
+    """Put a gitleaks that finds nothing in ``bin_dir``, and keep Betterleaks out.
+
+    A Betterleaks installed on this machine would scan in its place, so one too
+    old for the hook to use shadows it.
 
     The shipped pre-commit hook refuses a commit when gitleaks is missing, so a
     test that commits through it for another reason needs one on its PATH.
@@ -117,6 +120,9 @@ def add_fake_gitleaks(bin_dir: Path) -> None:
     fake = bin_dir / "gitleaks"
     fake.write_text('#!/bin/sh\n[ "$1" = version ] && echo 8.24.0\nexit 0\n', encoding="utf-8")
     fake.chmod(0o755)
+    old = bin_dir / "betterleaks"
+    old.write_text("#!/bin/sh\necho 0.0.0\n", encoding="utf-8")
+    old.chmod(0o755)
 
 
 def install_raven_config_lib(destination: Path) -> Path:

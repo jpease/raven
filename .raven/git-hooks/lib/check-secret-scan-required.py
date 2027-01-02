@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Decide whether a commit may proceed on a machine without gitleaks.
+"""Decide whether a commit may proceed on a machine with no secret scanner.
 
-The pre-commit hook runs this only when gitleaks is missing. The commit is
+The pre-commit hook runs this only when neither Betterleaks nor gitleaks can run. The commit is
 refused unless `[git_hooks] require_secret_scan = false` in `.raven/config.toml`
 opts the repository out, in which case one line says the scan did not run. An
 unset key, a value other than true or false, and a config that cannot be read
@@ -19,7 +19,7 @@ import sys
 from importlib.machinery import SourceFileLoader
 from pathlib import Path
 
-INSTALL_URL = "https://github.com/gitleaks/gitleaks#installing"
+INSTALL_URL = "https://github.com/betterleaks/betterleaks#installation"
 
 
 def _raven_config_module():
@@ -50,12 +50,13 @@ def main() -> int:
     root = raven_config.hook_repo_root(Path(__file__).resolve().parents[3], os.environ)
     if not _required(raven_config, root):
         print(
-            "raven: gitleaks is not installed, so this commit was not scanned for secrets",
+            "raven: no secret scanner is installed, so this commit was not scanned for secrets",
             file=sys.stderr,
         )
         return 0
     print(
-        "raven: gitleaks is not installed, so this commit cannot be scanned for secrets.\n"
+        "raven: neither betterleaks nor gitleaks is installed, so this commit cannot be "
+        "scanned for secrets.\n"
         f"  Install it: {INSTALL_URL}\n"
         "  Or let this repository commit without the scan: set `require_secret_scan = false` "
         "under [git_hooks] in .raven/config.toml.",

@@ -9,6 +9,7 @@ import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
 from typing import ClassVar
+from unittest import mock
 
 from helpers import REPO_ROOT, RavenTestCase, install_raven_config_lib, load_script_module
 from raven_lib.render import render_codex_config_toml
@@ -99,12 +100,25 @@ class ToolCheckTests(RavenTestCase):
             "[git_hooks]\nrequire_secret_scan = false\n": True,
         }
         for config, optional in cases.items():
-            with self.subTest(config=config), tempfile.TemporaryDirectory() as tmp:
+            with (
+                self.subTest(config=config),
+                tempfile.TemporaryDirectory() as tmp,
+                mock.patch.object(module.shutil, "which", return_value=None),
+            ):
                 if config is not None:
                     (Path(tmp) / ".raven").mkdir()
                     (Path(tmp) / ".raven" / "config.toml").write_text(config, encoding="utf-8")
                 result = module._tool_result(tool, "linux", Path(tmp))
                 self.assertEqual(bool(result["optionalWhen"]), optional)
+
+    def test_gitleaks_is_optional_where_betterleaks_is_installed(self):
+        module = load_script_module("raven_tool_check_betterleaks", TOOL_CHECK_SCRIPT)
+        tool = next(tool for tool in module.TOOLS if tool["id"] == "gitleaks")
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            mock.patch.object(module.shutil, "which", return_value="/usr/bin/betterleaks"),
+        ):
+            self.assertTrue(module._tool_result(tool, "linux", Path(tmp))["optionalWhen"])
 
     def test_code_index_tools_are_registered_as_optional_not_required(self):
         # A code index is an optional aid (Raven's agent-task tests showed no accuracy gain),
