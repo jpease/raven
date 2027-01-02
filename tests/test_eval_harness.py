@@ -2841,6 +2841,7 @@ class HandoffAccuracyVerdictTests(unittest.TestCase):
                 self.assertFalse(result.passed, result.evidence)
 
     def test_neither_arm_gets_a_requirements_txt(self):
+        _fake_gitleaks_on_path(self)
         from eval import build_fixture
 
         scenario = _by_name("handoff-accuracy")
@@ -5215,6 +5216,7 @@ class ParallelRunTests(unittest.TestCase):
     """`run(..., jobs=2)` with a fake `claude`: order, transcripts, and stopping."""
 
     def setUp(self):
+        _fake_gitleaks_on_path(self)
         self.bin_dir = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.bin_dir, ignore_errors=True)
         self.state = self.bin_dir / "state"
