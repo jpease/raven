@@ -116,9 +116,9 @@
       "sourceSha256": "a825d4a9212001b20c9b6d70752a290c335dba6efdc536a964912e5c4f536c83"
     },
     ".agents/scripts/raven-tool-check.py": {
-      "installedSha256": "a62befbe0d53e8625e38ef22d3238588f374460c4d471dfbae7a2d67b01c43f8",
+      "installedSha256": "29db7f0dabf62950c4d2d7cd24a1831dd45ad02309ecfea214f2b9032333d388",
       "kind": "file",
-      "sourceSha256": "a62befbe0d53e8625e38ef22d3238588f374460c4d471dfbae7a2d67b01c43f8"
+      "sourceSha256": "29db7f0dabf62950c4d2d7cd24a1831dd45ad02309ecfea214f2b9032333d388"
     },
     ".agents/skills/raven-commit/SKILL.md": {
       "installedSha256": "197e9c522e56d174781d7856165028e25e52f6064a7380a6998805856390ad1a",
@@ -351,9 +351,9 @@
       "sourceSha256": "89dce95d326a4108ae27ff4fa206cae6d875fc8ea87f894d190efed23d9de3a0"
     },
     ".claude/docs/raven-tool-assessment.md": {
-      "installedSha256": "81e54a129027467e4783ad21624d2822cb945a6fe2de954bb7fd87ac83e75564",
+      "installedSha256": "5b70d14dc22e13bae98fbb5d51e5478f2652c651df63bb2fe3312a46fd4f6918",
       "kind": "file",
-      "sourceSha256": "81e54a129027467e4783ad21624d2822cb945a6fe2de954bb7fd87ac83e75564"
+      "sourceSha256": "5b70d14dc22e13bae98fbb5d51e5478f2652c651df63bb2fe3312a46fd4f6918"
     },
     ".claude/hooks/raven-post-bash-cwd.py": {
       "installedSha256": "edb8100e712e4377ab2ef52cf2bdab4ad6e7c03438b2358bf883de764420e32a",
@@ -456,9 +456,9 @@
       "sourceSha256": "a825d4a9212001b20c9b6d70752a290c335dba6efdc536a964912e5c4f536c83"
     },
     ".claude/scripts/raven-tool-check.py": {
-      "installedSha256": "a62befbe0d53e8625e38ef22d3238588f374460c4d471dfbae7a2d67b01c43f8",
+      "installedSha256": "29db7f0dabf62950c4d2d7cd24a1831dd45ad02309ecfea214f2b9032333d388",
       "kind": "file",
-      "sourceSha256": "a62befbe0d53e8625e38ef22d3238588f374460c4d471dfbae7a2d67b01c43f8"
+      "sourceSha256": "29db7f0dabf62950c4d2d7cd24a1831dd45ad02309ecfea214f2b9032333d388"
     },
     ".claude/settings.json": {
       "installedSha256": "e79a3ecf2c79d8fffdd89d7ae6dff09baa03d8994ded15dbb42b688565735638",
@@ -701,9 +701,9 @@
       "sourceSha256": "a825d4a9212001b20c9b6d70752a290c335dba6efdc536a964912e5c4f536c83"
     },
     ".codex/scripts/raven-tool-check.py": {
-      "installedSha256": "a62befbe0d53e8625e38ef22d3238588f374460c4d471dfbae7a2d67b01c43f8",
+      "installedSha256": "29db7f0dabf62950c4d2d7cd24a1831dd45ad02309ecfea214f2b9032333d388",
       "kind": "file",
-      "sourceSha256": "a62befbe0d53e8625e38ef22d3238588f374460c4d471dfbae7a2d67b01c43f8"
+      "sourceSha256": "29db7f0dabf62950c4d2d7cd24a1831dd45ad02309ecfea214f2b9032333d388"
     },
     ".mcp.json": {
       "installedSha256": "5e62b5a61f5709dfcd9c9a4a1d5a0cfc9c23f5a8d6535af1f0e18121cb42bc68",
@@ -714,6 +714,11 @@
       "installedSha256": "b8ce42f74521d7533ff40bbe14d912b6b93755275973a45736be618157ff5ca2",
       "kind": "file",
       "sourceSha256": "b8ce42f74521d7533ff40bbe14d912b6b93755275973a45736be618157ff5ca2"
+    },
+    ".raven/git-hooks/lib/betterleaks-gitleaks.toml": {
+      "installedSha256": "aa93cc6d905b0add7f1930826c8cb2d10384542d6efabf1d55262d2ca5c71172",
+      "kind": "file",
+      "sourceSha256": "aa93cc6d905b0add7f1930826c8cb2d10384542d6efabf1d55262d2ca5c71172"
     },
     ".raven/git-hooks/lib/check-ai-attribution-content.py": {
       "installedSha256": "2259e5b61af41ac449165cac7cb318d0a6fdd2f31e4b2e6484311681708d0d7f",
@@ -741,9 +746,9 @@
       "sourceSha256": "79441dba07208e70c7ff8233c2f23c64e5fc24ae41c815d2a52c701acb6766ac"
     },
     ".raven/git-hooks/lib/check-secret-scan-required.py": {
-      "installedSha256": "73cd170c1df50a31e2e9f39d655099f7436b047ebb58f3fcf6ce87100d247b54",
+      "installedSha256": "e4ab58d1942f1004109f3872294bb9a2a74f88715f8771e087e2c5fac7c3f5f2",
       "kind": "file",
-      "sourceSha256": "73cd170c1df50a31e2e9f39d655099f7436b047ebb58f3fcf6ce87100d247b54"
+      "sourceSha256": "e4ab58d1942f1004109f3872294bb9a2a74f88715f8771e087e2c5fac7c3f5f2"
     },
     ".raven/git-hooks/lib/commit-msg.py": {
       "installedSha256": "51e4147fc7b9b6ca59e06afb1be31b920338ceafc8b295172aabc2f0391d961c",
@@ -771,9 +776,9 @@
       "sourceSha256": "cfc7e533aecfa80565f98935ebda70f6d57d9fe5caf2575401b0781a2a8ce286"
     },
     ".raven/git-hooks/pre-commit": {
-      "installedSha256": "35d8127f0b398e0edf59e22c1696e4b835a488640186aaf6f2a33c42662f8d04",
+      "installedSha256": "1824c0394dd71750e622e89809411b8de2e3086bbefe2a85b239378fe1d8999a",
       "kind": "file",
-      "sourceSha256": "35d8127f0b398e0edf59e22c1696e4b835a488640186aaf6f2a33c42662f8d04"
+      "sourceSha256": "1824c0394dd71750e622e89809411b8de2e3086bbefe2a85b239378fe1d8999a"
     },
     ".raven/git-hooks/pre-push": {
       "installedSha256": "33bed4ca0902f76320b7fdf9541f8b23945bd30781134e3937335867a8cdd711",

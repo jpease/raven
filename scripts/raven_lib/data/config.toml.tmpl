@@ -208,9 +208,10 @@ block_gate_relaxation = true
 # does a line carrying a `raven-hygiene: allow` comment.
 block_prose_contrast = true
 
-# Refuse a commit on a machine without gitleaks, since the pre-commit secret
-# scan cannot run there. Set to false to let such a commit through with a
-# one-line notice. With gitleaks installed the scan always runs.
+# Refuse a commit on a machine with neither Betterleaks (2.0.3 or a later 2.x)
+# nor gitleaks, since the pre-commit secret scan cannot run there. Set to false
+# to let such a commit through with a one-line notice. With either installed the
+# scan always runs.
 require_secret_scan = true
 
 # Warn (never block) when a commit message pairs a closing keyword with a

@@ -105,7 +105,7 @@ unless a slot already holds a hook or `core.hooksPath` is set.
   contrast to a Markdown file. A contrast whose negated half is code passes,
   as does a line with a `raven-hygiene: allow` comment.
 
-  Last, gitleaks scans the staged change for secrets. Without gitleaks the
+  Last, Betterleaks or gitleaks scans the staged change. With neither, the
   commit fails, unless the repository [opts
   out](upgrading.md#requiring-the-secret-scan).
 - `pre-push` scans the commits being pushed for AI-attribution content, then
@@ -118,7 +118,7 @@ Any failure blocks the commit or push. Under `[git_hooks]` in
 `.raven/config.toml`, `block_ai_attribution_content = false` turns off both
 attribution scans, `block_gate_relaxation = false` turns off the suppression
 check, `block_prose_contrast = false` turns off the contrast check,
-`require_secret_scan = false` lets a commit through without gitleaks, and
+`require_secret_scan = false` lets a commit through with no scanner, and
 `strip_ai_attribution = false` keeps the trailers.
 
 A justfile whose `check` recipe still ends with `with-verified-cache.sh check

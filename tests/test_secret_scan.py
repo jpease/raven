@@ -26,12 +26,12 @@ from raven_lib.findings import Severity
 from raven_lib.runner import RunResult
 
 HOOKS_SRC = REPO_ROOT / "common" / ".raven" / "git-hooks"
-INSTALL_LINK = "https://github.com/gitleaks/gitleaks#installing"
+INSTALL_LINK = "https://github.com/betterleaks/betterleaks#installation"
 
 
 @unittest.skipUnless(shutil.which("git"), "git is required")
-class MissingGitleaksHookTests(unittest.TestCase):
-    """A real `git commit` on a PATH that holds no gitleaks unless a test adds one."""
+class MissingScannerTestCase(unittest.TestCase):
+    """A real `git commit` on a PATH that holds no scanner unless a test adds one."""
 
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -40,7 +40,7 @@ class MissingGitleaksHookTests(unittest.TestCase):
         self.bin = Path(tmp.name) / "bin"
         self.bin.mkdir()
         # Only these tools, so a gitleaks in a system directory stays out of reach.
-        for tool in ("git", "sh", "env", "uname", "cut"):
+        for tool in ("git", "sh", "env", "uname", "cut", "mktemp", "rm", "cat"):
             found = shutil.which(tool)
             assert found is not None, tool
             (self.bin / tool).symlink_to(found)
@@ -75,7 +75,7 @@ class MissingGitleaksHookTests(unittest.TestCase):
         result = self._commit()
         self.assertNotEqual(result.returncode, 0, "the commit passed unscanned")
         self.assertNotEqual(self._git("rev-parse", "-q", "--verify", "HEAD").returncode, 0)
-        self.assertIn("gitleaks is not installed", result.stderr)
+        self.assertIn("neither betterleaks nor gitleaks is installed", result.stderr)
         self.assertIn(INSTALL_LINK, result.stderr)
         self.assertIn("require_secret_scan = false", result.stderr)
         self.assertNotIn("Traceback", result.stderr)
@@ -146,6 +146,79 @@ class MissingGitleaksHookTests(unittest.TestCase):
         self.assertEqual(result.stderr, "")
 
 
+class BetterleaksHookTests(MissingScannerTestCase):
+    """Which scanner a real `git commit` runs, with fakes that record their arguments."""
+
+    def _add_betterleaks(self, scan_exit: int, version: str = "2.0.3") -> Path:
+        log = self.bin / "betterleaks.log"
+        fake = self.bin / "betterleaks"
+        fake.write_text(
+            f'#!/bin/sh\nif [ "$1" = --version ]; then echo {version}; exit 0; fi\n'
+            f'echo "$*" >> "{log}"\ncat > "{log}.stdin"\nexit {scan_exit}\n',
+            encoding="utf-8",
+        )
+        fake.chmod(0o755)
+        return log
+
+    def test_betterleaks_scans_the_staged_diff_without_contacting_providers(self):
+        log = self._add_betterleaks(scan_exit=0)
+        gitleaks_log = self._add_gitleaks(scan_exit=1)
+
+        result = self._commit()
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        arguments = log.read_text(encoding="utf-8").split()
+        for expected in ("--git-diff", "--validate=false", "--analyze=false", "--redact"):
+            self.assertIn(expected, arguments)
+        self.assertIn("+<p>hi</p>", Path(f"{log}.stdin").read_text(encoding="utf-8"))
+        self.assertFalse(gitleaks_log.exists())
+
+    def test_a_finding_or_a_failed_scan_blocks(self):
+        for status in (1, 2):
+            with self.subTest(status=status):
+                log = self._add_betterleaks(scan_exit=status)
+                log.unlink(missing_ok=True)
+                self.assertNotEqual(self._commit().returncode, 0)
+                self.assertTrue(log.exists(), "betterleaks did not run")
+
+    def test_the_project_config_replaces_the_shipped_rules(self):
+        log = self._add_betterleaks(scan_exit=0)
+        (self.repo / ".betterleaks.toml").write_text("", encoding="utf-8")
+
+        self.assertEqual(self._commit().returncode, 0)
+
+        arguments = log.read_text(encoding="utf-8").split()
+        self.assertEqual(arguments[arguments.index("--config") + 1], ".betterleaks.toml")
+
+    def test_an_unsupported_version_leaves_the_scan_to_gitleaks(self):
+        for version in ("1.10.1", "2.0.2", "3.0.0"):
+            with self.subTest(version=version):
+                log = self._add_betterleaks(scan_exit=0, version=version)
+                self._add_gitleaks(scan_exit=1)
+                self.assertNotEqual(self._commit().returncode, 0)
+                self.assertFalse(log.exists())
+
+    def test_gitleaks_settings_keep_the_scan_on_gitleaks(self):
+        log = self._add_betterleaks(scan_exit=0)
+        gitleaks_log = self._add_gitleaks(scan_exit=0)
+        (self.repo / ".gitleaks.toml").write_text("", encoding="utf-8")
+
+        self.assertEqual(self._commit().returncode, 0)
+
+        self.assertTrue(gitleaks_log.exists())
+        self.assertFalse(log.exists())
+
+    def test_gitleaks_settings_without_gitleaks_are_named_and_still_scanned(self):
+        log = self._add_betterleaks(scan_exit=0)
+        (self.repo / ".gitleaks.toml").write_text("", encoding="utf-8")
+
+        result = self._commit()
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(".betterleaks.toml", result.stderr)
+        self.assertTrue(log.exists())
+
+
 def _without_key(text: str) -> str:
     """Config text as an install from before the setting would have it."""
     return re.sub(r"(?m)^require_secret_scan = .*\n", "", text)
@@ -178,7 +251,7 @@ class UpgradeDecisionTests(RavenTestCase):
         with (
             mock.patch("sys.stdin.isatty", return_value=tty),
             mock.patch("builtins.input", side_effect=replies),
-            mock.patch("raven_lib.secret_scan.gitleaks_installed", return_value=installed),
+            mock.patch("raven_lib.secret_scan.scanner_installed", return_value=installed),
             contextlib.redirect_stdout(out),
             contextlib.redirect_stderr(out),
         ):
@@ -214,7 +287,7 @@ class UpgradeDecisionTests(RavenTestCase):
         before = self.config.read_bytes()
         output = self._upgrade(tty=False)
         self.assertEqual(self.config.read_bytes(), before)
-        self.assertRegex(output, r"commits? .*fails? .*without gitleaks")
+        self.assertRegex(output, r"commits? .*fails? .*neither")
         self.assertIn("--no-require-secret-scan", output)
 
     def test_end_of_input_at_the_prompt_records_nothing(self):
@@ -317,7 +390,7 @@ def _runner(gitleaks: bool):
 
 
 UNDECIDED = "doctor.config.secret_scan_undecided"
-MISSING = "doctor.hooks.gitleaks_missing"
+MISSING = "doctor.hooks.secret_scanner_missing"
 STALE = "doctor.hooks.secret_scan_stale"
 INERT = "doctor.hooks.secret_scan_inert"
 _ALL = {UNDECIDED, MISSING, STALE, INERT}

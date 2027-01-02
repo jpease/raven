@@ -148,25 +148,32 @@ unaffected.
 
 ## Requiring the secret scan
 
-Raven's pre-commit hook scans staged changes with gitleaks. Earlier releases
-skipped the scan without a word on a machine that had no gitleaks. The hook now
-refuses the commit there, unless `.raven/config.toml` opts out:
+Raven's pre-commit hook scans staged changes with
+[Betterleaks](https://github.com/betterleaks/betterleaks) 2.0.3 or a later 2.x,
+and with gitleaks where that is absent. With neither, it refuses the commit,
+unless `.raven/config.toml` opts out:
 
 ```toml
 [git_hooks]
 require_secret_scan = false
 ```
 
-The key applies only when gitleaks is missing; an installed gitleaks always
-scans. Unset counts as `true`, and new installs ship `true`.
+The key applies only when neither is installed; an installed one always scans. Unset counts as `true`, and new installs ship `true`.
+
+Betterleaks runs with the rules in `.raven/git-hooks/lib/`: its provider rules
+plus gitleaks' rules. It checks no found value with its provider. Unlike
+gitleaks, it reads no `.gitleaks.toml`. A project that has one, or a
+`.gitleaksignore`, stays on gitleaks until it has a `.betterleaks.toml`, which
+`scripts/build-secret-rules.py --project <dir>` in a Raven checkout writes from
+the `.gitleaks.toml`.
 
 `raven upgrade` asks once, while the key is unset, and writes your answer.
-Answering yes without gitleaks prints where to get it; Raven installs nothing.
+Answering yes with neither installed prints where to get Betterleaks; Raven installs nothing.
 
 - `--require-secret-scan` or `--no-require-secret-scan` answers without the
   prompt, and replaces an earlier answer.
 - Without a terminal, as in CI, nothing is recorded, and the upgrade says that
-  commits will fail on a machine without gitleaks.
+  commits will fail on a machine with neither scanner.
 - `--dry-run` only reports that the decision is pending.
 - `--sync-config` writes your answer into a `[git_hooks]` section it appends, or
   leaves the key commented out when there is no answer.
@@ -177,7 +184,7 @@ keeps its old behavior until you merge the new version from `.raven/merge/` and
 run `raven accept`. Under husky or another hook manager Raven's hook does not run
 at all; add `gitleaks git --staged --redact` to the manager's pre-commit hook to
 scan there. `raven doctor` warns in both cases while the scan is required, until
-the active hook mentions gitleaks.
+the active hook mentions betterleaks or gitleaks.
 
 The pre-commit framework writes its own `.git/hooks/pre-commit`, which Raven
 leaves alone, so Raven's scan does not run there either. `raven doctor` reports

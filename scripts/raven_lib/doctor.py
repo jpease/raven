@@ -76,9 +76,10 @@ from .models import (
 from .orphans import classify_orphans
 from .runner import Runner, RunResult, probe_runner
 from .secret_scan import (
-    GITLEAKS_INSTALL_URL,
+    BETTERLEAKS_INSTALL_URL,
     PRE_COMMIT_PATH,
     SECRET_SCAN_SCRIPT,
+    betterleaks_supported,
 )
 from .template import (
     broken_template_symlinks,
@@ -1663,14 +1664,15 @@ def check_staged_findings(destination: Path) -> list[Finding]:
     ]
 
 
-def _manager_hook_runs_gitleaks(destination: Path, manager: str) -> bool:
-    """Whether the pre-commit hook ``manager`` runs names gitleaks itself."""
+def _manager_hook_scans(destination: Path, manager: str) -> bool:
+    """Whether the pre-commit hook ``manager`` runs names a secret scanner itself."""
     if manager == "husky":
         hook: Path | None = destination / ".husky" / "pre-commit"
     else:
         hooks_dir = git_hooks_dir(destination)
         hook = hooks_dir / "pre-commit" if hooks_dir is not None else None
-    return hook is not None and "gitleaks" in (_read_text_or_none(hook) or "")
+    text = (_read_text_or_none(hook) or "") if hook is not None else ""
+    return "gitleaks" in text or "betterleaks" in text
 
 
 def secret_scan_findings(
@@ -1712,12 +1714,12 @@ def secret_scan_findings(
     enforced = False
     manager = detect_hook_manager(destination)
     if manager is not None:
-        if not _manager_hook_runs_gitleaks(destination, manager):
+        if not _manager_hook_scans(destination, manager):
             warn(
                 "doctor.hooks.secret_scan_inert",
                 "the required secret scan does not run",
                 f"Raven's pre-commit hook is not active here ({manager}), and the pre-commit "
-                "hook that is does not mention gitleaks",
+                "hook that is does not mention betterleaks or gitleaks",
                 "add `gitleaks git --staged --redact` to that hook, or set [git_hooks] "
                 "require_secret_scan = false if something else scans for secrets",
             )
@@ -1725,21 +1727,24 @@ def secret_scan_findings(
         warn(
             "doctor.hooks.secret_scan_stale",
             "pre-commit hook does not enforce the secret scan",
-            f"{PRE_COMMIT_PATH} lacks the step that refuses a commit when gitleaks is missing, "
+            f"{PRE_COMMIT_PATH} lacks the step that refuses a commit with no scanner installed, "
             "so such a commit can pass unscanned",
             "run `raven upgrade`; if you edited the hook, merge .raven/merge/"
             f"{PRE_COMMIT_PATH}.raven into it, then run `raven accept {PRE_COMMIT_PATH}`",
         )
     else:
         enforced = True
-    if not runner(["gitleaks", "version"], destination).found:
+    betterleaks = runner(["betterleaks", "--version"], destination)
+    if not runner(["gitleaks", "version"], destination).found and not (
+        betterleaks.found and betterleaks_supported(betterleaks.stdout)
+    ):
         warn(
-            "doctor.hooks.gitleaks_missing",
-            "gitleaks is not installed, but the secret scan is required",
+            "doctor.hooks.secret_scanner_missing",
+            "no secret scanner is installed, but the secret scan is required",
             "Raven's pre-commit hook refuses every commit on this machine"
             if enforced
             else "no commit on this machine can be scanned",
-            f"install gitleaks ({GITLEAKS_INSTALL_URL}), or set [git_hooks] "
+            f"install Betterleaks ({BETTERLEAKS_INSTALL_URL}), or set [git_hooks] "
             "require_secret_scan = false",
         )
     return findings

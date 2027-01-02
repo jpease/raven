@@ -172,56 +172,109 @@ if [ -f "$prose_check" ]; then
 fi
 
 # Secret scan for staged changes. A detected leak blocks the commit, and so does a
-# missing gitleaks unless `[git_hooks] require_secret_scan` is false.
-if command -v gitleaks >/dev/null 2>&1; then
-    # gitleaks added the `git` subcommand in 8.19 and deprecated `protect`;
-    # a pre-8.19 gitleaks has no `git` subcommand at all. Decide the
-    # subcommand up front from `gitleaks version` rather than sniffing the
-    # `git` subcommand's error text for "unknown command" -- that text is
-    # not a stable contract, and a reword or locale change would silently
-    # stop the old fallback from ever firing, blocking every commit on an
-    # old gitleaks. Tolerate an optional leading v/V in case a
-    # repackaged build prefixes the version. An unparseable version fails
-    # closed to the modern `git` subcommand and shows its output: an
-    # unrecognized gitleaks is more likely to be newer than 8.19 -- which
-    # shipped a long time ago -- than older.
-    gitleaks_version=$(gitleaks version 2>/dev/null)
-    gitleaks_version=${gitleaks_version#[vV]}
-    case "$gitleaks_version" in
-        *.*)
-            gitleaks_major=$(printf '%s' "$gitleaks_version" | cut -d. -f1)
-            gitleaks_minor=$(printf '%s' "$gitleaks_version" | cut -d. -f2)
-            ;;
-        *)
-            gitleaks_major=""
-            gitleaks_minor=""
-            ;;
+# scan that cannot run, unless `[git_hooks] require_secret_scan` is false.
+#
+# Betterleaks 2.0.3 or a later 2.x does the scan, with the rules shipped beside
+# this script or the project's `.betterleaks.toml`, which can extend them. Without
+# it gitleaks scans. gitleaks also keeps the scan in a project that has gitleaks
+# settings and no `.betterleaks.toml`, since Betterleaks cannot read them.
+raven_betterleaks_ready() {
+    command -v betterleaks >/dev/null 2>&1 || return 1
+    betterleaks_version=$(betterleaks --version 2>/dev/null)
+    betterleaks_version=${betterleaks_version##* }
+    case "${betterleaks_version#v}" in
+        2.0.[012] | 2.0.[012]-*) ;;
+        2.*) [ -f "$hook_lib/betterleaks-gitleaks.toml" ] && return 0 ;;
     esac
-    gitleaks_version_ok=1
-    case "$gitleaks_major" in
-        ''|*[!0-9]*) gitleaks_version_ok=0 ;;
-    esac
-    case "$gitleaks_minor" in
-        ''|*[!0-9]*) gitleaks_version_ok=0 ;;
-    esac
-    gitleaks_subcommand=git
-    if [ "$gitleaks_version_ok" -eq 1 ]; then
-        if [ "$gitleaks_major" -lt 8 ]; then
-            gitleaks_subcommand=protect
-        elif [ "$gitleaks_major" -eq 8 ] && [ "$gitleaks_minor" -lt 19 ]; then
-            gitleaks_subcommand=protect
-        fi
-    fi
-    gitleaks_output=$(with_commit_index gitleaks "$gitleaks_subcommand" --staged --redact 2>&1)
-    gitleaks_status=$?
-    if [ "$gitleaks_status" -ne 0 ]; then
-        printf '%s\n' "$gitleaks_output" >&2
+    echo "raven: betterleaks $betterleaks_version is not 2.0.3 or a later 2.x, or its rules file is missing; not using it" >&2
+    return 1
+}
+
+# The diff goes to a file first so that a failing `git diff` blocks the commit:
+# in a pipeline the scanner would read nothing and pass. `--text` shows the
+# content of files git treats as binary, which a plain diff names and omits.
+raven_betterleaks_scan() {
+    (
+        scan_diff=$(mktemp) || exit 1
+        trap 'rm -f "$scan_diff"' EXIT
+        trap 'exit 1' HUP INT TERM
+        with_commit_index git -c core.quotePath=false diff --cached --text --no-ext-diff \
+            --no-textconv --no-color --src-prefix=a/ --dst-prefix=b/ >"$scan_diff" || exit 1
+        scan_config="$hook_lib/betterleaks-gitleaks.toml"
+        [ -f .betterleaks.toml ] && scan_config=.betterleaks.toml
+        set -- stdin --git-diff --config "$scan_config" --validate=false --analyze=false \
+            --redact --no-banner --log-level warn
+        [ -f .betterleaksignore ] && set -- "$@" --ignore-file .betterleaksignore
+        unset BETTERLEAKS_IGNORE_FILE
+        scan_output=$(betterleaks "$@" <"$scan_diff" 2>&1) && exit 0
+        printf '%s\n' "$scan_output" >&2
         exit 1
+    )
+}
+
+raven_gitleaks_scan() {
+        # gitleaks added the `git` subcommand in 8.19 and deprecated `protect`;
+        # a pre-8.19 gitleaks has no `git` subcommand at all. Decide the
+        # subcommand up front from `gitleaks version` rather than sniffing the
+        # `git` subcommand's error text for "unknown command" -- that text is
+        # not a stable contract, and a reword or locale change would silently
+        # stop the old fallback from ever firing, blocking every commit on an
+        # old gitleaks. Tolerate an optional leading v/V in case a
+        # repackaged build prefixes the version. An unparseable version fails
+        # closed to the modern `git` subcommand and shows its output: an
+        # unrecognized gitleaks is more likely to be newer than 8.19 -- which
+        # shipped a long time ago -- than older.
+        gitleaks_version=$(gitleaks version 2>/dev/null)
+        gitleaks_version=${gitleaks_version#[vV]}
+        case "$gitleaks_version" in
+            *.*)
+                gitleaks_major=$(printf '%s' "$gitleaks_version" | cut -d. -f1)
+                gitleaks_minor=$(printf '%s' "$gitleaks_version" | cut -d. -f2)
+                ;;
+            *)
+                gitleaks_major=""
+                gitleaks_minor=""
+                ;;
+        esac
+        gitleaks_version_ok=1
+        case "$gitleaks_major" in
+            ''|*[!0-9]*) gitleaks_version_ok=0 ;;
+        esac
+        case "$gitleaks_minor" in
+            ''|*[!0-9]*) gitleaks_version_ok=0 ;;
+        esac
+        gitleaks_subcommand=git
+        if [ "$gitleaks_version_ok" -eq 1 ]; then
+            if [ "$gitleaks_major" -lt 8 ]; then
+                gitleaks_subcommand=protect
+            elif [ "$gitleaks_major" -eq 8 ] && [ "$gitleaks_minor" -lt 19 ]; then
+                gitleaks_subcommand=protect
+            fi
+        fi
+        gitleaks_output=$(with_commit_index gitleaks "$gitleaks_subcommand" --staged --redact 2>&1)
+        gitleaks_status=$?
+        if [ "$gitleaks_status" -ne 0 ]; then
+            printf '%s\n' "$gitleaks_output" >&2
+            return 1
+        fi
+}
+
+raven_gitleaks_settings() {
+    [ ! -f .betterleaks.toml ] && { [ -f .gitleaks.toml ] || [ -f .gitleaksignore ]; }
+}
+
+if raven_betterleaks_ready &&
+    ! { raven_gitleaks_settings && command -v gitleaks >/dev/null 2>&1; }; then
+    if raven_gitleaks_settings; then
+        echo "raven: betterleaks does not read this project's gitleaks settings; add a .betterleaks.toml" >&2
     fi
+    raven_betterleaks_scan || exit 1
+elif command -v gitleaks >/dev/null 2>&1; then
+    raven_gitleaks_scan || exit 1
 else
     secret_scan_check="$hook_lib/check-secret-scan-required.py"
     if [ ! -f "$secret_scan_check" ]; then
-        echo "raven: gitleaks is not installed and git hook helper lib/check-secret-scan-required.py is missing; run \`raven upgrade\`" >&2
+        echo "raven: no secret scanner is installed and git hook helper lib/check-secret-scan-required.py is missing; run \`raven upgrade\`" >&2
         exit 1
     fi
     with_commit_index raven_run_python "$secret_scan_check" || exit 1

@@ -15,6 +15,7 @@ This template intentionally separates tool roles. No single retrieval tool shoul
 | CodeGraph | Pre-indexed exploration and caller lookup (`mcp__codegraph__codegraph_explore`; CLI `codegraph explore\|impact\|callers\|callees\|affected`) | Recommended optional exploration aid. The index auto-syncs. Telemetry is on by default; turn it off with `CODEGRAPH_TELEMETRY=0`. Its `upgrade` command can rewrite a global `AGENTS.md` outside its markers ([codegraph#2506](https://github.com/colbymchenry/codegraph/issues/2506)), so run it with care. Output is discovery and needs verification before it counts as proof. |
 | ast-grep | Syntax-aware search and mechanical rewrites | Best when code shape matters more than raw text. A structural edit is reviewable because `-r` without `-U` prints the diff and leaves the file alone; `-U` then applies it to every match with no diff and no prompt, and `-i` confirms match by match in a full-screen TUI that needs a human at a terminal. |
 | Semgrep | Security, policy, and multi-language static-analysis rules | Best for finding risky patterns and enforcing rules across codebases. Heavier than ast-grep for simple rewrites. |
+| Betterleaks | Deterministic secret scanning | Preferred for the staged change (2.0.3+): `git diff --cached --text \| betterleaks stdin --git-diff`, with validation off. |
 | Gitleaks | Deterministic secret scanning | Best for checking staged changes with `gitleaks git --staged` (gitleaks >= 8.19) or `gitleaks protect --staged` (older releases) and repository history with `gitleaks git` / `gitleaks detect`. |
 | OSV-Scanner | Known advisories in dependency lockfiles | Backs `just audit`, which is report-only and never part of `check`. One binary covers npm, PyPI, crates.io, Go, Hex, Maven, RubyGems and more; it reads no Swift or Lua manifest. |
 | `jq` | Structured JSON reads and transformations | Use for JSON output when a purpose-built parser is not already available. It transforms data; it is no retrieval source. |
@@ -41,6 +42,7 @@ This template intentionally separates tool roles. No single retrieval tool shoul
 | CodeGraph | Validate locally | Validate locally | Validate locally | Validate locally |
 | ast-grep | Yes | Yes | Yes | Yes |
 | Semgrep | Yes | Yes | Supported, but confirm current CLI behavior | Yes |
+| Betterleaks | Yes | Yes | Yes | Yes |
 | Gitleaks | Yes | Yes | Yes | Yes |
 | OSV-Scanner | Yes | Yes | Yes | Yes |
 | `jq` | Yes | Yes | Yes | Yes |
@@ -59,7 +61,7 @@ This template intentionally separates tool roles. No single retrieval tool shoul
 - Use `just --list` to discover available project recipes before invoking tools directly. Prefer `just test`, `just lint`, `just check`, and `just install-hooks` over raw tool commands when a justfile is present.
 - Check tool presence before relying on optional tools. If an optional tool is unavailable, fall back to the retrieval ladder.
 - Use `jq` and `yq` for structured JSON/YAML transformations instead of brittle line-oriented parsing.
-- Use Gitleaks as the deterministic secret scan when the project has no stronger local policy; Raven's pre-commit hook runs `gitleaks git --staged`, refuses the commit when Gitleaks is missing unless `[git_hooks] require_secret_scan = false` in `.raven/config.toml`, and falls back to `gitleaks protect --staged` when the installed Gitleaks predates 8.19 and lacks the `git` subcommand (its "unknown command" failure would otherwise look identical to a detected leak).
+- Use Betterleaks or Gitleaks as the deterministic secret scan when the project has no stronger local policy. Raven's pre-commit hook prefers Betterleaks, falls back to Gitleaks, and refuses the commit when both are missing unless `[git_hooks] require_secret_scan = false` in `.raven/config.toml`.
 - Use `just audit` (OSV-Scanner) to surface known advisories in dependency lockfiles. It is deliberately not part of `check`: an audit's result changes when a database is published to, even while the tree stays the same, so as a gate it would fail commits that cannot fix it. Treat findings as evidence to classify — see the Advisory Triage section of the `raven-dependency-update` skill. Do not treat them as a build break.
 - Use `.claude/scripts/raven-tool-check.py` to print recommended-tool status. Agent workflows may use `--write` to cache checked results in `~/.raven/tool-memory.json`.
 - `raven-tool-check.py` checks only that a tool is on `PATH`; it does not run it.
@@ -99,6 +101,7 @@ The platform table above rests on each project's install documentation:
 - RTK prebuilt binaries: <https://github.com/rtk-ai/rtk/blob/master/INSTALL.md>
 - ast-grep packages (npm, pip, cargo, Homebrew, Scoop): <https://ast-grep.github.io/guide/quick-start.html>
 - Semgrep platforms: <https://semgrep.dev/docs/getting-started/quickstart>
+- Betterleaks: <https://github.com/betterleaks/betterleaks>. Version 2 reads no gitleaks config and loads no project config by itself.
 - Gitleaks: <https://github.com/gitleaks/gitleaks>. Releases from 8.19 replace `detect`/`protect` with `gitleaks git`; Raven's pre-commit hook falls back to `gitleaks protect --staged` when `git` is an unknown command.
 - OSV-Scanner: <https://google.github.io/osv-scanner/>. Exit codes are 0 (clean), 1–126 (findings), 127 (general error), 128 (nothing scannable) and 129–255 (other errors); Raven's `audit` recipe classifies them and always exits 0. It reads no Swift (`Package.resolved`) or LuaRocks input, so those two templates ship an `audit` recipe that reports the gap.
 - jq: <https://jqlang.org/download/>; yq: <https://github.com/mikefarah/yq>

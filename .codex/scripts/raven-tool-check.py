@@ -114,10 +114,24 @@ TOOLS = [
         },
     },
     {
+        "id": "betterleaks",
+        "name": "Betterleaks",
+        "commands": [["betterleaks", "--version"]],
+        "purpose": "secret scanning for staged changes; the pre-commit hook prefers it (2.0.3+)",
+        "install": {
+            "darwin": "brew install betterleaks",
+            "linux": "official install docs: https://github.com/betterleaks/betterleaks#installation",
+            "windows": (
+                "official install docs: https://github.com/betterleaks/betterleaks#installation; "
+                "validate native Windows vs WSL hook behavior for this repo"
+            ),
+        },
+    },
+    {
         "id": "gitleaks",
         "name": "Gitleaks",
         "commands": [["gitleaks", "version"], ["gitleaks", "--version"]],
-        "purpose": "deterministic secret scanning for staged changes and full git history",
+        "purpose": "secret scanning where Betterleaks is absent, or a project has gitleaks settings",
         "install": {
             "darwin": "official install docs: https://github.com/gitleaks/gitleaks",
             "linux": "official install docs: https://github.com/gitleaks/gitleaks",
@@ -127,7 +141,7 @@ TOOLS = [
             ),
         },
         "optionalWhen": (
-            "secret scanning is provided by another approved project or platform control"
+            "Betterleaks is installed, or another approved project or platform control scans"
         ),
     },
     {
@@ -804,7 +818,7 @@ def _resolve_install(install: object, current_os: str) -> str:
 
 
 def _secret_scan_required(root: Path) -> bool:
-    """Whether the pre-commit hook refuses a commit without gitleaks, as it does unless told not to."""
+    """Whether the pre-commit hook refuses a commit with no scanner, as it does unless told not to."""
     try:
         raven_config = _raven_config_module()
         values = raven_config.read_config(root / ".raven" / "config.toml") or {}
@@ -818,7 +832,11 @@ def _secret_scan_required(root: Path) -> bool:
 
 def _optional_when(tool: dict, root: Path | None) -> str | None:
     """The tool's `optionalWhen` note, unless this project's settings require the tool."""
-    if tool["id"] == "gitleaks" and _secret_scan_required(root or project_root()):
+    if (
+        tool["id"] == "gitleaks"
+        and shutil.which("betterleaks") is None
+        and _secret_scan_required(root or project_root())
+    ):
         return None
     return tool.get("optionalWhen")
 

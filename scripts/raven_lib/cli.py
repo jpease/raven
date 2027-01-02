@@ -1538,7 +1538,7 @@ Adoption:
         default=None,
         help=(
             "record in .raven/config.toml, without asking, that the pre-commit hook refuses a "
-            "commit when gitleaks is missing"
+            "commit when neither Betterleaks nor gitleaks is installed"
         ),
     )
     secret_scan_flags.add_argument(
@@ -1546,7 +1546,7 @@ Adoption:
         dest="require_secret_scan",
         action="store_const",
         const=False,
-        help="record, without asking, that a commit passes unscanned when gitleaks is missing",
+        help="record, without asking, that a commit passes unscanned when no scanner is installed",
     )
     upgrade_parser.add_argument(
         "--wire-hooks",
